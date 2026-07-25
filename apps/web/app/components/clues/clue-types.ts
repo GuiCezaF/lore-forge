@@ -10,34 +10,76 @@ export const clueStyles = [
 
 export type ClueStyle = (typeof clueStyles)[number];
 
-export type CampaignClueSummary = {
-  id: string;
-  gmLabel: string;
-  title: string | null;
-  style: ClueStyle;
+type CampaignClueCommon = {
+  campaignId: string;
   createdAt: string;
+  gmLabel: string;
+  id: string;
+  title: string | null;
   updatedAt: string;
 };
 
-export type CampaignClue = CampaignClueSummary & {
-  privateNotes: string | null;
-  content: JSONContent;
+export type CampaignClueImageMetadata = {
+  height: number;
+  mimeType: "image/jpeg" | "image/png" | "image/webp";
+  sizeBytes: number;
+  width: number;
 };
 
-export type ClueDraft = {
-  gmLabel: string;
-  title: string;
-  privateNotes: string;
+export type TextCampaignClueSummary = CampaignClueCommon & {
+  kind: "text";
   style: ClueStyle;
-  content: JSONContent;
 };
+
+export type ImageCampaignClueSummary = CampaignClueCommon & {
+  image: CampaignClueImageMetadata;
+  kind: "image";
+};
+
+export type CampaignClueSummary =
+  TextCampaignClueSummary | ImageCampaignClueSummary;
+
+export type TextCampaignClue = TextCampaignClueSummary & {
+  content: JSONContent;
+  privateNotes: string | null;
+};
+
+export type ImageCampaignClue = ImageCampaignClueSummary & {
+  altText: string;
+  privateNotes: string | null;
+  transcription: string | null;
+};
+
+export type CampaignClue = TextCampaignClue | ImageCampaignClue;
+
+type ClueDraftCommon = {
+  gmLabel: string;
+  privateNotes: string;
+  title: string;
+};
+
+export type TextClueDraft = ClueDraftCommon & {
+  content: JSONContent;
+  kind: "text";
+  style: ClueStyle;
+};
+
+export type ImageClueDraft = ClueDraftCommon & {
+  altText: string;
+  file: File | null;
+  kind: "image";
+  transcription: string;
+};
+
+export type ClueDraft = TextClueDraft | ImageClueDraft;
 
 export const emptyClueContent: JSONContent = {
   type: "doc",
   content: [{ type: "paragraph" }],
 };
 
-export const emptyClueDraft: ClueDraft = {
+export const emptyTextClueDraft: TextClueDraft = {
+  kind: "text",
   gmLabel: "",
   title: "",
   privateNotes: "",

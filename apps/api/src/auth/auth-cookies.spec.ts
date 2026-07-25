@@ -8,10 +8,10 @@ import {
 const baseEnv = {
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/loreforge',
   REDIS_URL: 'redis://localhost:6379',
-  S3_ENDPOINT: 'http://localhost:9000',
-  S3_BUCKET: 'loreforge',
-  S3_ACCESS_KEY: 'minioadmin',
-  S3_SECRET_KEY: 'minioadmin',
+  R2_ENDPOINT: 'https://test-account.r2.cloudflarestorage.com',
+  R2_BUCKET: 'loreforge-test',
+  R2_ACCESS_KEY_ID: 'test-access-key',
+  R2_SECRET_ACCESS_KEY: 'test-secret-key',
 };
 
 function loadTestEnvironment(

@@ -7,11 +7,11 @@ const testEnvironment: Record<string, string> = {
   DATABASE_URL:
     'postgresql://loreforge:loreforge@localhost:5432/loreforge_test',
   REDIS_URL: 'redis://localhost:6379',
-  S3_ENDPOINT: 'http://localhost:9000',
-  S3_BUCKET: 'loreforge-test',
-  S3_ACCESS_KEY: 'test-access-key',
-  S3_SECRET_KEY: 'test-secret-key',
-  S3_REGION: 'us-east-1',
+  R2_ENDPOINT: 'https://test-account.r2.cloudflarestorage.com',
+  R2_BUCKET: 'loreforge-test',
+  R2_ACCESS_KEY_ID: 'test-access-key',
+  R2_SECRET_ACCESS_KEY: 'test-secret-key',
+  R2_REGION: 'auto',
 };
 
 for (const [key, value] of Object.entries(testEnvironment)) {

@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   index,
   inet,
   integer,
@@ -33,7 +34,12 @@ export type InvitationStatus =
   | 'expired';
 export type EntityScope = 'system' | 'user' | 'campaign';
 export type ItemKind = 'item' | 'document';
-export type CampaignClueKind = 'text';
+export type CampaignClueKind = 'text' | 'image';
+export type MediaAssetStorageState =
+  | 'pending-upload'
+  | 'uploaded'
+  | 'cleanup-pending'
+  | 'deleted';
 export type CampaignClueStyle =
   | 'plain-document'
   | 'handwritten-letter'
@@ -310,6 +316,15 @@ export const mediaAssets = pgTable(
     fileName: text('file_name').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
+    contentHash: text('content_hash'),
+    width: integer('width'),
+    height: integer('height'),
+    storageState: text('storage_state')
+      .notNull()
+      .$type<MediaAssetStorageState>()
+      .default('uploaded'),
+    storageError: text('storage_error'),
+    cleanupAttempts: integer('cleanup_attempts').notNull().default(0),
     kind: text('kind').notNull().default('image'),
     createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
       .notNull()
@@ -405,11 +420,13 @@ export const campaignClues = pgTable(
     gmLabel: text('gm_label').notNull(),
     title: text('title'),
     privateNotes: text('private_notes'),
-    content: jsonb('content').notNull().$type<Record<string, unknown>>(),
-    style: text('style')
-      .notNull()
-      .$type<CampaignClueStyle>()
-      .default('plain-document'),
+    content: jsonb('content').$type<Record<string, unknown>>(),
+    style: text('style').$type<CampaignClueStyle>(),
+    imageAssetId: uuid('image_asset_id').references(() => mediaAssets.id, {
+      onDelete: 'restrict',
+    }),
+    altText: text('alt_text'),
+    transcription: text('transcription'),
     createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -421,6 +438,26 @@ export const campaignClues = pgTable(
     campaignUpdatedIdx: index('campaign_clues_campaign_updated_at_idx').on(
       table.campaignId,
       table.updatedAt,
+    ),
+    imageAssetIdx: index('campaign_clues_image_asset_id_idx').on(
+      table.imageAssetId,
+    ),
+    contentKindCheck: check(
+      'campaign_clues_content_kind_check',
+      sql`(
+        (${table.kind} = 'text'
+          AND ${table.content} IS NOT NULL
+          AND ${table.style} IS NOT NULL
+          AND ${table.imageAssetId} IS NULL
+          AND ${table.altText} IS NULL
+          AND ${table.transcription} IS NULL)
+        OR
+        (${table.kind} = 'image'
+          AND ${table.content} IS NULL
+          AND ${table.style} IS NULL
+          AND ${table.imageAssetId} IS NOT NULL
+          AND length(btrim(${table.altText})) BETWEEN 1 AND 2000)
+      )`,
     ),
   }),
 );

@@ -26,4 +26,8 @@ The Campaign GM invites a player using their LoreForge code. A pending invitatio
 
 The Campaign GM can create a shareable spectator link. It anonymously publishes only the campaign name, description, and optional cover; it never reveals members, characters, Campaign State, invitations, private notes, or controls. Rotating or revoking the link invalidates its previous token immediately.
 
+## Campaign Clues
+
+The Campaign GM creates a Text Clue with structured content and a Clue Style, or an Image Clue with a required accessible description and optional transcription. Image bytes are normalized before storage in the environment's private R2 bucket and are loaded only through the authenticated Campaign Clue route. Changing modality or selecting a replacement remains local until the GM explicitly saves.
+
 LoreForge is an unofficial tool and follows the Ordem Paranormal Community License v1.0.

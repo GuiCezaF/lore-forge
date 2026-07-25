@@ -43,6 +43,23 @@ describe('AppController (e2e)', () => {
       ].schema.format,
     ).toBe('binary');
     expect(response.body.paths['/auth/bypass']).toBeUndefined();
+
+    const createClue =
+      response.body.paths['/campaigns/{campaignId}/clues'].post;
+    expect(Object.keys(createClue.requestBody.content)).toEqual(
+      expect.arrayContaining(['application/json', 'multipart/form-data']),
+    );
+    expect(
+      createClue.requestBody.content['application/json'].schema.oneOf,
+    ).toHaveLength(2);
+
+    const clueImage =
+      response.body.paths['/campaigns/{campaignId}/clues/{clueId}/image'].get;
+    expect(clueImage.security).toEqual([{ bearer: [] }]);
+    expect(clueImage.responses['200'].content['image/jpeg'].schema.format).toBe(
+      'binary',
+    );
+    expect(clueImage.responses['304']).toBeDefined();
   });
 
   afterEach(async () => {

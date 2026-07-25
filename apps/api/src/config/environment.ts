@@ -7,7 +7,7 @@ const DEFAULT_PORT = 3000;
 const DEFAULT_API_BASE_URL = 'http://localhost:3000';
 const DEFAULT_FRONTEND_BASE_URL = 'http://localhost:3001';
 const DEFAULT_JWT_SECRET = 'loreforge-dev-secret';
-const DEFAULT_S3_REGION = 'us-east-1';
+const DEFAULT_R2_REGION = 'auto';
 
 function isValidUrlList(value: string): boolean {
   return value
@@ -59,11 +59,11 @@ const environmentSchema = z
     COOKIE_DOMAIN: z.string().trim().min(1).optional(),
     DATABASE_URL: z.string().trim().min(1),
     REDIS_URL: z.string().trim().min(1),
-    S3_ENDPOINT: z.string().url(),
-    S3_BUCKET: z.string().trim().min(1),
-    S3_ACCESS_KEY: z.string().trim().min(1),
-    S3_SECRET_KEY: z.string().trim().min(1),
-    S3_REGION: z.string().trim().min(1).default(DEFAULT_S3_REGION),
+    R2_ENDPOINT: z.string().url(),
+    R2_BUCKET: z.string().trim().min(1),
+    R2_ACCESS_KEY_ID: z.string().trim().min(1),
+    R2_SECRET_ACCESS_KEY: z.string().trim().min(1),
+    R2_REGION: z.string().trim().min(1).default(DEFAULT_R2_REGION),
   })
   .superRefine((env, context) => {
     if (env.NODE_ENV !== 'production') {
@@ -123,11 +123,11 @@ function assignEnvironmentToProcess(env: Environment): void {
     env.POST_LOGIN_REDIRECT_URL ?? env.FRONTEND_BASE_URL;
   process.env.DATABASE_URL = env.DATABASE_URL;
   process.env.REDIS_URL = env.REDIS_URL;
-  process.env.S3_ENDPOINT = env.S3_ENDPOINT;
-  process.env.S3_BUCKET = env.S3_BUCKET;
-  process.env.S3_ACCESS_KEY = env.S3_ACCESS_KEY;
-  process.env.S3_SECRET_KEY = env.S3_SECRET_KEY;
-  process.env.S3_REGION = env.S3_REGION;
+  process.env.R2_ENDPOINT = env.R2_ENDPOINT;
+  process.env.R2_BUCKET = env.R2_BUCKET;
+  process.env.R2_ACCESS_KEY_ID = env.R2_ACCESS_KEY_ID;
+  process.env.R2_SECRET_ACCESS_KEY = env.R2_SECRET_ACCESS_KEY;
+  process.env.R2_REGION = env.R2_REGION;
 
   if (env.GOOGLE_CLIENT_ID) {
     process.env.GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID;

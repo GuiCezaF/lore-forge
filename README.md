@@ -13,12 +13,13 @@ The API is authoritative for rules, permissions, persistence, and game calculati
 - Independently created NPC Sheets that a GM attaches once to a campaign.
 - Revocable anonymous spectator links exposing only published campaign details.
 - Private image storage served through authenticated API routes.
+- Text and Image Campaign Clues with private, authorized image delivery.
 
 Planned maps, dice rolling, and other future tabletop features are intentionally not described as delivered functionality.
 
 ## Local setup
 
-The applications are independent and have separate lockfiles. Start local infrastructure first:
+The applications are independent and have separate lockfiles. Create a private Cloudflare R2 bucket for development and configure `R2_*` in `apps/api/.env`, then start local infrastructure:
 
 ```bash
 docker compose -f docker-compose.local.yml up -d
@@ -44,7 +45,10 @@ pnpm dev
 | Web | http://localhost:3001 |
 | API | http://localhost:3000 |
 | Swagger | http://localhost:3000/api/docs |
-| MinIO console | http://localhost:9001 |
+
+Image storage is never emulated locally. Development and production use separate private R2 buckets, separate credentials, and separate API tokens. Grant each token only `Object Read & Write` for its corresponding bucket; never reuse the production token in development or CI. Automated tests select the in-memory R2 adapter and use fictitious `R2_*` values.
+
+The adapter follows Cloudflare's [S3 API integration](https://developers.cloudflare.com/r2/get-started/s3/) and [R2 token authentication](https://developers.cloudflare.com/r2/api/tokens/) guidance, including the account endpoint and `auto` region.
 
 ## Verification
 

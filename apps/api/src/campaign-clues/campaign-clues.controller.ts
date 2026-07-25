@@ -3,39 +3,69 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   Post,
   Put,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiCreatedResponse,
+  ApiExtraModels,
   ApiForbiddenResponse,
+  ApiHeader,
+  ApiNotModifiedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiPayloadTooLargeResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  getSchemaPath,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import type { CampaignClueImageUpload } from './campaign-clue-image-upload';
 import {
-  CampaignClueDetailDto,
-  CampaignClueSummaryDto,
-  SaveCampaignClueDto,
+  ImageCampaignClueDetailDto,
+  ImageCampaignClueSummaryDto,
+  SaveImageCampaignClueMultipartDto,
+  SaveTextCampaignClueDto,
+  TextCampaignClueDetailDto,
+  TextCampaignClueSummaryDto,
+  UpdateImageCampaignClueMultipartDto,
 } from './campaign-clues.dto';
 import { CampaignCluesService } from './campaign-clues.service';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const PRIVATE_IMAGE_CACHE_CONTROL = 'private, no-cache';
+const PRIVATE_IMAGE_VARY = 'Cookie, Authorization';
 
 @Controller('campaigns/:campaignId/clues')
 @ApiTags('campaign-clues')
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
+@ApiExtraModels(
+  SaveTextCampaignClueDto,
+  SaveImageCampaignClueMultipartDto,
+  UpdateImageCampaignClueMultipartDto,
+  TextCampaignClueSummaryDto,
+  ImageCampaignClueSummaryDto,
+  TextCampaignClueDetailDto,
+  ImageCampaignClueDetailDto,
+)
 @ApiUnauthorizedResponse({ description: 'Authentication required' })
 @ApiBadRequestResponse({ description: 'Invalid identifier or clue payload' })
 @ApiForbiddenResponse({ description: 'Only the campaign GM can manage clues' })
@@ -45,27 +75,71 @@ export class CampaignCluesController {
 
   @Get()
   @ApiOperation({ summary: 'Lists campaign clue summaries for the GM' })
-  @ApiOkResponse({ type: CampaignClueSummaryDto, isArray: true })
+  @ApiOkResponse({
+    schema: {
+      type: 'array',
+      items: {
+        oneOf: [
+          { $ref: getSchemaPath(TextCampaignClueSummaryDto) },
+          { $ref: getSchemaPath(ImageCampaignClueSummaryDto) },
+        ],
+        discriminator: { propertyName: 'kind' },
+      },
+    },
+  })
   list(@CurrentUser() user: AuthUser, @Param('campaignId') campaignId: string) {
     this.validateUuid(campaignId);
     return this.campaignCluesService.list(user.id, campaignId);
   }
 
   @Post()
-  @ApiOperation({ summary: 'Creates a text campaign clue' })
-  @ApiCreatedResponse({ type: CampaignClueDetailDto })
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }),
+  )
+  @ApiOperation({ summary: 'Creates a Text Clue or Image Clue' })
+  @ApiBody({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(SaveTextCampaignClueDto) },
+        { $ref: getSchemaPath(SaveImageCampaignClueMultipartDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
+  @ApiCreatedResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(TextCampaignClueDetailDto) },
+        { $ref: getSchemaPath(ImageCampaignClueDetailDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
+  @ApiPayloadTooLargeResponse({ description: 'Image exceeds 10 MiB' })
   create(
     @CurrentUser() user: AuthUser,
     @Param('campaignId') campaignId: string,
-    @Body() body: SaveCampaignClueDto,
+    @Headers('content-type') contentType: string | undefined,
+    @Body() body: unknown,
+    @UploadedFile() file?: CampaignClueImageUpload,
   ) {
     this.validateUuid(campaignId);
-    return this.campaignCluesService.create(user.id, campaignId, body);
+    this.validateContentType(body, contentType);
+    return this.campaignCluesService.create(user.id, campaignId, body, file);
   }
 
   @Get(':clueId')
   @ApiOperation({ summary: 'Gets a campaign clue with private GM fields' })
-  @ApiOkResponse({ type: CampaignClueDetailDto })
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(TextCampaignClueDetailDto) },
+        { $ref: getSchemaPath(ImageCampaignClueDetailDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
   get(
     @CurrentUser() user: AuthUser,
     @Param('campaignId') campaignId: string,
@@ -77,21 +151,129 @@ export class CampaignCluesController {
   }
 
   @Put(':clueId')
-  @ApiOperation({ summary: 'Atomically replaces a campaign clue' })
-  @ApiOkResponse({ type: CampaignClueDetailDto })
+  @ApiConsumes('application/json', 'multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_BYTES } }),
+  )
+  @ApiOperation({ summary: 'Atomically replaces a Text Clue or Image Clue' })
+  @ApiBody({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(SaveTextCampaignClueDto) },
+        { $ref: getSchemaPath(UpdateImageCampaignClueMultipartDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(TextCampaignClueDetailDto) },
+        { $ref: getSchemaPath(ImageCampaignClueDetailDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
+  @ApiPayloadTooLargeResponse({ description: 'Image exceeds 10 MiB' })
   update(
     @CurrentUser() user: AuthUser,
     @Param('campaignId') campaignId: string,
     @Param('clueId') clueId: string,
-    @Body() body: SaveCampaignClueDto,
+    @Headers('content-type') contentType: string | undefined,
+    @Body() body: unknown,
+    @UploadedFile() file?: CampaignClueImageUpload,
   ) {
     this.validateUuid(campaignId);
     this.validateUuid(clueId);
-    return this.campaignCluesService.update(user.id, campaignId, clueId, body);
+    this.validateContentType(body, contentType);
+    return this.campaignCluesService.update(
+      user.id,
+      campaignId,
+      clueId,
+      body,
+      file,
+    );
+  }
+
+  @Get(':clueId/image')
+  @ApiOperation({ summary: 'Downloads an Image Clue after GM authorization' })
+  @ApiHeader({
+    name: 'If-None-Match',
+    required: false,
+    description: 'Previously authorized Image Clue ETag',
+  })
+  @ApiOkResponse({
+    description: 'Private image binary response',
+    content: {
+      'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+      'image/png': { schema: { type: 'string', format: 'binary' } },
+      'image/webp': { schema: { type: 'string', format: 'binary' } },
+    },
+    headers: {
+      ETag: { schema: { type: 'string' } },
+      'Cache-Control': { schema: { type: 'string' } },
+      Vary: { schema: { type: 'string' } },
+    },
+  })
+  @ApiNotModifiedResponse({
+    description: 'The authorized Image Clue has not changed',
+    headers: {
+      ETag: { schema: { type: 'string' } },
+      'Cache-Control': { schema: { type: 'string' } },
+      Vary: { schema: { type: 'string' } },
+    },
+  })
+  async downloadImage(
+    @CurrentUser() user: AuthUser,
+    @Param('campaignId') campaignId: string,
+    @Param('clueId') clueId: string,
+    @Headers('if-none-match') ifNoneMatch: string | undefined,
+    @Res() response: Response,
+  ): Promise<void> {
+    this.validateUuid(campaignId);
+    this.validateUuid(clueId);
+    const image = await this.campaignCluesService.getImage(
+      user.id,
+      campaignId,
+      clueId,
+      ifNoneMatch,
+    );
+    response.setHeader('Cache-Control', PRIVATE_IMAGE_CACHE_CONTROL);
+    response.setHeader('Vary', PRIVATE_IMAGE_VARY);
+    response.setHeader('ETag', image.etag);
+    if (!image.body) {
+      response.status(304).end();
+      return;
+    }
+    response.setHeader('Content-Type', image.mimeType);
+    response.setHeader('Content-Length', image.body.length);
+    response.send(image.body);
   }
 
   private validateUuid(value: string): void {
-    if (!UUID_PATTERN.test(value))
+    if (!UUID_PATTERN.test(value)) {
       throw new BadRequestException('Invalid UUID');
+    }
+  }
+
+  private validateContentType(
+    body: unknown,
+    contentType: string | undefined,
+  ): void {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return;
+    const kind = (body as Record<string, unknown>).kind;
+    const normalizedContentType = contentType?.toLowerCase() ?? '';
+    if (
+      kind === 'text' &&
+      !normalizedContentType.startsWith('application/json')
+    ) {
+      throw new BadRequestException('Text Clues require application/json');
+    }
+    if (
+      kind === 'image' &&
+      !normalizedContentType.startsWith('multipart/form-data')
+    ) {
+      throw new BadRequestException('Image Clues require multipart/form-data');
+    }
   }
 }

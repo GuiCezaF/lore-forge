@@ -11,7 +11,7 @@
 # usar PostgreSQL/Redis do próprio compose:
 #   docker compose -f docker-compose.production.yml --profile infra up --build -d
 #
-# Storage em produção: Cloudflare R2 (não inclui MinIO).
+# Storage: bucket privado do Cloudflare R2 configurado em apps/api/.env.
 
 name: loreforge-production
 

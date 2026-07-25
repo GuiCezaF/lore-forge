@@ -1,23 +1,37 @@
 "use client";
 
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { ArrowLeft, Eye, FilePlus2, Pencil, Save } from "lucide-react";
 import { useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
 import { ClueDocument } from "./clue-document";
 import { ClueEditor } from "./clue-editor";
+import { ClueImagePreview } from "./clue-image-preview";
 import {
   clueStyles,
-  emptyClueDraft,
+  emptyClueContent,
+  emptyTextClueDraft,
   type CampaignClue,
   type CampaignClueSummary,
   type ClueDraft,
   type ClueStyle,
+  type ImageClueDraft,
+  type TextClueDraft,
 } from "./clue-types";
 
 type ClueWorkspaceProps = { campaignId: string };
 type MobilePanel = "edit" | "preview";
+
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const supportedImageTypes = ["image/jpeg", "image/png", "image/webp"];
 
 const styleLabels: Record<ClueStyle, string> = {
   "plain-document": "Documento simples",
@@ -28,17 +42,69 @@ const styleLabels: Record<ClueStyle, string> = {
 };
 
 function toDraft(clue: CampaignClue): ClueDraft {
-  return {
+  const common = {
     gmLabel: clue.gmLabel,
     title: clue.title ?? "",
     privateNotes: clue.privateNotes ?? "",
+  };
+  if (clue.kind === "image") {
+    return {
+      ...common,
+      kind: "image",
+      altText: clue.altText,
+      transcription: clue.transcription ?? "",
+      file: null,
+    };
+  }
+  return {
+    ...common,
+    kind: "text",
     style: clue.style,
     content: clue.content,
   };
 }
 
-function toPayload(draft: ClueDraft) {
+function createImageDraft(draft: ClueDraft): ImageClueDraft {
   return {
+    kind: "image",
+    gmLabel: draft.gmLabel,
+    title: draft.title,
+    privateNotes: draft.privateNotes,
+    altText: "",
+    transcription: "",
+    file: null,
+  };
+}
+
+function createTextDraft(draft: ClueDraft): TextClueDraft {
+  return {
+    kind: "text",
+    gmLabel: draft.gmLabel,
+    title: draft.title,
+    privateNotes: draft.privateNotes,
+    style: "plain-document",
+    content: emptyClueContent,
+  };
+}
+
+function serializeDraft(draft: ClueDraft): string {
+  if (draft.kind === "text") return JSON.stringify(draft);
+  return JSON.stringify({
+    ...draft,
+    file: draft.file
+      ? {
+          name: draft.file.name,
+          size: draft.file.size,
+          type: draft.file.type,
+          lastModified: draft.file.lastModified,
+        }
+      : null,
+  });
+}
+
+function createTextPayload(draft: TextClueDraft) {
+  return {
+    kind: "text" as const,
     gmLabel: draft.gmLabel,
     title: draft.title.trim() || null,
     privateNotes: draft.privateNotes.trim() || null,
@@ -47,20 +113,34 @@ function toPayload(draft: ClueDraft) {
   };
 }
 
+function createImagePayload(draft: ImageClueDraft): FormData {
+  const payload = new FormData();
+  payload.set("kind", "image");
+  payload.set("gmLabel", draft.gmLabel);
+  payload.set("title", draft.title.trim());
+  payload.set("privateNotes", draft.privateNotes.trim());
+  payload.set("altText", draft.altText);
+  payload.set("transcription", draft.transcription.trim());
+  if (draft.file) payload.set("file", draft.file);
+  return payload;
+}
+
 export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
   const router = useRouter();
   const apiUrl = getBrowserApiUrl();
+  const previewRequestId = useRef(0);
   const [clues, setClues] = useState<CampaignClueSummary[]>([]);
   const [selectedClue, setSelectedClue] = useState<CampaignClue | null>(null);
-  const [draft, setDraft] = useState<ClueDraft>(emptyClueDraft);
-  const [savedDraft, setSavedDraft] = useState<ClueDraft>(emptyClueDraft);
+  const [draft, setDraft] = useState<ClueDraft>(emptyTextClueDraft);
+  const [savedDraft, setSavedDraft] = useState<ClueDraft>(emptyTextClueDraft);
+  const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [isComposing, setIsComposing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("edit");
   const isDirty = useMemo(
-    () => JSON.stringify(draft) !== JSON.stringify(savedDraft),
+    () => serializeDraft(draft) !== serializeDraft(savedDraft),
     [draft, savedDraft],
   );
 
@@ -72,10 +152,10 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
         const response = await apiFetch(
           `${apiUrl}/campaigns/${campaignId}/clues`,
         );
-        if (!response.ok)
+        if (!response.ok) {
           throw new Error("Não foi possível carregar as pistas.");
-        const data = (await response.json()) as CampaignClueSummary[];
-        setClues(data);
+        }
+        setClues((await response.json()) as CampaignClueSummary[]);
       } catch (loadError) {
         setError(
           loadError instanceof Error
@@ -88,6 +168,12 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
     }
     void loadClues();
   }, [apiUrl, campaignId]);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreviewUrl) URL.revokeObjectURL(imagePreviewUrl);
+    };
+  }, [imagePreviewUrl]);
 
   useEffect(() => {
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -111,8 +197,9 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
         event.metaKey ||
         event.ctrlKey ||
         event.shiftKey
-      )
+      ) {
         return;
+      }
       if (!window.confirm("Há alterações não salvas. Deseja descartá-las?")) {
         event.preventDefault();
         event.stopPropagation();
@@ -130,8 +217,26 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
     );
   }
 
+  async function loadSavedImagePreview(clueId: string): Promise<void> {
+    const requestId = ++previewRequestId.current;
+    const response = await apiFetch(
+      `${apiUrl}/campaigns/${campaignId}/clues/${clueId}/image`,
+    );
+    if (!response.ok) {
+      throw new Error("Não foi possível carregar a imagem desta pista.");
+    }
+    const previewUrl = URL.createObjectURL(await response.blob());
+    if (requestId !== previewRequestId.current) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
+    setImagePreviewUrl(previewUrl);
+  }
+
   async function selectClue(clueId: string) {
     if (!shouldDiscardChanges()) return;
+    previewRequestId.current += 1;
+    setImagePreviewUrl(null);
     setError("");
     const response = await apiFetch(
       `${apiUrl}/campaigns/${campaignId}/clues/${clueId}`,
@@ -147,13 +252,26 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
     setSavedDraft(nextDraft);
     setIsComposing(true);
     setMobilePanel("edit");
+    if (clue.kind === "image") {
+      try {
+        await loadSavedImagePreview(clue.id);
+      } catch (previewError) {
+        setError(
+          previewError instanceof Error
+            ? previewError.message
+            : "Não foi possível carregar a imagem desta pista.",
+        );
+      }
+    }
   }
 
   function createClue() {
     if (!shouldDiscardChanges()) return;
+    previewRequestId.current += 1;
+    setImagePreviewUrl(null);
     setSelectedClue(null);
-    setDraft(emptyClueDraft);
-    setSavedDraft(emptyClueDraft);
+    setDraft(emptyTextClueDraft);
+    setSavedDraft(emptyTextClueDraft);
     setIsComposing(true);
     setMobilePanel("edit");
     setError("");
@@ -161,44 +279,101 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
 
   function cancelComposition() {
     if (!shouldDiscardChanges()) return;
+    previewRequestId.current += 1;
+    setImagePreviewUrl(null);
     setSelectedClue(null);
-    setDraft(emptyClueDraft);
-    setSavedDraft(emptyClueDraft);
+    setDraft(emptyTextClueDraft);
+    setSavedDraft(emptyTextClueDraft);
     setIsComposing(false);
     setError("");
   }
 
+  function changeKind(kind: ClueDraft["kind"]) {
+    if (kind === draft.kind) return;
+    previewRequestId.current += 1;
+    setImagePreviewUrl(null);
+    if (kind === "text") {
+      const nextDraft =
+        selectedClue?.kind === "text"
+          ? toDraft(selectedClue)
+          : createTextDraft(draft);
+      setDraft(nextDraft);
+      return;
+    }
+    const nextDraft =
+      selectedClue?.kind === "image"
+        ? toDraft(selectedClue)
+        : createImageDraft(draft);
+    setDraft(nextDraft);
+    if (selectedClue?.kind === "image") {
+      void loadSavedImagePreview(selectedClue.id).catch(() => {
+        setError("Não foi possível carregar a imagem desta pista.");
+      });
+    }
+  }
+
+  function selectImage(event: ChangeEvent<HTMLInputElement>) {
+    if (draft.kind !== "image") return;
+    const file = event.target.files?.[0] ?? null;
+    if (!file) return;
+    if (
+      file.size > MAX_IMAGE_BYTES ||
+      !supportedImageTypes.includes(file.type)
+    ) {
+      event.target.value = "";
+      setError("Selecione uma imagem JPEG, PNG ou WebP de até 10 MiB.");
+      return;
+    }
+    previewRequestId.current += 1;
+    setError("");
+    setDraft({ ...draft, file });
+    setImagePreviewUrl(URL.createObjectURL(file));
+  }
+
   async function saveClue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (
+      draft.kind === "image" &&
+      !draft.file &&
+      selectedClue?.kind !== "image"
+    ) {
+      setError("Selecione uma imagem para esta pista.");
+      return;
+    }
     setIsSaving(true);
     setError("");
     const isUpdating = selectedClue !== null;
     const url = isUpdating
       ? `${apiUrl}/campaigns/${campaignId}/clues/${selectedClue.id}`
       : `${apiUrl}/campaigns/${campaignId}/clues`;
+    const request =
+      draft.kind === "text"
+        ? {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(createTextPayload(draft)),
+          }
+        : { body: createImagePayload(draft) };
     try {
       const response = await apiFetch(url, {
         method: isUpdating ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(toPayload(draft)),
+        ...request,
       });
-      if (!response.ok)
+      if (!response.ok) {
         throw new Error(
           "Não foi possível salvar a pista. Verifique os campos e tente novamente.",
         );
+      }
       const clue = (await response.json()) as CampaignClue;
-      const nextDraft = toDraft(clue);
-      setSelectedClue(clue);
-      setDraft(nextDraft);
-      setSavedDraft(nextDraft);
       setClues((current) =>
         [clue, ...current.filter((item) => item.id !== clue.id)].sort(
           (left, right) => right.updatedAt.localeCompare(left.updatedAt),
         ),
       );
+      previewRequestId.current += 1;
+      setImagePreviewUrl(null);
       setSelectedClue(null);
-      setDraft(emptyClueDraft);
-      setSavedDraft(emptyClueDraft);
+      setDraft(emptyTextClueDraft);
+      setSavedDraft(emptyTextClueDraft);
       setIsComposing(false);
     } catch (saveError) {
       setError(
@@ -232,8 +407,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
             Gerenciar pistas
           </h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Crie documentos privados e visualize a apresentação que será usada
-            pelos jogadores.
+            Crie textos e imagens privadas para revelar durante a campanha.
           </p>
         </div>
         <button
@@ -279,7 +453,9 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                           {clue.gmLabel}
                         </span>
                         <span className="text-[10px] uppercase text-zinc-500">
-                          {styleLabels[clue.style]}
+                          {clue.kind === "text"
+                            ? styleLabels[clue.style]
+                            : "Imagem"}
                         </span>
                       </div>
                       <h3 className="mt-3 font-serif text-lg text-zinc-100">
@@ -302,11 +478,29 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
             <section
               className={`space-y-4 ${mobilePanel === "preview" ? "hidden lg:block" : "block"}`}
             >
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-4">
+              <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
                 <div className="flex items-center gap-2 text-sm font-medium text-zinc-100">
                   <Pencil className="h-4 w-4 text-red-400" />
                   Dados do mestre
                 </div>
+                <fieldset>
+                  <legend className="mb-2 text-xs text-zinc-400">
+                    Modalidade
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(["text", "image"] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        aria-pressed={draft.kind === kind}
+                        onClick={() => changeKind(kind)}
+                        className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300 aria-pressed:border-red-700 aria-pressed:bg-red-950/40 aria-pressed:text-red-200"
+                      >
+                        {kind === "text" ? "Texto" : "Imagem"}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
                 <label className="block space-y-1">
                   <span className="text-xs text-zinc-400">Label privada</span>
                   <input
@@ -324,7 +518,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Título público</span>
+                  <span className="text-xs text-zinc-400">Título da pista</span>
                   <input
                     maxLength={200}
                     value={draft.title}
@@ -337,25 +531,74 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                     className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
                   />
                 </label>
-                <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Estilo</span>
-                  <select
-                    value={draft.style}
-                    onChange={(event) =>
-                      setDraft((current) => ({
-                        ...current,
-                        style: event.target.value as ClueStyle,
-                      }))
-                    }
-                    className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
-                  >
-                    {clueStyles.map((style) => (
-                      <option value={style} key={style}>
-                        {styleLabels[style]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                {draft.kind === "text" ? (
+                  <label className="block space-y-1">
+                    <span className="text-xs text-zinc-400">Estilo</span>
+                    <select
+                      value={draft.style}
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          style: event.target.value as ClueStyle,
+                        })
+                      }
+                      className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                    >
+                      {clueStyles.map((style) => (
+                        <option value={style} key={style}>
+                          {styleLabels[style]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <>
+                    <label className="block space-y-1">
+                      <span className="text-xs text-zinc-400">
+                        Imagem (JPEG, PNG ou WebP; até 10 MiB)
+                      </span>
+                      <input
+                        key={`${selectedClue?.id ?? "new"}-${draft.kind}`}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        required={selectedClue?.kind !== "image"}
+                        onChange={selectImage}
+                        className="block w-full text-sm text-zinc-300 file:mr-3 file:rounded file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-200"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs text-zinc-400">
+                        Descrição alternativa
+                      </span>
+                      <textarea
+                        required
+                        minLength={1}
+                        maxLength={2000}
+                        value={draft.altText}
+                        onChange={(event) =>
+                          setDraft({ ...draft, altText: event.target.value })
+                        }
+                        className="min-h-24 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs text-zinc-400">
+                        Transcrição (opcional)
+                      </span>
+                      <textarea
+                        maxLength={50000}
+                        value={draft.transcription}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            transcription: event.target.value,
+                          })
+                        }
+                        className="min-h-28 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                      />
+                    </label>
+                  </>
+                )}
                 <label className="block space-y-1">
                   <span className="text-xs text-zinc-400">Notas privadas</span>
                   <textarea
@@ -371,26 +614,35 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                   />
                 </label>
               </div>
-              <ClueEditor
-                key={selectedClue?.id ?? "new"}
-                content={draft.content}
-                onChange={(content) =>
-                  setDraft((current) => ({ ...current, content }))
-                }
-              />
+              {draft.kind === "text" ? (
+                <ClueEditor
+                  key={`${selectedClue?.id ?? "new"}-text`}
+                  content={draft.content}
+                  onChange={(content) => setDraft({ ...draft, content })}
+                />
+              ) : null}
             </section>
             <section
               className={`${mobilePanel === "edit" ? "hidden lg:block" : "block"}`}
             >
               <div className="mb-2 flex items-center gap-2 text-sm font-medium text-zinc-300">
                 <Eye className="h-4 w-4 text-red-400" />
-                Prévia pública
+                Prévia da pista
               </div>
-              <ClueDocument
-                title={draft.title.trim() || null}
-                content={draft.content}
-                style={draft.style}
-              />
+              {draft.kind === "text" ? (
+                <ClueDocument
+                  title={draft.title.trim() || null}
+                  content={draft.content}
+                  style={draft.style}
+                />
+              ) : (
+                <ClueImagePreview
+                  title={draft.title.trim() || null}
+                  imageUrl={imagePreviewUrl}
+                  altText={draft.altText}
+                  transcription={draft.transcription.trim() || null}
+                />
+              )}
             </section>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">

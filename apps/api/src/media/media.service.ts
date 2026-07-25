@@ -4,12 +4,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  DeleteObjectCommand,
-  GetObjectCommand,
-  PutObjectCommand,
-  S3Client,
-} from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
 import { getEnvironment } from '../config/environment';
 import { DATABASE } from '../database/database.constants';
@@ -24,6 +18,9 @@ import {
   monsters,
 } from '../database/schema';
 import { and, eq, isNull } from 'drizzle-orm';
+import { R2_OBJECT_STORAGE } from '../r2/r2.constants';
+import type { R2ObjectStorage } from '../r2/r2-object-storage';
+import { Readable } from 'node:stream';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_SIGNATURES = {
@@ -53,25 +50,15 @@ export interface UploadedAsset {
 
 @Injectable()
 export class MediaService {
-  private readonly s3Client: S3Client;
   private readonly bucket: string;
 
-  constructor(@Inject(DATABASE) private readonly db: Database) {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(R2_OBJECT_STORAGE)
+    private readonly r2ObjectStorage: R2ObjectStorage,
+  ) {
     const environment = getEnvironment();
-    const endpoint = environment.S3_ENDPOINT;
-    const accessKeyId = environment.S3_ACCESS_KEY;
-    const secretAccessKey = environment.S3_SECRET_KEY;
-    this.bucket = environment.S3_BUCKET;
-
-    this.s3Client = new S3Client({
-      region: environment.S3_REGION,
-      endpoint,
-      credentials: {
-        accessKeyId,
-        secretAccessKey,
-      },
-      forcePathStyle: true,
-    });
+    this.bucket = environment.R2_BUCKET;
   }
 
   async uploadImage(options: {
@@ -90,14 +77,11 @@ export class MediaService {
       '-',
     );
 
-    await this.s3Client.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: key,
-        Body: options.body,
-        ContentType: options.mimeType,
-      }),
-    );
+    await this.r2ObjectStorage.uploadObject({
+      key,
+      body: options.body,
+      contentType: options.mimeType,
+    });
 
     const [asset] = await this.db
       .insert(mediaAssets)
@@ -145,22 +129,10 @@ export class MediaService {
       throw new NotFoundException('Asset not found');
     }
 
-    const result = await this.s3Client.send(
-      new GetObjectCommand({
-        Bucket: asset.bucket,
-        Key: asset.storageKey,
-      }),
-    );
-
-    if (
-      !result.Body ||
-      typeof (result.Body as NodeJS.ReadableStream).pipe !== 'function'
-    ) {
-      throw new NotFoundException('Asset stream not available');
-    }
+    const body = await this.r2ObjectStorage.downloadObject(asset.storageKey);
 
     return {
-      body: result.Body as NodeJS.ReadableStream,
+      body: Readable.from(body),
       mimeType: asset.mimeType,
       fileName: asset.fileName,
     };
@@ -185,9 +157,7 @@ export class MediaService {
       );
     }
 
-    await this.s3Client.send(
-      new DeleteObjectCommand({ Bucket: asset.bucket, Key: asset.storageKey }),
-    );
+    await this.r2ObjectStorage.deleteObject(asset.storageKey);
     await this.db
       .update(mediaAssets)
       .set({ deletedAt: new Date().toISOString() })
@@ -211,9 +181,7 @@ export class MediaService {
       .where(eq(mediaAssets.id, assetId));
     if (!asset || asset.deletedAt || asset.ownerUserId !== userId) return;
     if (await this.hasReferences(assetId)) return;
-    await this.s3Client.send(
-      new DeleteObjectCommand({ Bucket: asset.bucket, Key: asset.storageKey }),
-    );
+    await this.r2ObjectStorage.deleteObject(asset.storageKey);
     await this.db
       .update(mediaAssets)
       .set({ deletedAt: new Date().toISOString() })

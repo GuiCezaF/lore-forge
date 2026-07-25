@@ -10,19 +10,53 @@ import { CampaignsService } from '../campaigns/campaigns.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import { campaignClues } from '../database/schema';
+import type { CampaignClueImageUpload } from './campaign-clue-image-upload';
+import { CampaignClueImageAssetsService } from './campaign-clue-image-assets.service';
 import { validateCampaignClueContent } from './campaign-clue-content';
 import type {
   CampaignClueDetailDto,
   CampaignClueStyle,
   CampaignClueSummaryDto,
+  ImageCampaignClueDetailDto,
+  ImageCampaignClueSummaryDto,
+  TextCampaignClueDetailDto,
+  TextCampaignClueSummaryDto,
 } from './campaign-clues.dto';
 import { CAMPAIGN_CLUE_STYLES } from './campaign-clues.dto';
+
+type TextClueInput = {
+  content: Record<string, unknown>;
+  gmLabel: string;
+  kind: 'text';
+  privateNotes: string | null;
+  style: CampaignClueStyle;
+  title: string | null;
+};
+
+type ImageClueInput = {
+  altText: string;
+  gmLabel: string;
+  kind: 'image';
+  privateNotes: string | null;
+  title: string | null;
+  transcription: string | null;
+};
+
+type ClueInput = TextClueInput | ImageClueInput;
+
+type CampaignClueImageResponse = {
+  body: Buffer | null;
+  etag: string;
+  mimeType: string;
+  sizeBytes: number;
+};
 
 @Injectable()
 export class CampaignCluesService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly campaignsService: CampaignsService,
+    private readonly imageAssetsService: CampaignClueImageAssetsService,
   ) {}
 
   async list(
@@ -35,20 +69,45 @@ export class CampaignCluesService {
       .from(campaignClues)
       .where(eq(campaignClues.campaignId, campaignId))
       .orderBy(desc(campaignClues.updatedAt));
-    return rows.map((row) => this.toSummary(row));
+    return Promise.all(rows.map((row) => this.toSummary(row)));
   }
 
   async create(
     userId: string,
     campaignId: string,
     body: unknown,
+    file?: CampaignClueImageUpload,
   ): Promise<CampaignClueDetailDto> {
     await this.ensureManager(userId, campaignId);
-    const input = this.validateSaveInput(body);
-    const [row] = await this.db
-      .insert(campaignClues)
-      .values({ campaignId, kind: 'text', ...input })
-      .returning();
+    const input = this.validateSaveInput(body, file);
+    if (input.kind === 'image' && !file) {
+      throw new BadRequestException('file is required for a new Image Clue');
+    }
+
+    const newAsset =
+      input.kind === 'image'
+        ? await this.imageAssetsService.create({
+            userId,
+            campaignId,
+            file: file!,
+          })
+        : null;
+    let row: typeof campaignClues.$inferSelect;
+    try {
+      row = await this.db.transaction(async (tx) => {
+        const [created] = await tx
+          .insert(campaignClues)
+          .values(this.toInsertValues(campaignId, input, newAsset?.id ?? null))
+          .returning();
+        if (!created) {
+          throw new NotFoundException('Campaign not found');
+        }
+        return created;
+      });
+    } catch (error) {
+      await this.imageAssetsService.release(newAsset?.id);
+      throw error;
+    }
     return this.toDetail(row);
   }
 
@@ -67,21 +126,82 @@ export class CampaignCluesService {
     campaignId: string,
     clueId: string,
     body: unknown,
+    file?: CampaignClueImageUpload,
   ): Promise<CampaignClueDetailDto> {
     await this.ensureManager(userId, campaignId);
-    await this.findClue(campaignId, clueId);
-    const input = this.validateSaveInput(body);
-    const [row] = await this.db
-      .update(campaignClues)
-      .set({ ...input, updatedAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(campaignClues.id, clueId),
-          eq(campaignClues.campaignId, campaignId),
-        ),
-      )
-      .returning();
+    const current = await this.findClue(campaignId, clueId);
+    const input = this.validateSaveInput(body, file);
+    if (input.kind === 'image' && !file && current.kind !== 'image') {
+      throw new BadRequestException(
+        'file is required when changing a Text Clue to an Image Clue',
+      );
+    }
+
+    const newAsset =
+      input.kind === 'image' && file
+        ? await this.imageAssetsService.create({ userId, campaignId, file })
+        : null;
+    const nextAssetId =
+      input.kind === 'image' ? (newAsset?.id ?? current.imageAssetId) : null;
+
+    let row: typeof campaignClues.$inferSelect;
+    try {
+      row = await this.db.transaction(async (tx) => {
+        const [updated] = await tx
+          .update(campaignClues)
+          .set({
+            ...this.toUpdateValues(input, nextAssetId),
+            updatedAt: new Date().toISOString(),
+          })
+          .where(
+            and(
+              eq(campaignClues.id, clueId),
+              eq(campaignClues.campaignId, campaignId),
+            ),
+          )
+          .returning();
+        if (!updated) {
+          throw new NotFoundException('Campaign clue not found');
+        }
+        return updated;
+      });
+    } catch (error) {
+      await this.imageAssetsService.release(newAsset?.id);
+      throw error;
+    }
+    if (current.imageAssetId !== nextAssetId) {
+      await this.imageAssetsService.release(current.imageAssetId);
+    }
     return this.toDetail(row);
+  }
+
+  async getImage(
+    userId: string,
+    campaignId: string,
+    clueId: string,
+    ifNoneMatch?: string,
+  ): Promise<CampaignClueImageResponse> {
+    await this.ensureManager(userId, campaignId);
+    const clue = await this.findClue(campaignId, clueId);
+    if (clue.kind !== 'image' || !clue.imageAssetId) {
+      throw new NotFoundException('Campaign clue image not found');
+    }
+    const asset = await this.imageAssetsService.get(clue.imageAssetId);
+    const etag = `"${asset.contentHash}"`;
+    if (matchesEntityTag(ifNoneMatch, etag)) {
+      return {
+        body: null,
+        etag,
+        mimeType: asset.mimeType,
+        sizeBytes: asset.sizeBytes,
+      };
+    }
+    return {
+      body: await this.imageAssetsService.download(clue.imageAssetId),
+      etag,
+      mimeType: asset.mimeType,
+      sizeBytes: asset.sizeBytes,
+    };
   }
 
   private async ensureManager(
@@ -92,8 +212,9 @@ export class CampaignCluesService {
       userId,
       campaignId,
     );
-    if (campaign.ownerUserId !== userId)
+    if (campaign.ownerUserId !== userId) {
       throw new ForbiddenException('Only the GM can manage campaign clues');
+    }
   }
 
   private async findClue(
@@ -116,70 +237,182 @@ export class CampaignCluesService {
 
   private validateSaveInput(
     value: unknown,
-  ): Omit<typeof campaignClues.$inferInsert, 'campaignId' | 'kind'> {
+    file?: CampaignClueImageUpload,
+  ): ClueInput {
+    if (!isRecord(value) || (value.kind !== 'text' && value.kind !== 'image')) {
+      throw new BadRequestException('Campaign clue kind must be text or image');
+    }
+    if (file && value.kind !== 'image') {
+      throw new BadRequestException('Only Image Clues can include a file');
+    }
+    const requiredKeys =
+      value.kind === 'text'
+        ? ['kind', 'gmLabel', 'title', 'privateNotes', 'style', 'content']
+        : ['kind', 'gmLabel', 'title', 'privateNotes', 'altText'];
+    const allowedKeys =
+      value.kind === 'image'
+        ? [...requiredKeys, 'transcription']
+        : requiredKeys;
     if (
-      !isRecord(value) ||
-      Object.keys(value).length !== 5 ||
-      !['gmLabel', 'title', 'privateNotes', 'style', 'content'].every(
-        (key) => key in value,
-      )
+      Object.keys(value).some((key) => !allowedKeys.includes(key)) ||
+      !requiredKeys.every((key) => key in value)
     ) {
       throw new BadRequestException(
         'A complete campaign clue payload is required',
       );
     }
-    if (
-      typeof value.gmLabel !== 'string' ||
-      value.gmLabel.trim().length < 1 ||
-      value.gmLabel.trim().length > 120
-    )
-      throw new BadRequestException(
-        'gmLabel must be between 1 and 120 characters',
-      );
-    const title = normalizeNullableText(value.title, 200, 'title');
-    const privateNotes = normalizeNullableText(
-      value.privateNotes,
-      10_000,
-      'privateNotes',
-    );
+    const common = {
+      gmLabel: normalizeRequiredText(value.gmLabel, 120, 'gmLabel'),
+      title: normalizeNullableText(value.title, 200, 'title'),
+      privateNotes: normalizeNullableText(
+        value.privateNotes,
+        10_000,
+        'privateNotes',
+      ),
+    };
+    if (value.kind === 'image') {
+      return {
+        kind: 'image',
+        ...common,
+        altText: normalizeRequiredText(value.altText, 2_000, 'altText'),
+        transcription: normalizeNullableText(
+          value.transcription ?? null,
+          50_000,
+          'transcription',
+        ),
+      };
+    }
     if (
       typeof value.style !== 'string' ||
       !CAMPAIGN_CLUE_STYLES.includes(value.style as CampaignClueStyle)
-    )
+    ) {
       throw new BadRequestException('style is invalid');
+    }
     return {
-      gmLabel: value.gmLabel.trim(),
-      title,
-      privateNotes,
+      kind: 'text',
+      ...common,
       style: value.style as CampaignClueStyle,
       content: validateCampaignClueContent(value.content),
     };
   }
 
-  private toSummary(
-    row: typeof campaignClues.$inferSelect,
-  ): CampaignClueSummaryDto {
+  private toInsertValues(
+    campaignId: string,
+    input: ClueInput,
+    imageAssetId: string | null,
+  ): typeof campaignClues.$inferInsert {
     return {
-      id: row.id,
-      campaignId: row.campaignId,
-      kind: row.kind,
-      gmLabel: row.gmLabel,
-      title: row.title,
-      style: row.style,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
+      campaignId,
+      ...this.toUpdateValues(input, imageAssetId),
     };
   }
 
-  private toDetail(
-    row: typeof campaignClues.$inferSelect,
-  ): CampaignClueDetailDto {
+  private toUpdateValues(
+    input: ClueInput,
+    imageAssetId: string | null,
+  ): Omit<typeof campaignClues.$inferInsert, 'campaignId'> {
+    if (input.kind === 'text') {
+      return {
+        kind: 'text',
+        gmLabel: input.gmLabel,
+        title: input.title,
+        privateNotes: input.privateNotes,
+        style: input.style,
+        content: input.content,
+        imageAssetId: null,
+        altText: null,
+        transcription: null,
+      };
+    }
     return {
-      ...this.toSummary(row),
-      privateNotes: row.privateNotes,
-      content: row.content,
+      kind: 'image',
+      gmLabel: input.gmLabel,
+      title: input.title,
+      privateNotes: input.privateNotes,
+      style: null,
+      content: null,
+      imageAssetId,
+      altText: input.altText,
+      transcription: input.transcription,
     };
   }
+
+  private async toSummary(
+    row: typeof campaignClues.$inferSelect,
+  ): Promise<CampaignClueSummaryDto> {
+    const common = {
+      id: row.id,
+      campaignId: row.campaignId,
+      gmLabel: row.gmLabel,
+      title: row.title,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+    if (row.kind === 'text' && row.style) {
+      const result: TextCampaignClueSummaryDto = {
+        ...common,
+        kind: 'text',
+        style: row.style,
+      };
+      return result;
+    }
+    if (row.kind === 'image' && row.imageAssetId) {
+      const asset = await this.imageAssetsService.get(row.imageAssetId);
+      const result: ImageCampaignClueSummaryDto = {
+        ...common,
+        kind: 'image',
+        image: {
+          height: asset.height,
+          mimeType: asset.mimeType,
+          sizeBytes: asset.sizeBytes,
+          width: asset.width,
+        },
+      };
+      return result;
+    }
+    throw new NotFoundException('Campaign clue is unavailable');
+  }
+
+  private async toDetail(
+    row: typeof campaignClues.$inferSelect,
+  ): Promise<CampaignClueDetailDto> {
+    const summary = await this.toSummary(row);
+    if (summary.kind === 'text' && row.content) {
+      const result: TextCampaignClueDetailDto = {
+        ...summary,
+        privateNotes: row.privateNotes,
+        content: row.content,
+      };
+      return result;
+    }
+    if (summary.kind === 'image' && row.altText) {
+      const result: ImageCampaignClueDetailDto = {
+        ...summary,
+        privateNotes: row.privateNotes,
+        altText: row.altText,
+        transcription: row.transcription,
+      };
+      return result;
+    }
+    throw new NotFoundException('Campaign clue is unavailable');
+  }
+}
+
+function normalizeRequiredText(
+  value: unknown,
+  maxLength: number,
+  name: string,
+): string {
+  if (typeof value !== 'string') {
+    throw new BadRequestException(`${name} must be a string`);
+  }
+  const normalized = value.trim();
+  if (normalized.length < 1 || normalized.length > maxLength) {
+    throw new BadRequestException(
+      `${name} must be between 1 and ${maxLength} characters`,
+    );
+  }
+  return normalized;
 }
 
 function normalizeNullableText(
@@ -188,11 +421,23 @@ function normalizeNullableText(
   name: string,
 ): string | null {
   if (value === null) return null;
-  if (typeof value !== 'string' || value.length > maxLength)
+  if (typeof value !== 'string' || value.length > maxLength) {
     throw new BadRequestException(`${name} must be a string or null`);
+  }
   return value.trim() || null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function matchesEntityTag(
+  headerValue: string | undefined,
+  etag: string,
+): boolean {
+  if (!headerValue) return false;
+  return headerValue.split(',').some((candidate) => {
+    const normalized = candidate.trim();
+    return normalized === '*' || normalized.replace(/^W\//, '') === etag;
+  });
 }

@@ -46,7 +46,7 @@ Rules:
 - Drizzle ORM
 - PostgreSQL
 - Redis
-- S3-compatible storage
+- Cloudflare R2 private object storage
 
 ## Frontend
 
