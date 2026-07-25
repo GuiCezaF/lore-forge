@@ -1,6 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
+import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
 
@@ -22,6 +23,13 @@ export type CampaignInventory = {
     isOverloaded: boolean;
   };
   items: InventoryItem[];
+  clues: {
+    id: string;
+    title: string;
+    style: string;
+    totalSpace: 0;
+    updatedAt: string;
+  }[];
 };
 type CatalogItem = {
   id: string;
@@ -165,6 +173,33 @@ export function CampaignInventoryPanel({
       {inventory.items.length === 0 && (
         <p className="text-sm text-zinc-500">Nenhum item no inventário.</p>
       )}
+      <div className="border-t border-zinc-800 pt-4">
+        <h3 className="font-serif text-lg text-zinc-100">Pistas</h3>
+        <p className="mt-1 text-sm text-zinc-500">
+          Não ocupam espaço de carga.
+        </p>
+        {inventory.clues.length === 0 ? (
+          <p className="mt-3 text-sm text-zinc-500">
+            Nenhuma pista disponível.
+          </p>
+        ) : (
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {inventory.clues.map((clue) => (
+              <li key={clue.id}>
+                <Link
+                  href={`/characters/${characterId}/clues/${clue.id}`}
+                  className="block rounded border border-zinc-800 p-3 text-sm text-zinc-200 hover:border-red-900"
+                >
+                  <strong>{clue.title}</strong>
+                  <span className="mt-1 block text-xs text-zinc-500">
+                    {clue.style}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       {isHistorical && canManage && (
         <p className="text-sm text-zinc-500">Inventário somente leitura.</p>
       )}

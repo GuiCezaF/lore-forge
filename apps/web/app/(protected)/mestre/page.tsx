@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentType } from "react";
-import { ArrowLeft, BookOpenText, Map, Plus, Skull, Users } from "lucide-react";
+import { ArrowLeft, Map, Plus, Skull, Users } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 
 const actions: Array<{
@@ -29,15 +29,6 @@ const actions: Array<{
       "Cadastre monstros privados ou vinculados a uma campanha e clone quando precisar.",
     action: "Abrir monstros",
     icon: Skull,
-  },
-  {
-    href: "/items?kind=document",
-    label: "Documentos",
-    title: "Pistas e arquivos",
-    description:
-      "Mantenha só os documentos da mesa em uma tela dedicada, sem misturar com outros itens.",
-    action: "Abrir documentos",
-    icon: BookOpenText,
   },
   {
     href: "/mestre/npcs",
@@ -72,7 +63,7 @@ export default function MestrePage() {
         </div>
       </div>
 
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6 mt-4">
+      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-6 mt-4">
         {actions.map((action) => {
           const Icon = action.icon;
           return (

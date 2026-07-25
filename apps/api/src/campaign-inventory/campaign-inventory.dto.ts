@@ -22,6 +22,23 @@ export class CampaignInventoryDto {
   };
   @ApiProperty({ type: CampaignInventoryEntryDto, isArray: true })
   items!: CampaignInventoryEntryDto[];
+  @ApiProperty({ type: Object, isArray: true })
+  clues!: CampaignInventoryClueDto[];
+}
+
+export class CampaignInventoryClueDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() style!: string;
+  @ApiProperty() totalSpace!: 0;
+  @ApiProperty() updatedAt!: string;
+}
+
+export class CampaignInventoryClueDetailDto extends CampaignInventoryClueDto {
+  @ApiProperty({ type: 'object', additionalProperties: true }) content!: Record<
+    string,
+    unknown
+  >;
 }
 
 export class CreateCampaignInventoryDto {

@@ -26,6 +26,7 @@ import { CampaignInventoryService } from './campaign-inventory.service';
 import {
   CampaignInventoryDto,
   CampaignInventoryEntryDto,
+  CampaignInventoryClueDetailDto,
   CreateCampaignInventoryDto,
   UpdateCampaignInventoryDto,
 } from './campaign-inventory.dto';
@@ -45,6 +46,17 @@ export class CampaignInventoryController {
     @Param('characterId') characterId: string,
   ) {
     return this.service.list(user.id, characterId);
+  }
+  @Get('clues/:clueId')
+  @ApiOperation({ summary: 'Reads a currently granted Text Clue' })
+  @ApiOkResponse({ type: CampaignInventoryClueDetailDto })
+  @Header('Cache-Control', 'private, no-store')
+  getClue(
+    @CurrentUser() user: AuthUser,
+    @Param('characterId') characterId: string,
+    @Param('clueId') clueId: string,
+  ) {
+    return this.service.getClue(user.id, characterId, clueId);
   }
   @Post()
   @ApiOperation({ summary: 'Adds a campaign inventory snapshot' })

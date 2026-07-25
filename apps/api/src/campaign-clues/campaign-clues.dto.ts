@@ -48,6 +48,13 @@ export class CampaignClueImageMetadataDto {
   @ApiProperty() height!: number;
 }
 
+export class ClueCustodyDto {
+  @ApiPropertyOptional({ nullable: true }) characterId!: string | null;
+  @ApiPropertyOptional({ nullable: true }) characterName!: string | null;
+  @ApiProperty() isDormant!: boolean;
+  @ApiPropertyOptional({ nullable: true }) updatedAt!: string | null;
+}
+
 class CampaignClueSummaryBaseDto {
   @ApiProperty() id!: string;
   @ApiProperty() campaignId!: string;
@@ -55,6 +62,8 @@ class CampaignClueSummaryBaseDto {
   @ApiPropertyOptional({ nullable: true }) title!: string | null;
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
+  @ApiPropertyOptional({ type: () => ClueCustodyDto, nullable: true })
+  custody?: ClueCustodyDto;
 }
 
 export class TextCampaignClueSummaryDto extends CampaignClueSummaryBaseDto {
@@ -92,3 +101,34 @@ export type CampaignClueSummaryDto =
 export type CampaignClueDetailDto =
   | TextCampaignClueDetailDto
   | ImageCampaignClueDetailDto;
+
+export class DeliverClueCustodyDto {
+  @ApiProperty({ enum: ['deliver'] }) action!: 'deliver';
+  @ApiProperty() toCharacterId!: string;
+}
+export class TransferClueCustodyDto {
+  @ApiProperty({ enum: ['transfer'] }) action!: 'transfer';
+  @ApiProperty() fromCharacterId!: string;
+  @ApiProperty() toCharacterId!: string;
+}
+export class ReclaimClueCustodyDto {
+  @ApiProperty({ enum: ['reclaim'] }) action!: 'reclaim';
+  @ApiProperty() fromCharacterId!: string;
+}
+export type ClueCustodyCommandDto =
+  | DeliverClueCustodyDto
+  | TransferClueCustodyDto
+  | ReclaimClueCustodyDto;
+
+export class ClueCustodyEventDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: ['deliver', 'transfer', 'reclaim'] }) action!:
+    | 'deliver'
+    | 'transfer'
+    | 'reclaim';
+  @ApiProperty() actorUserId!: string;
+  @ApiProperty() actorName!: string;
+  @ApiPropertyOptional({ nullable: true }) fromCharacterId!: string | null;
+  @ApiPropertyOptional({ nullable: true }) toCharacterId!: string | null;
+  @ApiProperty() createdAt!: string;
+}

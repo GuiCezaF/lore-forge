@@ -35,6 +35,7 @@ export type InvitationStatus =
 export type EntityScope = 'system' | 'user' | 'campaign';
 export type ItemKind = 'item' | 'document';
 export type CampaignClueKind = 'text' | 'image';
+export type ClueCustodyAction = 'deliver' | 'transfer' | 'reclaim';
 export type MediaAssetStorageState =
   | 'pending-upload'
   | 'uploaded'
@@ -458,6 +459,62 @@ export const campaignClues = pgTable(
           AND ${table.imageAssetId} IS NOT NULL
           AND length(btrim(${table.altText})) BETWEEN 1 AND 2000)
       )`,
+    ),
+  }),
+);
+
+/** The single current holder of a clue. Absence means it is held by the GM. */
+export const clueGrants = pgTable(
+  'clue_grants',
+  {
+    clueId: uuid('clue_id')
+      .primaryKey()
+      .references(() => campaignClues.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id')
+      .notNull()
+      .references(() => characters.id, { onDelete: 'restrict' }),
+    grantedAt: timestamp('granted_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    characterIdx: index('clue_grants_character_id_idx').on(table.characterId),
+  }),
+);
+
+/** Immutable audit trail; display names are intentionally resolved at read time. */
+export const clueCustodyEvents = pgTable(
+  'clue_custody_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clueId: uuid('clue_id')
+      .notNull()
+      .references(() => campaignClues.id, { onDelete: 'cascade' }),
+    action: text('action').notNull().$type<ClueCustodyAction>(),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    fromCharacterId: uuid('from_character_id').references(() => characters.id, {
+      onDelete: 'restrict',
+    }),
+    toCharacterId: uuid('to_character_id').references(() => characters.id, {
+      onDelete: 'restrict',
+    }),
+    createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    clueCreatedIdx: index('clue_custody_events_clue_created_at_idx').on(
+      table.clueId,
+      table.createdAt,
+    ),
+    actionCheck: check(
+      'clue_custody_events_action_check',
+      sql`${table.action} IN ('deliver', 'transfer', 'reclaim')`,
     ),
   }),
 );

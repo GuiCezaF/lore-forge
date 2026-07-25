@@ -5,11 +5,16 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
-import { campaignClues } from '../database/schema';
+import {
+  campaignClues,
+  campaignMembers,
+  characters,
+  clueGrants,
+} from '../database/schema';
 import type { CampaignClueImageUpload } from './campaign-clue-image-upload';
 import { CampaignClueImageAssetsService } from './campaign-clue-image-assets.service';
 import { validateCampaignClueContent } from './campaign-clue-content';
@@ -19,6 +24,7 @@ import type {
   CampaignClueSummaryDto,
   ImageCampaignClueDetailDto,
   ImageCampaignClueSummaryDto,
+  ClueCustodyDto,
   TextCampaignClueDetailDto,
   TextCampaignClueSummaryDto,
 } from './campaign-clues.dto';
@@ -69,7 +75,49 @@ export class CampaignCluesService {
       .from(campaignClues)
       .where(eq(campaignClues.campaignId, campaignId))
       .orderBy(desc(campaignClues.updatedAt));
-    return Promise.all(rows.map((row) => this.toSummary(row)));
+    const summaries = await Promise.all(rows.map((row) => this.toSummary(row)));
+    const clueIds = rows.map((row) => row.id);
+    if (!clueIds.length) return summaries;
+    const grants = await this.db
+      .select({
+        clueId: clueGrants.clueId,
+        updatedAt: clueGrants.updatedAt,
+        character: characters,
+        memberUserId: campaignMembers.userId,
+      })
+      .from(clueGrants)
+      .innerJoin(characters, eq(characters.id, clueGrants.characterId))
+      .leftJoin(
+        campaignMembers,
+        and(
+          eq(campaignMembers.campaignId, campaignId),
+          eq(campaignMembers.userId, characters.ownerUserId),
+        ),
+      )
+      .where(inArray(clueGrants.clueId, clueIds));
+    const custodyByClue = new Map<string, ClueCustodyDto>(
+      grants.map((grant) => [
+        grant.clueId,
+        {
+          characterId: grant.character.id,
+          characterName: grant.character.name,
+          isDormant:
+            grant.character.status !== 'active' ||
+            grant.character.deletedAt !== null ||
+            !grant.memberUserId,
+          updatedAt: grant.updatedAt,
+        },
+      ]),
+    );
+    return summaries.map((summary) => ({
+      ...summary,
+      custody: custodyByClue.get(summary.id) ?? {
+        characterId: null,
+        characterName: null,
+        isDormant: false,
+        updatedAt: null,
+      },
+    }));
   }
 
   async create(

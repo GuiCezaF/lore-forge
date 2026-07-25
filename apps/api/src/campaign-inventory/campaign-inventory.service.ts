@@ -14,6 +14,8 @@ import {
   campaigns,
   characterInventory,
   characters,
+  campaignClues,
+  clueGrants,
   items,
 } from '../database/schema';
 import {
@@ -23,6 +25,8 @@ import {
 import type {
   CampaignInventoryDto,
   CampaignInventoryEntryDto,
+  CampaignInventoryClueDetailDto,
+  CampaignInventoryClueDto,
 } from './campaign-inventory.dto';
 
 @Injectable()
@@ -42,6 +46,7 @@ export class CampaignInventoryService {
     const mapped = rows.map((row) => this.toDto(row, access.isManager));
     const used = mapped.reduce((total, item) => total + item.totalSpace, 0);
     const capacity = access.character.carryCapacity ?? 0;
+    const clues = await this.listClues(characterId);
     return {
       load: {
         capacity,
@@ -50,6 +55,32 @@ export class CampaignInventoryService {
         isOverloaded: used > capacity,
       },
       items: mapped,
+      clues,
+    };
+  }
+
+  async getClue(
+    userId: string,
+    characterId: string,
+    clueId: string,
+  ): Promise<CampaignInventoryClueDetailDto> {
+    await this.resolveAccess(userId, characterId);
+    const [row] = await this.db
+      .select({ clue: campaignClues })
+      .from(clueGrants)
+      .innerJoin(campaignClues, eq(campaignClues.id, clueGrants.clueId))
+      .where(
+        and(
+          eq(clueGrants.characterId, characterId),
+          eq(clueGrants.clueId, clueId),
+          eq(campaignClues.kind, 'text'),
+        ),
+      );
+    if (!row || !row.clue.style || !row.clue.content)
+      throw new NotFoundException('Clue not found');
+    return {
+      ...this.toClueDto(row.clue),
+      content: row.clue.content,
     };
   }
 
@@ -160,6 +191,38 @@ export class CampaignInventoryService {
       return { character, isManager: false };
     }
     throw new NotFoundException('Character not found');
+  }
+
+  private async listClues(
+    characterId: string,
+  ): Promise<CampaignInventoryClueDto[]> {
+    const rows = await this.db
+      .select({ clue: campaignClues })
+      .from(clueGrants)
+      .innerJoin(campaignClues, eq(campaignClues.id, clueGrants.clueId))
+      .where(
+        and(
+          eq(clueGrants.characterId, characterId),
+          eq(campaignClues.kind, 'text'),
+        ),
+      )
+      .orderBy(asc(campaignClues.updatedAt), asc(campaignClues.id));
+    return rows
+      .filter(({ clue }) => Boolean(clue.style))
+      .map(({ clue }) => this.toClueDto(clue));
+  }
+
+  private toClueDto(
+    row: typeof campaignClues.$inferSelect,
+  ): CampaignInventoryClueDto {
+    if (!row.style) throw new NotFoundException('Clue not found');
+    return {
+      id: row.id,
+      title: row.title || 'Pista sem título',
+      style: row.style,
+      totalSpace: 0,
+      updatedAt: row.updatedAt,
+    };
   }
 
   private async resolveManagerMutation(userId: string, characterId: string) {

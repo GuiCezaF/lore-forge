@@ -465,6 +465,13 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         Atualizada em{" "}
                         {new Date(clue.updatedAt).toLocaleDateString("pt-BR")}
                       </p>
+                      {clue.kind === "text" && clue.custody && (
+                        <p className="mt-2 text-xs text-amber-200">
+                          {clue.custody.characterName
+                            ? `Com ${clue.custody.characterName}${clue.custody.isDormant ? " (dormente)" : ""}`
+                            : "Sob custódia do Mestre"}
+                        </p>
+                      )}
                     </button>
                   </li>
                 ))}

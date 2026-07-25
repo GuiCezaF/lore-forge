@@ -6,6 +6,7 @@ import { CampaignCluesService } from './campaign-clues.service';
 import { CampaignClueImageAssetsService } from './campaign-clue-image-assets.service';
 import { CampaignClueImageProcessor } from './campaign-clue-image-processor';
 import { R2Module } from '../r2/r2.module';
+import { ClueCustodyService } from './clue-custody.service';
 
 @Module({
   imports: [AuthModule, CampaignsModule, R2Module],
@@ -14,6 +15,7 @@ import { R2Module } from '../r2/r2.module';
     CampaignCluesService,
     CampaignClueImageAssetsService,
     CampaignClueImageProcessor,
+    ClueCustodyService,
   ],
 })
 export class CampaignCluesModule {}

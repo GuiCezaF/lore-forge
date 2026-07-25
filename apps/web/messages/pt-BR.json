@@ -66,6 +66,7 @@
     "rank": "Grau {rank}",
     "review": "Revisão",
     "name": "Nome do personagem",
+    "privateLabel": "Rótulo privado da ficha",
     "concept": "Conceito",
     "portrait": "Retrato",
     "removePortrait": "Remover retrato",

@@ -17,6 +17,12 @@ type CampaignClueCommon = {
   id: string;
   title: string | null;
   updatedAt: string;
+  custody?: {
+    characterId: string | null;
+    characterName: string | null;
+    isDormant: boolean;
+    updatedAt: string | null;
+  };
 };
 
 export type CampaignClueImageMetadata = {

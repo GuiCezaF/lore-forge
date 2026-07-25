@@ -9,7 +9,7 @@ const cards = [
     eyebrow: "Mestre",
     title: "Organize a mesa",
     description:
-      "Campanhas, monstros, documentos e NPCs ficam em um fluxo separado e direto.",
+      "Campanhas, monstros e NPCs ficam em um fluxo separado e direto; pistas são organizadas em cada campanha.",
     action: "Entrar no painel",
     icon: Skull,
     accent: "red",

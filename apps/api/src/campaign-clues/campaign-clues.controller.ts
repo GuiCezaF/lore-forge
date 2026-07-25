@@ -19,6 +19,7 @@ import {
   ApiBody,
   ApiConsumes,
   ApiCreatedResponse,
+  ApiConflictResponse,
   ApiExtraModels,
   ApiForbiddenResponse,
   ApiHeader,
@@ -44,8 +45,15 @@ import {
   TextCampaignClueDetailDto,
   TextCampaignClueSummaryDto,
   UpdateImageCampaignClueMultipartDto,
+  DeliverClueCustodyDto,
+  TransferClueCustodyDto,
+  ReclaimClueCustodyDto,
+  ClueCustodyDto,
+  ClueCustodyEventDto,
+  type ClueCustodyCommandDto,
 } from './campaign-clues.dto';
 import { CampaignCluesService } from './campaign-clues.service';
+import { ClueCustodyService } from './clue-custody.service';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -71,7 +79,10 @@ const PRIVATE_IMAGE_VARY = 'Cookie, Authorization';
 @ApiForbiddenResponse({ description: 'Only the campaign GM can manage clues' })
 @ApiNotFoundResponse({ description: 'Campaign or clue not found' })
 export class CampaignCluesController {
-  constructor(private readonly campaignCluesService: CampaignCluesService) {}
+  constructor(
+    private readonly campaignCluesService: CampaignCluesService,
+    private readonly clueCustodyService: ClueCustodyService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Lists campaign clue summaries for the GM' })
@@ -148,6 +159,46 @@ export class CampaignCluesController {
     this.validateUuid(campaignId);
     this.validateUuid(clueId);
     return this.campaignCluesService.get(user.id, campaignId, clueId);
+  }
+
+  @Put(':clueId/custody')
+  @ApiOperation({ summary: 'Delivers, transfers, or reclaims a Text Clue' })
+  @ApiBody({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(DeliverClueCustodyDto) },
+        { $ref: getSchemaPath(TransferClueCustodyDto) },
+        { $ref: getSchemaPath(ReclaimClueCustodyDto) },
+      ],
+      discriminator: { propertyName: 'action' },
+    },
+  })
+  @ApiOkResponse({ type: ClueCustodyDto })
+  @ApiConflictResponse({
+    description: 'The expected current holder is stale or invalid',
+  })
+  changeCustody(
+    @CurrentUser() user: AuthUser,
+    @Param('campaignId') campaignId: string,
+    @Param('clueId') clueId: string,
+    @Body() body: ClueCustodyCommandDto,
+  ) {
+    this.validateUuid(campaignId);
+    this.validateUuid(clueId);
+    return this.clueCustodyService.change(user.id, campaignId, clueId, body);
+  }
+
+  @Get(':clueId/custody-events')
+  @ApiOperation({ summary: 'Lists the GM-only clue custody audit timeline' })
+  @ApiOkResponse({ type: ClueCustodyEventDto, isArray: true })
+  listCustodyEvents(
+    @CurrentUser() user: AuthUser,
+    @Param('campaignId') campaignId: string,
+    @Param('clueId') clueId: string,
+  ) {
+    this.validateUuid(campaignId);
+    this.validateUuid(clueId);
+    return this.clueCustodyService.listEvents(user.id, campaignId, clueId);
   }
 
   @Put(':clueId')
