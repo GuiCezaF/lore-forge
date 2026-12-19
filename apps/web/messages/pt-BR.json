@@ -5,6 +5,7 @@
   },
   "login": {
     "badge": "Portal de Investigação Paranormal",
+    "edition": "Arquivo Reservado · Edição Extra",
     "title": "LoreForge",
     "tagline": "A verdade está além da Membrana. Forje sua investigação, rastreie pistas e comande o paranormal.",
     "signInGoogle": "Entrar com Google",
@@ -23,7 +24,16 @@
     "player": "Jogador",
     "investigator": "Investigador",
     "logout": "Sair",
-    "loading": "Conectando à Membrana..."
+    "loading": "Conectando à Membrana...",
+    "skipToContent": "Ir para o conteúdo principal",
+    "primaryNav": "Navegação principal"
+  },
+  "license": {
+    "unofficial": "LoreForge é uma plataforma VTT não oficial.",
+    "community": "Opera sob a Licença da Comunidade de Ordem Paranormal v1.0, concedida por Rafael \"Cellbit\" Lange.",
+    "linkLabel": "Consultar licença oficial",
+    "url": "https://ordemparanormal.com.br/licenca",
+    "rights": "Direitos sobre o universo Ordem Paranormal permanecem com seus titulares. A licença de código (Apache 2.0) não concede direitos sobre marcas ou obras oficiais."
   },
   "characters": {
     "title": "Seus agentes",

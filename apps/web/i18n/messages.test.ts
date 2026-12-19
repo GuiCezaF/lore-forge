@@ -10,4 +10,29 @@ describe("Brazilian Portuguese messages", () => {
       "Não foi possível carregar os dados.",
     );
   });
+
+  it("defines tabloid shell and license messages", () => {
+    expect(messages.login.edition).toBeTruthy();
+    expect(messages.layout.skipToContent).toBeTruthy();
+    expect(messages.layout.primaryNav).toBeTruthy();
+
+    expect(messages.license.unofficial).toBeTruthy();
+    expect(messages.license.community).toBeTruthy();
+    expect(messages.license.linkLabel).toBeTruthy();
+    expect(messages.license.url).toBe("https://ordemparanormal.com.br/licenca");
+    expect(messages.license.rights).toBeTruthy();
+
+    expect(messages.login.authError.failed).toBe(
+      "Não foi possível concluir o login. Tente novamente.",
+    );
+    expect(messages.login.authError.missing).toBe(
+      "Sessão de login inválida ou expirada. Tente novamente.",
+    );
+    expect(messages.login.authError.session).toBe(
+      "Sua sessão expirou ou não pôde ser validada. Entre novamente.",
+    );
+    expect(messages.login.authError.config).toBe(
+      "O frontend não está apontando para a API de produção. Configure NEXT_PUBLIC_API_URL na Vercel e faça redeploy.",
+    );
+  });
 });

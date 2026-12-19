@@ -1,4 +1,6 @@
+import { getTranslations } from "next-intl/server";
 import { getAuthBypassUrl, getGoogleAuthUrl } from "@/lib/public-env";
+import { LicenseDisclaimerFooter } from "./components/app-ui";
 import { LandingHero } from "./components/landing-hero";
 
 type HomeProps = {
@@ -10,10 +12,11 @@ export default async function Home({ searchParams }: HomeProps) {
   const bypassUrl = getAuthBypassUrl();
   const isDev = process.env.NODE_ENV !== "production";
   const { auth } = await searchParams;
+  const tLicense = await getTranslations("license");
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_center,_#180808_0%,_#09090b_60%,_#020202_100%)] px-6 py-10 text-white sm:px-10 lg:px-16 flex items-center justify-center">
-      <main className="w-full flex flex-col justify-center py-10">
+    <div className="flex min-h-screen flex-col bg-void text-paper">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-6 py-10 sm:px-10">
         <LandingHero
           authUrl={authUrl}
           bypassUrl={bypassUrl}
@@ -21,6 +24,13 @@ export default async function Home({ searchParams }: HomeProps) {
           authError={auth}
         />
       </main>
+      <LicenseDisclaimerFooter
+        unofficialNotice={tLicense("unofficial")}
+        licenseNotice={tLicense("community")}
+        licenseLinkLabel={tLicense("linkLabel")}
+        licenseUrl={tLicense("url")}
+        rightsNotice={tLicense("rights")}
+      />
     </div>
   );
 }
