@@ -11,9 +11,9 @@
 ## Handoff
 
 **Feature**: tabloid-design-system
-**Where**: build complete (`C1`-`C26` green, 26/26 proof selectors matched, 60/60 Vitest tests, typecheck exit 0, Next.js build exit 0, ESLint on touched files exit 0), ready for `code-judge`
-**In progress**: `.specs/features/tabloid-design-system/checks.md` - uncommitted Stage 1 changes awaiting pre-commit review gate and independent Verifier
-**Next step**: Run `the-judge` pre-commit review gate (note pre-existing repo-wide CRLF `format:check` and untouched-file `react-hooks/set-state-in-effect` ESLint errors), commit, then dispatch fresh independent Verifier over `<feature base>..HEAD`
-**Blockers**: none for Stage 1 code (pre-existing baseline failures in untouched files documented in `checks.md` Handoff)
-**Uncommitted**: `AGENTS.md`, `docs/spec.md`, `docs/roadmap.md`, `.specs/STATE.md`, `.specs/features/tabloid-design-system/plan.md`, `.specs/features/tabloid-design-system/checks.md`, `apps/web/app/globals.css`, `apps/web/app/layout.tsx`, `apps/web/app/page.tsx`, `apps/web/app/components/app-ui.tsx`, `apps/web/app/components/landing-hero.tsx`, `apps/web/app/(protected)/layout.tsx`, `apps/web/messages/pt-BR.json`, `apps/web/app/globals-tokens.test.ts`, `apps/web/app/components/app-ui.test.tsx`, `apps/web/app/components/landing-hero.test.tsx`, `apps/web/app/page.test.tsx`, `apps/web/app/(protected)/layout.test.tsx`, `apps/web/i18n/messages.test.ts`
+**Where**: complete — implementation committed at `30c4ee0`, `code-judge` Round 2 `APPROVE` (0 blocker, 0 should-fix), independent `spec-verifier` `PASS` (26/26 checks proven, 14/14 coverage sets recomputed, 5/5 mutants killed, `validate_verification.py --strict` exit 0)
+**In progress**: none
+**Next step**: Start Etapa 2 (`structured-monsters`) via `tlc-spec-lean` (`plan.md` -> `checks.md` -> build -> `code-judge` -> commit -> independent `spec-verifier`)
+**Blockers**: none
+**Uncommitted**: `.specs/features/tabloid-design-system/verification.md`, `.specs/features/tabloid-design-system/checks.md`, `.specs/STATE.md`, `docs/roadmap.md` (awaiting docs closeout commit)
 **Branch**: develop

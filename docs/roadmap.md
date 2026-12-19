@@ -165,7 +165,7 @@ flowchart TD
 
 | Etapa | Feature Slug | Status | `tlc-spec-lean` Verifier | `/the-judge` |
 | --- | --- | --- | --- | --- |
-| 1 | `tabloid-design-system` | Pendente | — | — |
+| 1 | `tabloid-design-system` | Concluída (`30c4ee0`) | PASS | APPROVE |
 | 2 | `structured-monsters` | Pendente | — | — |
 | 3 | `sheets-and-campaign-hub` | Pendente | — | — |
 | 4 | `play-session-and-dice-api` | Pendente | — | — |

@@ -151,6 +151,6 @@ Size arithmetic from `os.path.getsize` on the 7 touched files (divided by 4 for 
 - S3: `pt-BR.json` (11,721 B) + `page.tsx` (874 B) + `landing-hero.tsx` (4,447 B) + `(protected)/layout.tsx` (5,370 B) = 22,412 B (~5.6k tokens)
 - Total: 29,961 B (~7.5k tokens), well under the 150k budget -> **one builder**
 
-**Boundary:** C1-C26 implemented (uncommitted pending code-judge)
+**Boundary:** C1-C26 closed at `30c4ee0`
 **Settled mid-build:** Kept touched-file Prettier formatting clean with `--end-of-line auto` (pre-existing Windows CRLF across 45 untouched files causes repo-wide `format:check` failures outside Stage 1 scope); pre-existing ESLint `react-hooks/set-state-in-effect` errors remain only in 5 untouched files (`characters/new/page.tsx`, `characters/page.tsx`, `mestre/npcs/page.tsx`, `crud-panel.tsx`, `npc-template-editor.tsx`) while all Stage 1 files pass ESLint with 0 errors and 0 warnings; tightened `globals-tokens.test.ts` regexes to avoid ES2018 `/s` flag under `ES2017` tsconfig and typed `page.test.tsx`/`layout.test.tsx` message lookups directly against `ptBRMessages`
 **Abandoned:** Running global `pnpm format` across `apps/web` (would rewrite 40+ untouched files including `profile/page.tsx` and `crud-panel.tsx` forbidden by task scope)
