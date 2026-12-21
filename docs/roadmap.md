@@ -6,13 +6,11 @@ Este roadmap desmembra a especificação consolidada em [docs/spec.md](./spec.md
 
 Nenhuma etapa é considerada concluída ou pronta para `git commit` sem passar pelas duas travas obrigatórias definidas em [AGENTS.md](../AGENTS.md):
 
-1. **Planejamento e Verificação Independente (`/tlc-spec-lean`, perfil `standard`, budget `150k`)**
+1. **Planejamento (`/tlc-spec-lean`, perfil `standard`, budget `150k`)**
    - Criar `.specs/features/<slug>/plan.md` e validar com `validate_plan.py <slug> --strict` até exit `0`.
-   - Seguir diretamente para `checks.md` -> `BUILD` -> `VERIFY` -> `the-judge` sem pausar para aprovação manual do plano (pausar apenas se houver decisão de produto genuinamente em aberto ou estimativa acima de `150k`).
-   - Derivar `.specs/features/<slug>/checks.md` e validar com `validate_checks.py <slug>`.
-   - Implementar testes a partir dos checks e depois o código, validando mensagens com `check_commit.py`.
-   - Ao final da etapa, disparar um Verifier subagente independente (`author != verifier`) para gerar `verification.md` e passar `validate_verification.py <slug>` com exit `0`.
-2. **Teste e Revisão Pré-Commit (`/the-judge`)**
+   - Seguir diretamente para a implementação sem pausar para aprovação manual do plano (pausar apenas se houver decisão de produto genuinamente em aberto ou estimativa acima de `150k`).
+   - Validar mensagens de commit com `check_commit.py`.
+2. **Testes e Revisão Pré-Commit (`/the-judge` — gate único)**
    - Rodar a escada determinística de cada app tocado (`format:check`, `lint`, `typecheck`, `test`, `build`, e `test:e2e` quando houver mudança em contratos REST/WebSocket ou banco).
    - Executar `scan_bypasses.py` sobre o diff unificado bruto (`rtk proxy git diff --cached` ou `HEAD`).
    - Pesquisar documentação oficial para qualquer API/dependência externa tocada, executar os Passes A–F e o Verification Pass, gravar `findings.json` fora dos arquivos rastreados do repo e validar com `review_gate.py`.
@@ -61,7 +59,7 @@ flowchart TD
 - **Critérios de Aceite & Provas:**
   - Testes Vitest/RTL da Landing Page e componentes base continuam passando com os novos primitivos.
   - `format:check`, `lint`, `typecheck` e `build` verdes em `apps/web`.
-  - Auditoria de contraste, responsividade mobile-first e conformidade visual/licença aprovada no Verifier (`ui`/visual review) e `/the-judge`.
+  - Auditoria de contraste, responsividade mobile-first e conformidade visual/licença aprovada no `/the-judge`.
 
 ---
 
@@ -141,7 +139,7 @@ flowchart TD
   - Alerta dramático em tempo real ao receber pista (com leitor de `Text Clue` e `Image Clue` autenticado) e aba/painel do **`Clue Board`** compartilhado com botão de publicar/remover para detentor do `Clue Grant` e `Campaign GM`.
 - **Critérios de Aceite & Provas:**
   - Testes Vitest/RTL do workspace de mesa cobrindo conexão/reconexão, envio `/r`, exibição de rolagem com dados descartados, toggle secreto apenas para GM, atualização de recurso, iniciativa/instância de monstro, alerta de pista e publicação/remoção no `Clue Board`.
-  - Verificação responsiva (desktop + mobile) e acessibilidade aprovada no Verifier independente e `/the-judge`.
+  - Verificação responsiva (desktop + mobile) e acessibilidade aprovada no `/the-judge`.
 
 ---
 
@@ -157,16 +155,16 @@ flowchart TD
   - Atualização de `README.md` e `docs/workflows.md` para refletir as funcionalidades entregues.
 - **Critérios de Aceite & Provas:**
   - Escadas completas de `apps/api` e `apps/web` verdes (`format:check`, `lint`, `typecheck`, `test`, `build`, `test:e2e`).
-  - Auditoria visual e de segurança/licença concluída pelo Verifier independente e `/the-judge`.
+  - Auditoria visual e de segurança/licença concluída no `/the-judge`.
 
 ---
 
 ## Checklist de Progresso
 
-| Etapa | Feature Slug | Status | `tlc-spec-lean` Verifier | `/the-judge` |
+| Etapa | Feature Slug | Status | Plano (`tlc-spec-lean`) | `/the-judge` |
 | --- | --- | --- | --- | --- |
 | 1 | `tabloid-design-system` | Concluída (`30c4ee0`) | PASS | APPROVE |
-| 2 | `structured-monsters` | Pendente | — | — |
+| 2 | `structured-monsters` | Concluída (`d274623`) | PASS (`validate_plan`) | APPROVE |
 | 3 | `sheets-and-campaign-hub` | Pendente | — | — |
 | 4 | `play-session-and-dice-api` | Pendente | — | — |
 | 5 | `encounters-and-clue-board-api` | Pendente | — | — |

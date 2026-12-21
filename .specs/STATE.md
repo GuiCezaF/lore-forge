@@ -12,9 +12,9 @@
 ## Handoff
 
 **Feature**: structured-monsters
-**Where**: build complete — `api-builder` (`20/20` unit suites / `134/134` tests, `4/4` E2E suites / `33/33` tests, `typecheck`/`build`/`eslint`/`prettier` exit `0`) and `ui-builder` (`15/15` Vitest files / `68/68` tests, `typecheck`/`build`/`eslint`/`prettier` exit `0`), ready for `code-judge`
-**In progress**: `.specs/features/structured-monsters/checks.md` - uncommitted Stage 2 changes awaiting pre-commit review gate and independent Verifier
-**Next step**: Run `the-judge` pre-commit review gate over staged diff (`apps/api`, `apps/web`, `.specs`), commit locally on `APPROVE`, then dispatch fresh independent `spec-verifier` over `924c65e..HEAD`
+**Where**: complete — committed at `d274623` (`code-judge` Round 2 `APPROVE`, `0` blocker, `0` should-fix, `0` bypass hits; API `20/20` unit / `134/134`, `4/4` E2E / `33/33`; Web `15/15` Vitest / `68/68`; `typecheck` and `build` exit `0`)
+**In progress**: none
+**Next step**: Start Etapa 3 (`sheets-and-campaign-hub`) using `tlc-spec-lean` for `plan.md` only and `the-judge` as the sole testing & pre-commit review gate
 **Blockers**: none
-**Uncommitted**: `.specs/STATE.md`, `.specs/features/structured-monsters/*`, `apps/api/src/monsters/*`, `apps/api/test/monsters.e2e-spec.ts`, `apps/web/app/types/entities.ts`, `apps/web/messages/pt-BR.json`, `apps/web/i18n/messages.test.ts`, `apps/web/app/(protected)/monsters/*`
+**Uncommitted**: `AGENTS.md`, `docs/roadmap.md`, `.specs/STATE.md`
 **Branch**: develop

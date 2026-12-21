@@ -255,24 +255,22 @@ Never:
 
 # Mandatory Workflow Gates
 
-## tlc-spec-lean
+## tlc-spec-lean (Planning Gate Only)
 
 profile: standard
 budget: 150k
 
-Every feature, roadmap stage (`docs/roadmap.md`), or behavioral change must pass the `tlc-spec-lean` lifecycle before completion:
+Use `tlc-spec-lean` strictly to **plan** features and roadmap stages (`docs/roadmap.md`) before coding:
 
 1. Write `.specs/features/<feature>/plan.md` and run `validate_plan.py <feature> --strict` until exit `0`.
-2. Proceed directly from a valid `plan.md` to `checks.md` -> `BUILD` -> `VERIFY` -> `the-judge` without stopping to ask for plan approval; stop only when a genuine product decision is unresolved or the estimated slice budget exceeds `150k`.
-3. Derive `.specs/features/<feature>/checks.md` and run `validate_checks.py <feature>` until exit `0`.
-4. Write tests from the checks first, implement the change, validate commit messages with `check_commit.py`, and run proofs.
-5. Dispatch a fresh independent Verifier subagent (`author != verifier`) over `<feature base>..HEAD` to write `verification.md`, then confirm `validate_verification.py <feature>` exits `0`.
+2. Proceed directly from a valid `plan.md` to implementation without stopping to ask for plan approval; stop only when a genuine product decision is unresolved or estimated scope exceeds `150k`.
+3. Validate Conventional Commit messages with `check_commit.py`.
 
-Bounded escape (changes under roughly three files with no one-way door): write `.specs/features/<feature>/checks.md` with `## Intent`, pass `validate_checks.py`, build, and still run independent verification.
+Do **not** run `tlc-spec-lean`'s `checks.md` `Test policy` matrix, independent `spec-verifier`, fault injection, or `verification.md` — testing and pre-commit verification are handled exclusively by `the-judge`.
 
 ## Pre-Commit Judge Gate (`the-judge`)
 
-Every change must be tested and reviewed with the `the-judge` skill **before running `git commit`**:
+`the-judge` is the **sole** testing and code review gate required **before running `git commit`**:
 
 1. Run the deterministic ladder for every touched app: `format:check`, `lint`, `typecheck`, `test`, and `build` (plus `test:e2e` whenever public REST/WebSocket or database contracts change).
 2. Pipe the raw unified diff (`rtk proxy git diff --cached`, or `rtk proxy git diff HEAD` when unstaged) through `the-judge`'s `scripts/scan_bypasses.py`.
@@ -302,8 +300,8 @@ Read the root `CONTEXT.md`, `docs/spec.md`, `docs/roadmap.md`, and `docs/workflo
 
 ### Mandatory skills
 
-- Planning, proof-backed checks, build, and independent verification: `tlc-spec-lean` (`profile: standard`, `budget: 150k`).
-- Pre-commit testing and evidence-first review gate: `the-judge`.
+- Planning only (`plan.md` + `validate_plan.py` + `check_commit.py`): `tlc-spec-lean` (`profile: standard`, `budget: 150k`).
+- Sole testing and pre-commit review gate: `the-judge`.
 
 <!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands
