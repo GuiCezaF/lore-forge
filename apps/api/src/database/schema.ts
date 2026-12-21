@@ -13,6 +13,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { MonsterThreatData } from '../monsters/monster-threat-data';
 
 export type UserRole = 'user' | 'admin';
 export type UserPlan = 'free' | 'premium';
@@ -923,7 +924,10 @@ export const monsters = pgTable(
     scope: text('scope').notNull().$type<EntityScope>().default('system'),
     name: text('name').notNull(),
     description: text('description'),
-    data: jsonb('data').notNull().$type<Record<string, unknown>>().default({}),
+    data: jsonb('data')
+      .notNull()
+      .$type<MonsterThreatData | Record<string, unknown>>()
+      .default({}),
     imageAssetId: uuid('image_asset_id').references(() => mediaAssets.id, {
       onDelete: 'set null',
     }),

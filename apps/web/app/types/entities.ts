@@ -35,6 +35,74 @@ export type Item = {
   updatedAt: string;
 };
 
+export type ParanormalElement =
+  "blood" | "death" | "knowledge" | "energy" | "fear" | "mundane";
+
+export type CreatureSize =
+  "tiny" | "small" | "medium" | "large" | "huge" | "colossal";
+
+export type MonsterAttackAttribute =
+  "agility" | "strength" | "intellect" | "presence" | "vigor";
+
+export type MonsterAbilityActionType =
+  "passive" | "free" | "standard" | "movement" | "reaction" | "full";
+
+export type MonsterAttributes = Record<MonsterAttackAttribute, number>;
+
+export type MonsterHp = {
+  max: number;
+  bloodied: number;
+};
+
+export type MonsterPresenceDisturbance = {
+  dt: number;
+  damageFormula: string;
+  immunityNex: number | null;
+};
+
+export type MonsterSkill = {
+  slug: string;
+  bonus: number;
+};
+
+export type MonsterAttack = {
+  id: string;
+  name: string;
+  attackAttribute: MonsterAttackAttribute;
+  attackBonus: number;
+  damageFormula: string;
+  criticalRange: number;
+  criticalMultiplier: number;
+  damageType: string;
+  notes: string;
+};
+
+export type MonsterAbility = {
+  id: string;
+  name: string;
+  actionType: MonsterAbilityActionType;
+  description: string;
+};
+
+export type MonsterThreatData = {
+  vd: number;
+  element: ParanormalElement;
+  creatureType: string;
+  size: CreatureSize;
+  defense: number;
+  hp: MonsterHp;
+  presenceDisturbance: MonsterPresenceDisturbance | null;
+  senses: string;
+  movement: string;
+  resistances: string;
+  vulnerabilities: string;
+  attributes: MonsterAttributes;
+  skills: MonsterSkill[];
+  attacks: MonsterAttack[];
+  abilities: MonsterAbility[];
+  fearEnigma: string | null;
+};
+
 export type Monster = {
   id: string;
   ownerUserId: string | null;
@@ -43,7 +111,7 @@ export type Monster = {
   scope: EntityScope;
   name: string;
   description?: string | null;
-  data: Record<string, unknown>;
+  data: MonsterThreatData | Record<string, unknown>;
   imageAssetId?: string | null;
   locked: boolean;
   deletedAt?: string | null;

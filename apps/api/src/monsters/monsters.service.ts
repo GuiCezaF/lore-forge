@@ -6,25 +6,131 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { z } from 'zod';
+import { CampaignsService } from '../campaigns/campaigns.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import { monsters, type EntityScope } from '../database/schema';
-import { CampaignsService } from '../campaigns/campaigns.service';
+import {
+  createDefaultMonsterThreatData,
+  MONSTER_LIMITS,
+  normalizeMonsterThreatData,
+  validateMonsterThreatData,
+  type MonsterThreatData,
+} from './monster-threat-data';
 
 export interface MonsterDto {
   id: string;
   ownerUserId: string | null;
   campaignId: string | null;
-  sourceMonsterId?: string | null;
+  sourceMonsterId: string | null;
   scope: EntityScope;
   name: string;
-  description?: string | null;
-  data: Record<string, unknown>;
-  imageAssetId?: string | null;
+  description: string | null;
+  data: MonsterThreatData;
+  imageAssetId: string | null;
   locked: boolean;
-  deletedAt?: string | null;
+  deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+const uuidSchema = z.uuid();
+const monsterNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Monster name is required')
+  .max(MONSTER_LIMITS.entryNameMax);
+const monsterDescriptionSchema = z
+  .string()
+  .trim()
+  .max(MONSTER_LIMITS.descriptionMax)
+  .transform((value) => (value.length === 0 ? null : value));
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseOptionalUuid(value: unknown, fieldName: string): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    throw new BadRequestException(`${fieldName} must be a valid UUID`);
+  }
+  const trimmed = value.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+  if (!uuidSchema.safeParse(trimmed).success) {
+    throw new BadRequestException(`${fieldName} must be a valid UUID`);
+  }
+  return trimmed;
+}
+
+function parseScope(value: unknown): 'user' | 'campaign' {
+  if (value === undefined) {
+    return 'user';
+  }
+  if (value === 'system') {
+    throw new ForbiddenException('System monsters are immutable');
+  }
+  if (value === 'user' || value === 'campaign') {
+    return value;
+  }
+  throw new BadRequestException('Invalid monster scope');
+}
+
+function parseScopedCampaignId(
+  scope: 'user' | 'campaign',
+  rawCampaignId: unknown,
+  contextLabel: string,
+): string | null {
+  if (scope === 'campaign') {
+    if (typeof rawCampaignId !== 'string') {
+      throw new BadRequestException(
+        `campaignId is required for ${contextLabel}`,
+      );
+    }
+    const trimmed = rawCampaignId.trim();
+    if (!uuidSchema.safeParse(trimmed).success) {
+      throw new BadRequestException(
+        `campaignId must be a valid UUID for ${contextLabel}`,
+      );
+    }
+    return trimmed;
+  }
+
+  if (rawCampaignId === undefined || rawCampaignId === null) {
+    return null;
+  }
+  if (typeof rawCampaignId === 'string' && rawCampaignId.trim().length === 0) {
+    return null;
+  }
+  throw new BadRequestException('campaignId is not allowed for user monsters');
+}
+
+function parseRequiredName(value: unknown): string {
+  const result = monsterNameSchema.safeParse(value);
+  if (!result.success) {
+    throw new BadRequestException(
+      result.error.issues[0]?.message ?? 'Monster name is required',
+    );
+  }
+  return result.data;
+}
+
+function parseOptionalDescription(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const result = monsterDescriptionSchema.safeParse(value);
+  if (!result.success) {
+    throw new BadRequestException(
+      result.error.issues[0]?.message ?? 'Invalid monster description',
+    );
+  }
+  return result.data;
 }
 
 @Injectable()
@@ -35,16 +141,24 @@ export class MonstersService {
   ) {}
 
   async listMyMonsters(userId: string): Promise<MonsterDto[]> {
-    const campaignIds = (
+    const ownedCampaignIds = (
       await this.campaignsService.listMyCampaigns(userId)
-    ).map((campaign) => campaign.id);
+    )
+      .filter((campaign) => campaign.ownerUserId === userId)
+      .map((campaign) => campaign.id);
 
     const visibility = [
       eq(monsters.scope, 'system'),
       eq(monsters.ownerUserId, userId),
     ];
-    if (campaignIds.length) {
-      visibility.push(inArray(monsters.campaignId, campaignIds));
+    if (ownedCampaignIds.length > 0) {
+      const campaignScope = and(
+        eq(monsters.scope, 'campaign'),
+        inArray(monsters.campaignId, ownedCampaignIds),
+      );
+      if (campaignScope) {
+        visibility.push(campaignScope);
+      }
     }
 
     const rows = await this.db
@@ -55,55 +169,51 @@ export class MonstersService {
     return rows.map((row) => this.toDto(row));
   }
 
-  async createMonster(
-    userId: string,
-    body: {
-      name: string;
-      description?: string | null;
-      data?: Record<string, unknown>;
-      imageAssetId?: string | null;
-      scope?: EntityScope;
-      campaignId?: string | null;
-      sourceMonsterId?: string | null;
-    },
-  ): Promise<MonsterDto> {
-    if (!body.name.trim()) {
-      throw new BadRequestException('Monster name is required');
-    }
-    if (body.scope === 'system') {
-      throw new ForbiddenException('System monsters are immutable');
-    }
-    if (body.scope === 'campaign' && !body.campaignId) {
-      throw new BadRequestException(
-        'campaignId is required for campaign monsters',
-      );
+  async createMonster(userId: string, rawBody: unknown): Promise<MonsterDto> {
+    if (!isPlainObject(rawBody)) {
+      throw new BadRequestException('Invalid monster payload');
     }
 
-    if (body.scope === 'campaign' && body.campaignId) {
-      const campaign = await this.campaignsService.getCampaign(
+    const name = parseRequiredName(rawBody.name);
+    const scope = parseScope(rawBody.scope);
+    const campaignId = parseScopedCampaignId(
+      scope,
+      rawBody.campaignId,
+      'campaign monsters',
+    );
+    const description = parseOptionalDescription(rawBody.description);
+    const imageAssetId = parseOptionalUuid(
+      rawBody.imageAssetId,
+      'imageAssetId',
+    );
+    const sourceMonsterId = parseOptionalUuid(
+      rawBody.sourceMonsterId,
+      'sourceMonsterId',
+    );
+    const data =
+      rawBody.data === undefined
+        ? createDefaultMonsterThreatData()
+        : validateMonsterThreatData(rawBody.data);
+
+    if (scope === 'campaign' && campaignId) {
+      await this.ensureCampaignManager(
         userId,
-        body.campaignId,
+        campaignId,
+        'Only the GM can create campaign monsters',
       );
-      const canManage = campaign.ownerUserId === userId;
-      if (!canManage) {
-        throw new ForbiddenException(
-          'Only the GM can create campaign monsters',
-        );
-      }
     }
 
     const [row] = await this.db
       .insert(monsters)
       .values({
         ownerUserId: userId,
-        campaignId:
-          body.scope === 'campaign' ? (body.campaignId ?? null) : null,
-        sourceMonsterId: body.sourceMonsterId ?? null,
-        scope: body.scope ?? 'user',
-        name: body.name.trim(),
-        description: body.description?.trim() || null,
-        data: body.data ?? {},
-        imageAssetId: body.imageAssetId ?? null,
+        campaignId,
+        sourceMonsterId,
+        scope,
+        name,
+        description,
+        data,
+        imageAssetId,
         locked: false,
       })
       .returning();
@@ -122,13 +232,12 @@ export class MonstersService {
   async updateMonster(
     userId: string,
     monsterId: string,
-    body: {
-      name?: string;
-      description?: string | null;
-      data?: Record<string, unknown>;
-      imageAssetId?: string | null;
-    },
+    rawBody: unknown,
   ): Promise<MonsterDto> {
+    if (!isPlainObject(rawBody)) {
+      throw new BadRequestException('Invalid monster payload');
+    }
+
     const current = await this.getAccessibleMonster(userId, monsterId);
     if (!current) {
       throw new NotFoundException('Monster not found');
@@ -139,23 +248,38 @@ export class MonstersService {
 
     await this.ensureEditableByUser(userId, current);
 
+    const nextName =
+      rawBody.name === undefined
+        ? current.name
+        : parseRequiredName(rawBody.name);
+    const nextDescription =
+      rawBody.description === undefined
+        ? current.description
+        : parseOptionalDescription(rawBody.description);
+    const nextImageAssetId =
+      rawBody.imageAssetId === undefined
+        ? current.imageAssetId
+        : parseOptionalUuid(rawBody.imageAssetId, 'imageAssetId');
+    const nextData =
+      rawBody.data === undefined
+        ? normalizeMonsterThreatData(current.data)
+        : validateMonsterThreatData(rawBody.data);
+
     const [updated] = await this.db
       .update(monsters)
       .set({
-        name: body.name?.trim() ?? current.name,
-        description:
-          body.description === undefined
-            ? current.description
-            : body.description?.trim() || null,
-        data: body.data ?? current.data,
-        imageAssetId:
-          body.imageAssetId === undefined
-            ? current.imageAssetId
-            : body.imageAssetId,
+        name: nextName,
+        description: nextDescription,
+        data: nextData,
+        imageAssetId: nextImageAssetId,
         updatedAt: new Date().toISOString(),
       })
-      .where(eq(monsters.id, monsterId))
+      .where(and(eq(monsters.id, monsterId), isNull(monsters.deletedAt)))
       .returning();
+
+    if (!updated) {
+      throw new NotFoundException('Monster not found');
+    }
 
     return this.toDto(updated);
   }
@@ -171,46 +295,48 @@ export class MonstersService {
 
     await this.ensureEditableByUser(userId, current);
 
-    await this.db
+    const [deleted] = await this.db
       .update(monsters)
       .set({
         deletedAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       })
-      .where(eq(monsters.id, monsterId));
+      .where(and(eq(monsters.id, monsterId), isNull(monsters.deletedAt)))
+      .returning({ id: monsters.id });
+
+    if (!deleted) {
+      throw new NotFoundException('Monster not found');
+    }
   }
 
   async cloneMonster(
     userId: string,
     monsterId: string,
-    body: {
-      scope?: 'user' | 'campaign';
-      campaignId?: string | null;
-      name?: string;
-    },
+    rawBody: unknown,
   ): Promise<MonsterDto> {
-    const source = await this.getMonster(userId, monsterId);
-    const targetScope = body.scope ?? 'user';
-    const targetCampaignId =
-      targetScope === 'campaign' ? (body.campaignId ?? null) : null;
-
-    if (targetScope === 'campaign' && !targetCampaignId) {
-      throw new BadRequestException(
-        'campaignId is required for campaign copies',
-      );
+    if (rawBody !== undefined && !isPlainObject(rawBody)) {
+      throw new BadRequestException('Invalid clone payload');
     }
+    const body = rawBody ?? {};
+
+    const source = await this.getMonster(userId, monsterId);
+    const targetScope = parseScope(body.scope);
+    const targetCampaignId = parseScopedCampaignId(
+      targetScope,
+      body.campaignId,
+      'campaign copies',
+    );
+    const targetName =
+      body.name === undefined || body.name === null
+        ? `${source.name} (cópia)`
+        : parseRequiredName(body.name);
 
     if (targetScope === 'campaign' && targetCampaignId) {
-      const campaign = await this.campaignsService.getCampaign(
+      await this.ensureCampaignManager(
         userId,
         targetCampaignId,
+        'Only the GM can copy monsters to campaign',
       );
-      const canManage = campaign.ownerUserId === userId;
-      if (!canManage) {
-        throw new ForbiddenException(
-          'Only the GM can copy monsters to campaign',
-        );
-      }
     }
 
     const [row] = await this.db
@@ -220,15 +346,29 @@ export class MonstersService {
         campaignId: targetCampaignId,
         sourceMonsterId: source.id,
         scope: targetScope,
-        name: body.name?.trim() || `${source.name} (cópia)`,
-        description: source.description ?? null,
+        name: targetName,
+        description: source.description,
         data: source.data,
-        imageAssetId: source.imageAssetId ?? null,
+        imageAssetId: source.imageAssetId,
         locked: false,
       })
       .returning();
 
     return this.toDto(row);
+  }
+
+  private async ensureCampaignManager(
+    userId: string,
+    campaignId: string,
+    forbiddenMessage: string,
+  ): Promise<void> {
+    const campaign = await this.campaignsService.getCampaign(
+      userId,
+      campaignId,
+    );
+    if (campaign.ownerUserId !== userId) {
+      throw new ForbiddenException(forbiddenMessage);
+    }
   }
 
   private async getAccessibleMonster(userId: string, monsterId: string) {
@@ -249,16 +389,20 @@ export class MonstersService {
       return row;
     }
 
-    if (row.campaignId) {
-      const campaign = await this.campaignsService.getCampaign(
-        userId,
-        row.campaignId,
-      );
-      const memberRole = campaign.members?.find(
-        (member) => member.userId === userId,
-      )?.role;
-      if (campaign.ownerUserId === userId || Boolean(memberRole)) {
-        return row;
+    if (row.scope === 'campaign' && row.campaignId) {
+      try {
+        const campaign = await this.campaignsService.getCampaign(
+          userId,
+          row.campaignId,
+        );
+        if (campaign.ownerUserId === userId) {
+          return row;
+        }
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          return null;
+        }
+        throw error;
       }
     }
 
@@ -268,7 +412,7 @@ export class MonstersService {
   private async ensureEditableByUser(
     userId: string,
     row: typeof monsters.$inferSelect,
-  ) {
+  ): Promise<void> {
     if (row.ownerUserId === userId) {
       return;
     }
@@ -277,14 +421,11 @@ export class MonstersService {
       throw new ForbiddenException('You cannot edit this monster');
     }
 
-    const campaign = await this.campaignsService.getCampaign(
+    await this.ensureCampaignManager(
       userId,
       row.campaignId,
+      'You cannot edit this monster',
     );
-    const canManage = campaign.ownerUserId === userId;
-    if (!canManage) {
-      throw new ForbiddenException('You cannot edit this monster');
-    }
   }
 
   private toDto(row: typeof monsters.$inferSelect): MonsterDto {
@@ -296,7 +437,7 @@ export class MonstersService {
       scope: row.scope,
       name: row.name,
       description: row.description ?? null,
-      data: row.data ?? {},
+      data: normalizeMonsterThreatData(row.data),
       imageAssetId: row.imageAssetId ?? null,
       locked: row.locked,
       deletedAt: row.deletedAt ?? null,
