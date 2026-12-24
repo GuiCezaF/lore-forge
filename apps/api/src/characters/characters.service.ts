@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
@@ -45,6 +46,7 @@ import { MediaService } from '../media/media.service';
 import { NpcStatBlocksService } from './npc-stat-blocks.service';
 import { normalizeCampaignStatePatch } from './normalize-campaign-state-patch';
 import { parseCampaignStatePatch } from './parse-campaign-state-patch';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 type CampaignResourceKey = 'currentHp' | 'currentSan' | 'currentEp';
 type CampaignResourceMaximums = Record<CampaignResourceKey, number>;
@@ -237,6 +239,7 @@ export class CharactersService {
     private readonly rulesService: RulesService,
     private readonly mediaService: MediaService,
     private readonly npcStatBlocksService?: NpcStatBlocksService,
+    @Optional() private readonly realtime?: PlaySessionRealtimeService,
   ) {}
 
   async listMyCharacters(userId: string): Promise<CharacterDto[]> {
@@ -1176,7 +1179,9 @@ export class CharactersService {
         target: campaignCharacterStates.characterId,
         set: updateState,
       });
-    return this.getCampaignPlayState(userId, characterId);
+    const state = await this.getCampaignPlayState(userId, characterId);
+    this.emitCampaignStateUpdated(character, state);
+    return state;
   }
 
   async getCampaignPlayState(
@@ -1271,6 +1276,8 @@ export class CharactersService {
         ],
         set: { rank },
       });
+    const state = await this.getCampaignPlayState(userId, characterId);
+    this.emitCampaignStateUpdated(character, state);
     return {
       slug: option.slug,
       name: option.name,
@@ -1294,6 +1301,26 @@ export class CharactersService {
           eq(campaignCharacterRituals.ritualSlug, ritualSlug),
         ),
       );
+    const state = await this.getCampaignPlayState(userId, characterId);
+    this.emitCampaignStateUpdated(character, state);
+  }
+
+  private emitCampaignStateUpdated(
+    character: typeof characters.$inferSelect,
+    state: CampaignPlayStateDto,
+  ): void {
+    if (!this.realtime || !character.campaignId) {
+      return;
+    }
+    if (character.kind === 'npc' && character.npcMode !== 'threat') {
+      return;
+    }
+    this.realtime.emitCampaignStateUpdated({
+      campaignId: character.campaignId,
+      characterId: character.id,
+      characterKind: character.kind,
+      state,
+    });
   }
 
   private async getAccessibleCharacter(userId: string, characterId: string) {
@@ -1490,8 +1517,7 @@ export class CharactersService {
         character.npcMode === 'threat' &&
         (await this.isCampaignManager(userId, character.campaignId))
       );
-    if (await this.isCampaignManager(userId, character.campaignId!))
-      return true;
+    if (await this.isCampaignManager(userId, character.campaignId)) return true;
     if (character.status !== 'active' || character.ownerUserId !== userId)
       return false;
     return this.hasCampaignMembership(userId, character.campaignId);

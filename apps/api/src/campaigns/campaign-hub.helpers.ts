@@ -5,6 +5,7 @@ import {
   campaignSpectatorAccess,
   campaigns,
   characters,
+  playSessions,
   users,
 } from '../database/schema';
 import type {
@@ -39,7 +40,7 @@ export async function fetchCampaignHubSummary(
 ): Promise<CampaignHubResponseDto> {
   const { userId, campaignId, campaign, isManager } = params;
 
-  const [members, campaignCharacters] = await Promise.all([
+  const [members, campaignCharacters, activeSessions] = await Promise.all([
     db
       .select({
         userId: users.id,
@@ -74,7 +75,18 @@ export async function fetchCampaignHubSummary(
               ),
         ),
       ),
+    db
+      .select({ id: playSessions.id })
+      .from(playSessions)
+      .where(
+        and(
+          eq(playSessions.campaignId, campaignId),
+          eq(playSessions.status, 'active'),
+        ),
+      )
+      .limit(1),
   ]);
+  const activeSession = activeSessions[0];
 
   const base: CampaignHubResponseDto = {
     ...toCampaignResponseDto(campaign),
@@ -92,10 +104,9 @@ export async function fetchCampaignHubSummary(
       campaignAttachedAt: character.campaignAttachedAt ?? null,
     })),
     viewerRole: isManager ? 'gm' : 'player',
-    playSession: {
-      status: 'idle',
-      activeSessionId: null,
-    },
+    playSession: activeSession
+      ? { status: 'active', activeSessionId: activeSession.id }
+      : { status: 'idle', activeSessionId: null },
   };
 
   if (!isManager) {

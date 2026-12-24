@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.constants';
@@ -35,6 +36,7 @@ import type {
   CampaignResponseDto,
   UpdateCampaignDto,
 } from './campaigns.dto';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 @Injectable()
 export class CampaignsService {
@@ -42,6 +44,7 @@ export class CampaignsService {
     @Inject(DATABASE) private readonly db: Database,
     private readonly usersService: UsersService,
     private readonly campaignCharactersService: CampaignCharactersService,
+    @Optional() private readonly realtime?: PlaySessionRealtimeService,
   ) {}
 
   async listMyCampaigns(userId: string): Promise<CampaignResponseDto[]> {
@@ -348,6 +351,7 @@ export class CampaignsService {
         })
         .where(eq(characters.campaignId, campaignId));
     });
+    this.realtime?.revokeCampaign(campaignId, 'campaign-deleted');
     // A campaign-bound sheet is historical once its campaign ends.  It stays
     // visible to its owner as an archived record and can only be copied.
   }

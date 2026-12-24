@@ -167,7 +167,7 @@ flowchart TD
 | 1 | `tabloid-design-system` | Concluída (`30c4ee0`) | PASS | APPROVE |
 | 2 | `structured-monsters` | Concluída (`d274623`) | PASS (`validate_plan`) | APPROVE |
 | 3 | `sheets-and-campaign-hub` | Concluída | PASS | APPROVE |
-| 4 | `play-session-and-dice-api` | Pendente | — | — |
+| 4 | `play-session-and-dice-api` | Concluída | PASS | APPROVE |
 | 5 | `encounters-and-clue-board-api` | Pendente | — | — |
 | 6 | `live-tabletop-workspace` | Pendente | — | — |
 | 7 | `full-restyling-and-e2e` | Pendente | — | — |

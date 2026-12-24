@@ -34,6 +34,7 @@ import type { AuthSessionRecord } from './auth-session.types';
 import { InMemoryAuthSessionRepository } from './infrastructure/in-memory-auth-session.repository';
 import { buildHandoffToken, verifyHandoffToken } from './auth-handoff';
 import { buildSessionCookieOptions, hasSplitOrigins } from './auth-cookies';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 function readCookie(
   cookieHeader: string | undefined,
@@ -60,6 +61,8 @@ export class AuthService {
     @Optional()
     @Inject('IAuthSessionRepository')
     private readonly authSessionRepository?: IAuthSessionRepository,
+    @Optional()
+    private readonly realtime?: PlaySessionRealtimeService,
   ) {}
 
   private getSessionRepository(): IAuthSessionRepository {
@@ -344,6 +347,7 @@ export class AuthService {
       const revokedAt = new Date().toISOString();
       await this.getSessionRepository().revokeByUserId(claims.sub, revokedAt);
       await this.usersService.invalidateAccessTokens(claims.sub);
+      this.realtime?.revokeUser(claims.sub, 'logout');
     } catch {
       return;
     }

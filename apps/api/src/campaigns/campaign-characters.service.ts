@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 import { DATABASE } from '../database/database.constants';
@@ -16,11 +17,15 @@ import {
   characters,
   type CharacterArchiveReason,
 } from '../database/schema';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 /** Owns the irreversible lifecycle of a PC after its first campaign attachment. */
 @Injectable()
 export class CampaignCharactersService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Optional() private readonly realtime?: PlaySessionRealtimeService,
+  ) {}
 
   async activateCharacter(
     playerUserId: string,
@@ -235,6 +240,7 @@ export class CampaignCharactersService {
           ),
         );
     });
+    this.realtime?.revokeUserFromCampaign(campaignId, memberUserId, 'removed');
   }
 
   async archiveCharacter(

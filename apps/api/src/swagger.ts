@@ -11,6 +11,7 @@ export function setupSwagger(app: INestApplication): void {
     .addTag('auth')
     .addTag('users')
     .addTag('campaigns')
+    .addTag('play-sessions')
     .addTag('characters')
     .addTag('monsters')
     .addTag('items')

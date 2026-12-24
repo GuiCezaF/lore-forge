@@ -15,6 +15,8 @@ import { RulesModule } from './rules/rules.module';
 import { CampaignCluesModule } from './campaign-clues/campaign-clues.module';
 import { SpectatorAccessModule } from './spectator-access/spectator-access.module';
 import { CampaignInventoryModule } from './campaign-inventory/campaign-inventory.module';
+import { PlaySessionRealtimeModule } from './play-sessions/play-session-realtime.module';
+import { PlaySessionsModule } from './play-sessions/play-sessions.module';
 import { validateEnvironment } from './config/environment';
 
 @Module({
@@ -35,6 +37,8 @@ import { validateEnvironment } from './config/environment';
     SpectatorAccessModule,
     CharactersModule,
     CampaignInventoryModule,
+    PlaySessionRealtimeModule,
+    PlaySessionsModule,
     MonstersModule,
     ItemsModule,
     RulesModule,

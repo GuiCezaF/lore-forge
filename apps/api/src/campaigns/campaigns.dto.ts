@@ -8,7 +8,7 @@ import type {
 } from '../database/schema';
 
 export type CampaignViewerRole = 'gm' | 'player';
-export type CampaignPlaySessionStatus = 'idle';
+export type CampaignPlaySessionStatus = 'idle' | 'active';
 
 export class CampaignMemberDto {
   @ApiProperty({ format: 'uuid' })
@@ -83,7 +83,7 @@ export class CampaignNpcSummaryDto {
 }
 
 export class CampaignPlaySessionSummaryDto {
-  @ApiProperty({ enum: ['idle'] })
+  @ApiProperty({ enum: ['idle', 'active'] })
   status!: CampaignPlaySessionStatus;
 
   @ApiProperty({ format: 'uuid', nullable: true })

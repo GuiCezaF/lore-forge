@@ -8,6 +8,7 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  serial,
   text,
   timestamp,
   uniqueIndex,
@@ -50,6 +51,13 @@ export type CampaignClueStyle =
   | 'newspaper-clipping'
   | 'confidential-dossier';
 export type RuleOptionKind = 'power' | 'ritual';
+export type PlaySessionStatus = 'active' | 'ended';
+export type SessionFeedEntryKind =
+  | 'chat'
+  | 'dice-roll'
+  | 'clue-event'
+  | 'combat-event';
+export type SessionFeedEntryVisibility = 'table' | 'gm-only';
 
 /** Versioned, data-driven game rules. Character sheets pin `rulesetVersion`. */
 export const rulesets = pgTable('rulesets', {
@@ -990,6 +998,101 @@ export const items = pgTable(
   }),
 );
 
+/** GM-started live table session; the partial unique index allows one active row per campaign. */
+export const playSessions = pgTable(
+  'play_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    title: text('title'),
+    status: text('status')
+      .notNull()
+      .$type<PlaySessionStatus>()
+      .default('active'),
+    startedByUserId: uuid('started_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    endedByUserId: uuid('ended_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    startedAt: timestamp('started_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    endedAt: timestamp('ended_at', { mode: 'string', withTimezone: true }),
+  },
+  (table) => ({
+    activeCampaignUnique: uniqueIndex('play_sessions_active_campaign_unique')
+      .on(table.campaignId)
+      .where(sql`status = 'active'`),
+    campaignStartedIdx: index('play_sessions_campaign_started_at_idx').on(
+      table.campaignId,
+      table.startedAt,
+    ),
+    statusCheck: check(
+      'play_sessions_status_check',
+      sql`${table.status} IN ('active', 'ended')`,
+    ),
+  }),
+);
+
+export const sessionFeedEntries = pgTable(
+  'session_feed_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => playSessions.id, { onDelete: 'cascade' }),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    sequence: serial('sequence').notNull(),
+    authorUserId: uuid('author_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    characterId: uuid('character_id').references(() => characters.id, {
+      onDelete: 'set null',
+    }),
+    kind: text('kind').notNull().$type<SessionFeedEntryKind>(),
+    visibility: text('visibility')
+      .notNull()
+      .$type<SessionFeedEntryVisibility>()
+      .default('table'),
+    message: text('message'),
+    payload: jsonb('payload')
+      .notNull()
+      .$type<Record<string, unknown>>()
+      .default({}),
+    createdAt: timestamp('created_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    sessionSequenceIdx: index('session_feed_entries_session_sequence_idx').on(
+      table.sessionId,
+      table.sequence,
+    ),
+    sessionVisibilitySequenceIdx: index(
+      'session_feed_entries_session_visibility_sequence_idx',
+    ).on(table.sessionId, table.visibility, table.sequence),
+    kindCheck: check(
+      'session_feed_entries_kind_check',
+      sql`${table.kind} IN ('chat', 'dice-roll', 'clue-event', 'combat-event')`,
+    ),
+    visibilityCheck: check(
+      'session_feed_entries_visibility_check',
+      sql`${table.visibility} IN ('table', 'gm-only')`,
+    ),
+  }),
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type AuthSessionRow = typeof authSessions.$inferSelect;
@@ -1010,3 +1113,7 @@ export type ItemRow = typeof items.$inferSelect;
 export type NewItemRow = typeof items.$inferInsert;
 export type MediaAssetRow = typeof mediaAssets.$inferSelect;
 export type NewMediaAssetRow = typeof mediaAssets.$inferInsert;
+export type PlaySessionRow = typeof playSessions.$inferSelect;
+export type NewPlaySessionRow = typeof playSessions.$inferInsert;
+export type SessionFeedEntryRow = typeof sessionFeedEntries.$inferSelect;
+export type NewSessionFeedEntryRow = typeof sessionFeedEntries.$inferInsert;
