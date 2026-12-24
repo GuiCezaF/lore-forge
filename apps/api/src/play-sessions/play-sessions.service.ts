@@ -71,7 +71,7 @@ const ROLL_BODY_KEYS = new Set([
   'label',
 ]);
 
-interface CampaignAccess {
+export interface CampaignAccess {
   isGm: boolean;
 }
 
@@ -81,7 +81,7 @@ interface FeedEntryQueryRow {
   characterName: string | null;
 }
 
-interface AppendFeedEntryInput {
+export interface AppendFeedEntryInput {
   campaignId: string;
   sessionId: string;
   authorUserId: string;
@@ -763,7 +763,7 @@ export class PlaySessionsService {
     });
   }
 
-  private async appendFeedEntry(
+  async appendFeedEntry(
     input: AppendFeedEntryInput,
   ): Promise<SessionFeedEntryDto> {
     const entry = await this.db.transaction(async (tx) => {
@@ -822,7 +822,7 @@ export class PlaySessionsService {
     return toFeedEntryDto(row);
   }
 
-  private async requireCampaignAccess(
+  async requireCampaignAccess(
     userId: string,
     campaignId: string,
   ): Promise<CampaignAccess> {
@@ -851,7 +851,7 @@ export class PlaySessionsService {
     return { isGm: false };
   }
 
-  private async requireSessionInCampaign(
+  async requireSessionInCampaign(
     campaignId: string,
     sessionId: string,
   ): Promise<PlaySessionRow> {
@@ -870,7 +870,7 @@ export class PlaySessionsService {
     return session;
   }
 
-  private async requireActiveSession(
+  async requireActiveSession(
     campaignId: string,
     sessionId: string,
   ): Promise<{ id: string; status: PlaySessionStatus }> {

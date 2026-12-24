@@ -21,6 +21,15 @@ export interface CheckDiePayload {
   kept: boolean;
 }
 
+export interface AttackDamageRollPayload {
+  formula: string;
+  terms: FormulaTermPayload[];
+  total: number;
+  criticalMultiplier: number;
+  isCritical: boolean;
+  damageType: string | null;
+}
+
 export type DiceRollPayload = {
   mode: RollMode;
   attribute: OrdemAttribute | null;
@@ -39,6 +48,7 @@ export type DiceRollPayload = {
   formula: string | null;
   terms: FormulaTermPayload[];
   total: number;
+  damage?: AttackDamageRollPayload | null;
 };
 
 export class FormulaTermDto implements FormulaTermPayload {
@@ -64,6 +74,26 @@ export class CheckDieDto implements CheckDiePayload {
 
   @ApiProperty()
   kept!: boolean;
+}
+
+export class AttackDamageRollDto implements AttackDamageRollPayload {
+  @ApiProperty()
+  formula!: string;
+
+  @ApiProperty({ type: [FormulaTermDto] })
+  terms!: FormulaTermDto[];
+
+  @ApiProperty()
+  total!: number;
+
+  @ApiProperty()
+  criticalMultiplier!: number;
+
+  @ApiProperty()
+  isCritical!: boolean;
+
+  @ApiProperty({ nullable: true })
+  damageType!: string | null;
 }
 
 export class DiceRollResultDto implements DiceRollPayload {
@@ -123,6 +153,9 @@ export class DiceRollResultDto implements DiceRollPayload {
 
   @ApiProperty()
   total!: number;
+
+  @ApiPropertyOptional({ type: () => AttackDamageRollDto, nullable: true })
+  damage?: AttackDamageRollDto | null;
 }
 
 export class PlaySessionDto {

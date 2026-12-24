@@ -8,6 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { deleteClueBoardEntriesForCampaign } from '../campaign-clues/clue-board-cascade';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import {
@@ -332,7 +333,11 @@ export class CampaignsService {
     }
 
     const now = new Date().toISOString();
-    await this.db.transaction(async (tx) => {
+    const removedClueIds = await this.db.transaction(async (tx) => {
+      const deletedBoardClues = await deleteClueBoardEntriesForCampaign(
+        tx,
+        campaignId,
+      );
       await tx
         .delete(campaignSpectatorAccess)
         .where(eq(campaignSpectatorAccess.campaignId, campaignId));
@@ -350,7 +355,15 @@ export class CampaignsService {
           updatedAt: now,
         })
         .where(eq(characters.campaignId, campaignId));
+      return deletedBoardClues;
     });
+    for (const clueId of [...new Set(removedClueIds)]) {
+      this.realtime?.emitClueBoardUpdated(campaignId, {
+        campaignId,
+        clueId,
+        action: 'removed',
+      });
+    }
     this.realtime?.revokeCampaign(campaignId, 'campaign-deleted');
     // A campaign-bound sheet is historical once its campaign ends.  It stays
     // visible to its owner as an archived record and can only be copied.

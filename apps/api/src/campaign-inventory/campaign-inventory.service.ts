@@ -18,6 +18,11 @@ import {
   clueGrants,
   items,
 } from '../database/schema';
+import { CampaignClueImageAssetsService } from '../campaign-clues/campaign-clue-image-assets.service';
+import {
+  resolvePrivateClueImage,
+  type PrivateClueImageResponse,
+} from '../campaign-clues/clue-image-http';
 import {
   parseCreateInventoryInput,
   parseUpdateInventoryInput,
@@ -31,7 +36,10 @@ import type {
 
 @Injectable()
 export class CampaignInventoryService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly imageAssetsService: CampaignClueImageAssetsService,
+  ) {}
 
   async list(
     userId: string,
@@ -73,15 +81,61 @@ export class CampaignInventoryService {
         and(
           eq(clueGrants.characterId, characterId),
           eq(clueGrants.clueId, clueId),
-          eq(campaignClues.kind, 'text'),
+          isNull(campaignClues.archivedAt),
         ),
       );
-    if (!row || !row.clue.style || !row.clue.content)
+    if (!row) throw new NotFoundException('Clue not found');
+    const clue = row.clue;
+    if (clue.kind === 'text') {
+      if (!clue.style || !clue.content) {
+        throw new NotFoundException('Clue not found');
+      }
+      return {
+        ...this.toClueDto(clue),
+        content: clue.content,
+        altText: null,
+        transcription: null,
+      };
+    }
+    if (!clue.imageAssetId || !clue.altText) {
       throw new NotFoundException('Clue not found');
+    }
     return {
-      ...this.toClueDto(row.clue),
-      content: row.clue.content,
+      ...this.toClueDto(clue),
+      content: null,
+      altText: clue.altText,
+      transcription: clue.transcription ?? null,
     };
+  }
+
+  async getClueImage(
+    userId: string,
+    characterId: string,
+    clueId: string,
+    ifNoneMatch?: string,
+  ): Promise<PrivateClueImageResponse> {
+    await this.resolveAccess(userId, characterId);
+    const [row] = await this.db
+      .select({ clue: campaignClues })
+      .from(clueGrants)
+      .innerJoin(campaignClues, eq(campaignClues.id, clueGrants.clueId))
+      .where(
+        and(
+          eq(clueGrants.characterId, characterId),
+          eq(clueGrants.clueId, clueId),
+          eq(campaignClues.kind, 'image'),
+          isNull(campaignClues.archivedAt),
+        ),
+      )
+      .limit(1);
+    if (!row || !row.clue.imageAssetId) {
+      throw new NotFoundException('Clue image not found');
+    }
+    return resolvePrivateClueImage(
+      this.imageAssetsService,
+      row.clue.imageAssetId,
+      ifNoneMatch,
+    );
   }
 
   async create(
@@ -203,23 +257,29 @@ export class CampaignInventoryService {
       .where(
         and(
           eq(clueGrants.characterId, characterId),
-          eq(campaignClues.kind, 'text'),
+          isNull(campaignClues.archivedAt),
         ),
       )
       .orderBy(asc(campaignClues.updatedAt), asc(campaignClues.id));
     return rows
-      .filter(({ clue }) => Boolean(clue.style))
+      .filter(({ clue }) => clue.kind !== 'text' || Boolean(clue.style))
       .map(({ clue }) => this.toClueDto(clue));
   }
 
   private toClueDto(
     row: typeof campaignClues.$inferSelect,
   ): CampaignInventoryClueDto {
-    if (!row.style) throw new NotFoundException('Clue not found');
+    if (row.kind === 'text' && !row.style) {
+      throw new NotFoundException('Clue not found');
+    }
+    if (row.kind === 'image' && !row.imageAssetId) {
+      throw new NotFoundException('Clue not found');
+    }
     return {
       id: row.id,
+      kind: row.kind,
       title: row.title || 'Pista sem título',
-      style: row.style,
+      style: row.kind === 'text' ? row.style : null,
       totalSpace: 0,
       updatedAt: row.updatedAt,
     };

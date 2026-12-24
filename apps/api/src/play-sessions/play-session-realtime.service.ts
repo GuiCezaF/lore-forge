@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import type { Namespace } from 'socket.io';
 import type { CampaignPlayStateDto } from '../characters/campaign-play-state.dto';
+import type { CampaignClueKind } from '../database/schema';
+import { toPlayerEncounterDto, type EncounterDto } from './encounters.dto';
 import type { PlaySessionDto, SessionFeedEntryDto } from './play-sessions.dto';
 import {
   campaignGmRoom,
@@ -18,6 +20,21 @@ export interface CampaignStateUpdatedEvent {
   characterId: string;
   characterKind: 'pc' | 'npc';
   state: CampaignPlayStateDto;
+}
+
+export interface ClueAlertEvent {
+  campaignId: string;
+  clueId: string;
+  kind: CampaignClueKind;
+  title: string | null;
+  characterId: string;
+  occurredAt: string;
+}
+
+export interface ClueBoardUpdatedEvent {
+  campaignId: string;
+  clueId: string;
+  action: 'published' | 'removed';
 }
 
 /**
@@ -79,6 +96,62 @@ export class PlaySessionRealtimeService {
     this.server
       .to(campaignGmRoom(campaignId))
       .emit('campaign:state-updated', fullPayload);
+  }
+
+  emitEncounterUpdated(
+    campaignId: string,
+    encounter: EncounterDto | null,
+  ): void {
+    if (!this.server) {
+      return;
+    }
+    if (!encounter) {
+      this.server.to(campaignRoom(campaignId)).emit('encounter:updated', null);
+      return;
+    }
+    const playerProjection = toPlayerEncounterDto(encounter);
+    this.server
+      .to(campaignRoom(campaignId))
+      .except(campaignGmRoom(campaignId))
+      .emit('encounter:updated', playerProjection);
+    this.server
+      .to(campaignGmRoom(campaignId))
+      .emit('encounter:updated', encounter);
+  }
+
+  emitClueGranted(
+    campaignId: string,
+    userId: string,
+    event: ClueAlertEvent,
+  ): void {
+    if (!this.server) {
+      return;
+    }
+    this.server
+      .to(campaignUserRoom(campaignId, userId))
+      .to(campaignGmRoom(campaignId))
+      .emit('clue:granted', event);
+  }
+
+  emitClueReclaimed(
+    campaignId: string,
+    userId: string,
+    event: ClueAlertEvent,
+  ): void {
+    if (!this.server) {
+      return;
+    }
+    this.server
+      .to(campaignUserRoom(campaignId, userId))
+      .to(campaignGmRoom(campaignId))
+      .emit('clue:reclaimed', event);
+  }
+
+  emitClueBoardUpdated(campaignId: string, event: ClueBoardUpdatedEvent): void {
+    if (!this.server) {
+      return;
+    }
+    this.server.to(campaignRoom(campaignId)).emit('clue-board:updated', event);
   }
 
   revokeUserFromCampaign(

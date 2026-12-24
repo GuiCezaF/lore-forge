@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import { CampaignsService } from '../campaigns/campaigns.service';
@@ -15,9 +17,15 @@ import {
   characters,
   clueGrants,
 } from '../database/schema';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 import type { CampaignClueImageUpload } from './campaign-clue-image-upload';
 import { CampaignClueImageAssetsService } from './campaign-clue-image-assets.service';
 import { validateCampaignClueContent } from './campaign-clue-content';
+import { deleteClueBoardEntryForClue } from './clue-board-cascade';
+import {
+  resolvePrivateClueImage,
+  type PrivateClueImageResponse,
+} from './clue-image-http';
 import type {
   CampaignClueDetailDto,
   CampaignClueStyle,
@@ -50,19 +58,13 @@ type ImageClueInput = {
 
 type ClueInput = TextClueInput | ImageClueInput;
 
-type CampaignClueImageResponse = {
-  body: Buffer | null;
-  etag: string;
-  mimeType: string;
-  sizeBytes: number;
-};
-
 @Injectable()
 export class CampaignCluesService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly campaignsService: CampaignsService,
     private readonly imageAssetsService: CampaignClueImageAssetsService,
+    @Optional() private readonly realtime?: PlaySessionRealtimeService,
   ) {}
 
   async list(
@@ -228,28 +230,100 @@ export class CampaignCluesService {
     campaignId: string,
     clueId: string,
     ifNoneMatch?: string,
-  ): Promise<CampaignClueImageResponse> {
+  ): Promise<PrivateClueImageResponse> {
     await this.ensureManager(userId, campaignId);
     const clue = await this.findClue(campaignId, clueId);
     if (clue.kind !== 'image' || !clue.imageAssetId) {
       throw new NotFoundException('Campaign clue image not found');
     }
-    const asset = await this.imageAssetsService.get(clue.imageAssetId);
-    const etag = `"${asset.contentHash}"`;
-    if (matchesEntityTag(ifNoneMatch, etag)) {
-      return {
-        body: null,
-        etag,
-        mimeType: asset.mimeType,
-        sizeBytes: asset.sizeBytes,
-      };
+    return resolvePrivateClueImage(
+      this.imageAssetsService,
+      clue.imageAssetId,
+      ifNoneMatch,
+    );
+  }
+
+  async archive(
+    userId: string,
+    campaignId: string,
+    clueId: string,
+  ): Promise<CampaignClueDetailDto> {
+    await this.ensureManager(userId, campaignId);
+    const result = await this.db.transaction(async (tx) => {
+      const [clue] = await tx
+        .select()
+        .from(campaignClues)
+        .where(
+          and(
+            eq(campaignClues.id, clueId),
+            eq(campaignClues.campaignId, campaignId),
+          ),
+        )
+        .for('update');
+      if (!clue) throw new NotFoundException('Campaign clue not found');
+      const [grant] = await tx
+        .select({ clueId: clueGrants.clueId })
+        .from(clueGrants)
+        .where(eq(clueGrants.clueId, clueId))
+        .for('update');
+      if (grant) {
+        throw new ConflictException(
+          'Campaign clue with an active clue grant cannot be archived',
+        );
+      }
+      if (clue.archivedAt) {
+        return { row: clue, removed: false };
+      }
+      const removed = await deleteClueBoardEntryForClue(tx, clueId);
+      const now = new Date().toISOString();
+      const [updated] = await tx
+        .update(campaignClues)
+        .set({ archivedAt: now, updatedAt: now })
+        .where(eq(campaignClues.id, clueId))
+        .returning();
+      if (!updated) throw new NotFoundException('Campaign clue not found');
+      return { row: updated, removed };
+    });
+    if (result.removed) {
+      this.realtime?.emitClueBoardUpdated(campaignId, {
+        campaignId,
+        clueId,
+        action: 'removed',
+      });
     }
-    return {
-      body: await this.imageAssetsService.download(clue.imageAssetId),
-      etag,
-      mimeType: asset.mimeType,
-      sizeBytes: asset.sizeBytes,
-    };
+    return this.toDetail(result.row);
+  }
+
+  async restore(
+    userId: string,
+    campaignId: string,
+    clueId: string,
+  ): Promise<CampaignClueDetailDto> {
+    await this.ensureManager(userId, campaignId);
+    const updated = await this.db.transaction(async (tx) => {
+      const [clue] = await tx
+        .select()
+        .from(campaignClues)
+        .where(
+          and(
+            eq(campaignClues.id, clueId),
+            eq(campaignClues.campaignId, campaignId),
+          ),
+        )
+        .for('update');
+      if (!clue) throw new NotFoundException('Campaign clue not found');
+      if (!clue.archivedAt) {
+        throw new ConflictException('Campaign clue is not archived');
+      }
+      const [row] = await tx
+        .update(campaignClues)
+        .set({ archivedAt: null, updatedAt: new Date().toISOString() })
+        .where(eq(campaignClues.id, clueId))
+        .returning();
+      if (!row) throw new NotFoundException('Campaign clue not found');
+      return row;
+    });
+    return this.toDetail(updated);
   }
 
   private async ensureManager(
@@ -395,6 +469,7 @@ export class CampaignCluesService {
       title: row.title,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      archivedAt: row.archivedAt ?? null,
     };
     if (row.kind === 'text' && row.style) {
       const result: TextCampaignClueSummaryDto = {
@@ -477,15 +552,4 @@ function normalizeNullableText(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function matchesEntityTag(
-  headerValue: string | undefined,
-  etag: string,
-): boolean {
-  if (!headerValue) return false;
-  return headerValue.split(',').some((candidate) => {
-    const normalized = candidate.trim();
-    return normalized === '*' || normalized.replace(/^W\//, '') === etag;
-  });
 }

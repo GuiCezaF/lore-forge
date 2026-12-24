@@ -62,6 +62,7 @@ class CampaignClueSummaryBaseDto {
   @ApiPropertyOptional({ nullable: true }) title!: string | null;
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
+  @ApiProperty({ nullable: true }) archivedAt!: string | null;
   @ApiPropertyOptional({ type: () => ClueCustodyDto, nullable: true })
   custody?: ClueCustodyDto;
 }

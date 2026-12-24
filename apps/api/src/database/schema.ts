@@ -58,6 +58,9 @@ export type SessionFeedEntryKind =
   | 'clue-event'
   | 'combat-event';
 export type SessionFeedEntryVisibility = 'table' | 'gm-only';
+export type SessionEncounterStatus = 'active' | 'ended';
+export type EncounterCombatantSourceKind = 'pc' | 'npc' | 'monster-instance';
+export type ClueBoardPublishedByRole = 'gm' | 'player';
 
 /** Versioned, data-driven game rules. Character sheets pin `rulesetVersion`. */
 export const rulesets = pgTable('rulesets', {
@@ -441,6 +444,10 @@ export const campaignClues = pgTable(
     }),
     altText: text('alt_text'),
     transcription: text('transcription'),
+    archivedAt: timestamp('archived_at', {
+      mode: 'string',
+      withTimezone: true,
+    }),
     createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1093,6 +1100,151 @@ export const sessionFeedEntries = pgTable(
   }),
 );
 
+export const sessionEncounters = pgTable(
+  'session_encounters',
+  {
+    sessionId: uuid('session_id')
+      .primaryKey()
+      .references(() => playSessions.id, { onDelete: 'cascade' }),
+    round: integer('round').notNull().default(1),
+    status: text('status')
+      .notNull()
+      .$type<SessionEncounterStatus>()
+      .default('active'),
+    activeCombatantId: uuid('active_combatant_id'),
+    createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    roundCheck: check(
+      'session_encounters_round_check',
+      sql`${table.round} >= 1`,
+    ),
+    statusCheck: check(
+      'session_encounters_status_check',
+      sql`${table.status} IN ('active', 'ended')`,
+    ),
+  }),
+);
+
+export const encounterCombatants = pgTable(
+  'encounter_combatants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => playSessions.id, { onDelete: 'cascade' }),
+    sourceKind: text('source_kind')
+      .notNull()
+      .$type<EncounterCombatantSourceKind>(),
+    characterId: uuid('character_id').references(() => characters.id, {
+      onDelete: 'set null',
+    }),
+    monsterId: uuid('monster_id').references(() => monsters.id, {
+      onDelete: 'set null',
+    }),
+    name: text('name').notNull(),
+    label: text('label'),
+    monsterSnapshot: jsonb(
+      'monster_snapshot',
+    ).$type<MonsterThreatData | null>(),
+    currentHp: integer('current_hp').notNull(),
+    maxHp: integer('max_hp').notNull(),
+    conditions: text('conditions').notNull().default(''),
+    initiative: integer('initiative'),
+    initiativeAgility: integer('initiative_agility'),
+    isHpVisibleToPlayers: boolean('is_hp_visible_to_players')
+      .notNull()
+      .default(false),
+    insertionOrder: serial('insertion_order').notNull(),
+    createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    sessionIdx: index('encounter_combatants_session_id_idx').on(
+      table.sessionId,
+    ),
+    characterIdx: index('encounter_combatants_character_id_idx').on(
+      table.characterId,
+    ),
+    monsterIdx: index('encounter_combatants_monster_id_idx').on(
+      table.monsterId,
+    ),
+    sessionCharacterUnique: uniqueIndex(
+      'encounter_combatants_session_character_unique',
+    )
+      .on(table.sessionId, table.characterId)
+      .where(sql`character_id IS NOT NULL`),
+    sourceKindCheck: check(
+      'encounter_combatants_source_kind_check',
+      sql`${table.sourceKind} IN ('pc', 'npc', 'monster-instance')`,
+    ),
+    snapshotCheck: check(
+      'encounter_combatants_monster_snapshot_check',
+      sql`(${table.sourceKind} = 'monster-instance' AND ${table.monsterSnapshot} IS NOT NULL) OR (${table.sourceKind} <> 'monster-instance' AND ${table.monsterSnapshot} IS NULL)`,
+    ),
+    characterSourceCheck: check(
+      'encounter_combatants_character_source_check',
+      sql`(${table.sourceKind} IN ('pc', 'npc') AND ${table.characterId} IS NOT NULL) OR (${table.sourceKind} = 'monster-instance' AND ${table.characterId} IS NULL)`,
+    ),
+    hpCheck: check(
+      'encounter_combatants_hp_check',
+      sql`${table.maxHp} >= 1 AND ${table.currentHp} >= 0 AND ${table.currentHp} <= ${table.maxHp}`,
+    ),
+  }),
+);
+
+export const clueBoardEntries = pgTable(
+  'clue_board_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    clueId: uuid('clue_id')
+      .notNull()
+      .references(() => campaignClues.id, { onDelete: 'cascade' }),
+    publishedByUserId: uuid('published_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    publishedByRole: text('published_by_role')
+      .notNull()
+      .$type<ClueBoardPublishedByRole>(),
+    grantCharacterId: uuid('grant_character_id').references(
+      () => characters.id,
+      { onDelete: 'cascade' },
+    ),
+    publishedAt: timestamp('published_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    campaignClueUnique: uniqueIndex(
+      'clue_board_entries_campaign_clue_unique',
+    ).on(table.campaignId, table.clueId),
+    clueIdx: index('clue_board_entries_clue_id_idx').on(table.clueId),
+    publishedByRoleCheck: check(
+      'clue_board_entries_published_by_role_check',
+      sql`${table.publishedByRole} IN ('gm', 'player')`,
+    ),
+    playerGrantCheck: check(
+      'clue_board_entries_player_grant_check',
+      sql`(${table.publishedByRole} = 'gm') OR (${table.publishedByRole} = 'player' AND ${table.grantCharacterId} IS NOT NULL)`,
+    ),
+  }),
+);
+
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
 export type AuthSessionRow = typeof authSessions.$inferSelect;
@@ -1117,3 +1269,9 @@ export type PlaySessionRow = typeof playSessions.$inferSelect;
 export type NewPlaySessionRow = typeof playSessions.$inferInsert;
 export type SessionFeedEntryRow = typeof sessionFeedEntries.$inferSelect;
 export type NewSessionFeedEntryRow = typeof sessionFeedEntries.$inferInsert;
+export type SessionEncounterRow = typeof sessionEncounters.$inferSelect;
+export type NewSessionEncounterRow = typeof sessionEncounters.$inferInsert;
+export type EncounterCombatantRow = typeof encounterCombatants.$inferSelect;
+export type NewEncounterCombatantRow = typeof encounterCombatants.$inferInsert;
+export type ClueBoardEntryRow = typeof clueBoardEntries.$inferSelect;
+export type NewClueBoardEntryRow = typeof clueBoardEntries.$inferInsert;

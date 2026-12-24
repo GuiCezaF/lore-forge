@@ -4,6 +4,8 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Put,
@@ -50,16 +52,16 @@ import {
   ReclaimClueCustodyDto,
   ClueCustodyDto,
   ClueCustodyEventDto,
+  type CampaignClueDetailDto,
   type ClueCustodyCommandDto,
 } from './campaign-clues.dto';
 import { CampaignCluesService } from './campaign-clues.service';
 import { ClueCustodyService } from './clue-custody.service';
+import { sendPrivateClueImage } from './clue-image-http';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
-const PRIVATE_IMAGE_CACHE_CONTROL = 'private, no-cache';
-const PRIVATE_IMAGE_VARY = 'Cookie, Authorization';
 
 @Controller('campaigns/:campaignId/clues')
 @ApiTags('campaign-clues')
@@ -289,16 +291,57 @@ export class CampaignCluesController {
       clueId,
       ifNoneMatch,
     );
-    response.setHeader('Cache-Control', PRIVATE_IMAGE_CACHE_CONTROL);
-    response.setHeader('Vary', PRIVATE_IMAGE_VARY);
-    response.setHeader('ETag', image.etag);
-    if (!image.body) {
-      response.status(304).end();
-      return;
-    }
-    response.setHeader('Content-Type', image.mimeType);
-    response.setHeader('Content-Length', image.body.length);
-    response.send(image.body);
+    sendPrivateClueImage(response, image);
+  }
+
+  @Post(':clueId/archive')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Archives a Campaign Clue without an active Clue Grant',
+  })
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(TextCampaignClueDetailDto) },
+        { $ref: getSchemaPath(ImageCampaignClueDetailDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
+  @ApiConflictResponse({
+    description: 'The clue still has a Clue Grant',
+  })
+  archive(
+    @CurrentUser() user: AuthUser,
+    @Param('campaignId') campaignId: string,
+    @Param('clueId') clueId: string,
+  ): Promise<CampaignClueDetailDto> {
+    this.validateUuid(campaignId);
+    this.validateUuid(clueId);
+    return this.campaignCluesService.archive(user.id, campaignId, clueId);
+  }
+
+  @Post(':clueId/restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Restores an Archived Campaign Clue' })
+  @ApiOkResponse({
+    schema: {
+      oneOf: [
+        { $ref: getSchemaPath(TextCampaignClueDetailDto) },
+        { $ref: getSchemaPath(ImageCampaignClueDetailDto) },
+      ],
+      discriminator: { propertyName: 'kind' },
+    },
+  })
+  @ApiConflictResponse({ description: 'The clue is not archived' })
+  restore(
+    @CurrentUser() user: AuthUser,
+    @Param('campaignId') campaignId: string,
+    @Param('clueId') clueId: string,
+  ): Promise<CampaignClueDetailDto> {
+    this.validateUuid(campaignId);
+    this.validateUuid(clueId);
+    return this.campaignCluesService.restore(user.id, campaignId, clueId);
   }
 
   private validateUuid(value: string): void {

@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { CampaignClueKind, CampaignClueStyle } from '../database/schema';
 
 export class CampaignInventoryEntryDto {
   @ApiProperty() id!: string;
@@ -28,17 +29,22 @@ export class CampaignInventoryDto {
 
 export class CampaignInventoryClueDto {
   @ApiProperty() id!: string;
+  @ApiProperty({ enum: ['text', 'image'] }) kind!: CampaignClueKind;
   @ApiProperty() title!: string;
-  @ApiProperty() style!: string;
+  @ApiProperty({ nullable: true }) style!: CampaignClueStyle | null;
   @ApiProperty() totalSpace!: 0;
   @ApiProperty() updatedAt!: string;
 }
 
 export class CampaignInventoryClueDetailDto extends CampaignInventoryClueDto {
-  @ApiProperty({ type: 'object', additionalProperties: true }) content!: Record<
-    string,
-    unknown
-  >;
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+  })
+  content!: Record<string, unknown> | null;
+  @ApiPropertyOptional({ nullable: true }) altText!: string | null;
+  @ApiPropertyOptional({ nullable: true }) transcription!: string | null;
 }
 
 export class CreateCampaignInventoryDto {
