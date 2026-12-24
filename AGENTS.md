@@ -255,18 +255,19 @@ Never:
 
 # Mandatory Workflow Gates
 
-## tlc-spec-lean (Planning Gate Only)
+## tlc-spec-lean (Spec Validation Only)
 
-profile: standard
+profile: light
 budget: 150k
 
-Use `tlc-spec-lean` strictly to **plan** features and roadmap stages (`docs/roadmap.md`) before coding:
+Use `tlc-spec-lean` to **plan and validate the specification** before coding (without duplicating testing/verification):
 
 1. Write `.specs/features/<feature>/plan.md` and run `validate_plan.py <feature> --strict` until exit `0`.
-2. Proceed directly from a valid `plan.md` to implementation without stopping to ask for plan approval; stop only when a genuine product decision is unresolved or estimated scope exceeds `150k`.
-3. Validate Conventional Commit messages with `check_commit.py`.
+2. Derive `.specs/features/<feature>/checks.md` (`Profile: light`) and run `validate_checks.py <feature> --strict` until exit `0`.
+3. Proceed directly to implementation without stopping to ask for plan approval; stop only when a genuine product decision is unresolved or estimated scope exceeds `150k`.
+4. Validate Conventional Commit messages with `check_commit.py`.
 
-Do **not** run `tlc-spec-lean`'s `checks.md` `Test policy` matrix, independent `spec-verifier`, fault injection, or `verification.md` — testing and pre-commit verification are handled exclusively by `the-judge`.
+Do **not** run a separate post-commit `spec-verifier`, `Test policy` matrix, fault injection, or `verification.md` — test execution and pre-commit review are handled **exclusively by `the-judge`**.
 
 ## Pre-Commit Judge Gate (`the-judge`)
 
@@ -300,7 +301,7 @@ Read the root `CONTEXT.md`, `docs/spec.md`, `docs/roadmap.md`, and `docs/workflo
 
 ### Mandatory skills
 
-- Planning only (`plan.md` + `validate_plan.py` + `check_commit.py`): `tlc-spec-lean` (`profile: standard`, `budget: 150k`).
+- Spec validation only (`plan.md` + `validate_plan.py` + `checks.md` + `validate_checks.py` + `check_commit.py`): `tlc-spec-lean` (`profile: light`, `budget: 150k`).
 - Sole testing and pre-commit review gate: `the-judge`.
 
 <!-- rtk-instructions v2 -->

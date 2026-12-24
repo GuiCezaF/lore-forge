@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   HttpCode,
+  HttpStatus,
   Get,
   Param,
   Patch,
@@ -12,28 +13,32 @@ import {
 } from '@nestjs/common';
 import { BadRequestException } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiBody,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import {
+  CampaignHubResponseDto,
+  CampaignInvitationItemDto,
+  CampaignResponseDto,
+  UpdateCampaignDto,
+} from './campaigns.dto';
 import { CampaignsService } from './campaigns.service';
 import { CampaignCharactersService } from './campaign-characters.service';
 
 interface CreateCampaignBody {
   name: string;
   description?: string | null;
-}
-
-interface UpdateCampaignBody {
-  name?: string;
-  description?: string | null;
-  coverImageAssetId?: string | null;
 }
 
 const UUID_PATTERN =
@@ -126,34 +131,53 @@ export class CampaignsController {
   @Get(':campaignId')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
   @ApiOperation({ summary: 'Detalha uma campanha' })
-  @ApiOkResponse({ description: 'Campanha' })
-  get(@CurrentUser() user: AuthUser, @Param('campaignId') campaignId: string) {
+  @ApiOkResponse({ type: CampaignHubResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid campaignId UUID' })
+  @ApiNotFoundResponse({ description: 'Campaign not found' })
+  get(
+    @CurrentUser() user: AuthUser,
+    @Param('campaignId') campaignId: string,
+  ): Promise<CampaignHubResponseDto> {
+    this.validateUuid(campaignId);
     return this.campaignsService.getCampaign(user.id, campaignId);
   }
 
   @Patch(':campaignId')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
   @ApiOperation({ summary: 'Atualiza uma campanha' })
-  @ApiOkResponse({ description: 'Campanha atualizada' })
+  @ApiBody({ type: UpdateCampaignDto })
+  @ApiOkResponse({ type: CampaignResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid campaignId UUID or payload' })
+  @ApiForbiddenResponse({ description: 'Only the GM can edit the campaign' })
+  @ApiNotFoundResponse({ description: 'Campaign not found' })
   update(
     @CurrentUser() user: AuthUser,
     @Param('campaignId') campaignId: string,
-    @Body() body: UpdateCampaignBody,
-  ) {
+    @Body() body: UpdateCampaignDto,
+  ): Promise<CampaignResponseDto> {
+    this.validateUuid(campaignId);
     return this.campaignsService.updateCampaign(user.id, campaignId, body);
   }
 
   @Delete(':campaignId')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
   @ApiOperation({ summary: 'Remove uma campanha' })
   @ApiNoContentResponse({ description: 'Campanha removida' })
+  @ApiBadRequestResponse({ description: 'Invalid campaignId UUID' })
+  @ApiForbiddenResponse({ description: 'Only the GM can delete the campaign' })
+  @ApiNotFoundResponse({ description: 'Campaign not found' })
   async remove(
     @CurrentUser() user: AuthUser,
     @Param('campaignId') campaignId: string,
   ): Promise<void> {
+    this.validateUuid(campaignId);
     await this.campaignsService.deleteCampaign(user.id, campaignId);
   }
 
@@ -209,10 +233,17 @@ export class CampaignsController {
   @Get(':campaignId/invitations')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiOperation({ summary: 'Lista convites pendentes da campanha' })
+  @ApiOkResponse({ type: CampaignInvitationItemDto, isArray: true })
+  @ApiBadRequestResponse({ description: 'Invalid campaignId UUID' })
+  @ApiForbiddenResponse({ description: 'Only the GM can view invitations' })
+  @ApiNotFoundResponse({ description: 'Campaign not found' })
   listCampaignInvitations(
     @CurrentUser() user: AuthUser,
     @Param('campaignId') campaignId: string,
-  ) {
+  ): Promise<CampaignInvitationItemDto[]> {
+    this.validateUuid(campaignId);
     return this.campaignsService.listCampaignInvitations(user.id, campaignId);
   }
 

@@ -266,7 +266,7 @@ export class MediaService {
   private async canReadAsset(
     userId: string,
     assetId: string,
-    ownerUserId: string,
+    ownerUserId: string | null,
   ): Promise<boolean> {
     if (ownerUserId === userId) return true;
     const [campaignCover] = await this.db

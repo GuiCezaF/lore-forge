@@ -6,8 +6,9 @@ Este roadmap desmembra a especificação consolidada em [docs/spec.md](./spec.md
 
 Nenhuma etapa é considerada concluída ou pronta para `git commit` sem passar pelas duas travas obrigatórias definidas em [AGENTS.md](../AGENTS.md):
 
-1. **Planejamento (`/tlc-spec-lean`, perfil `standard`, budget `150k`)**
+1. **Planejamento e Validação de Spec (`/tlc-spec-lean`, perfil `light`, budget `150k`)**
    - Criar `.specs/features/<slug>/plan.md` e validar com `validate_plan.py <slug> --strict` até exit `0`.
+   - Derivar `.specs/features/<slug>/checks.md` (`Profile: light`) e validar com `validate_checks.py <slug> --strict` até exit `0`.
    - Seguir diretamente para a implementação sem pausar para aprovação manual do plano (pausar apenas se houver decisão de produto genuinamente em aberto ou estimativa acima de `150k`).
    - Validar mensagens de commit com `check_commit.py`.
 2. **Testes e Revisão Pré-Commit (`/the-judge` — gate único)**
@@ -161,11 +162,11 @@ flowchart TD
 
 ## Checklist de Progresso
 
-| Etapa | Feature Slug | Status | Plano (`tlc-spec-lean`) | `/the-judge` |
+| Etapa | Feature Slug | Status | Spec (`tlc-spec-lean`) | `/the-judge` |
 | --- | --- | --- | --- | --- |
 | 1 | `tabloid-design-system` | Concluída (`30c4ee0`) | PASS | APPROVE |
 | 2 | `structured-monsters` | Concluída (`d274623`) | PASS (`validate_plan`) | APPROVE |
-| 3 | `sheets-and-campaign-hub` | Pendente | — | — |
+| 3 | `sheets-and-campaign-hub` | Concluída | PASS | APPROVE |
 | 4 | `play-session-and-dice-api` | Pendente | — | — |
 | 5 | `encounters-and-clue-board-api` | Pendente | — | — |
 | 6 | `live-tabletop-workspace` | Pendente | — | — |

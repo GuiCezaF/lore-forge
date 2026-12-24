@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import {
@@ -25,37 +25,16 @@ import {
 } from '../database/schema';
 import { UsersService } from '../users/users.service';
 import { CampaignCharactersService } from './campaign-characters.service';
-
-export interface CampaignMemberDto {
-  userId: string;
-  shortCode: string;
-  name: string;
-  picture?: string;
-  role: CampaignMemberRole;
-}
-
-export interface CampaignCharacterSummaryDto {
-  id: string;
-  ownerUserId: string | null;
-  name: string;
-  status: string;
-  archiveReason: string | null;
-  campaignAttachedAt: string | null;
-  statusChangedAt: string;
-}
-
-export interface CampaignDto {
-  id: string;
-  ownerUserId: string | null;
-  name: string;
-  description?: string | null;
-  coverImageAssetId?: string | null;
-  createdAt: string;
-  updatedAt: string;
-  deletedAt?: string | null;
-  members?: CampaignMemberDto[];
-  characters?: CampaignCharacterSummaryDto[];
-}
+import {
+  fetchCampaignHubSummary,
+  toCampaignResponseDto,
+} from './campaign-hub.helpers';
+import type {
+  CampaignHubResponseDto,
+  CampaignInvitationItemDto,
+  CampaignResponseDto,
+  UpdateCampaignDto,
+} from './campaigns.dto';
 
 @Injectable()
 export class CampaignsService {
@@ -65,7 +44,7 @@ export class CampaignsService {
     private readonly campaignCharactersService: CampaignCharactersService,
   ) {}
 
-  async listMyCampaigns(userId: string): Promise<CampaignDto[]> {
+  async listMyCampaigns(userId: string): Promise<CampaignResponseDto[]> {
     const owned = await this.db
       .select()
       .from(campaigns)
@@ -103,13 +82,13 @@ export class CampaignsService {
           new Date(right.createdAt).getTime() -
           new Date(left.createdAt).getTime(),
       )
-      .map((row) => this.toCampaignDto(row));
+      .map((row) => toCampaignResponseDto(row));
   }
 
   async createCampaign(
     userId: string,
     body: { name: string; description?: string | null },
-  ): Promise<CampaignDto> {
+  ): Promise<CampaignResponseDto> {
     if (!body.name.trim()) {
       throw new BadRequestException('Campaign name is required');
     }
@@ -123,7 +102,7 @@ export class CampaignsService {
       })
       .returning();
 
-    return this.toCampaignDto(campaign);
+    return toCampaignResponseDto(campaign);
   }
 
   async attachNpc(userId: string, campaignId: string, npcId: string) {
@@ -256,99 +235,62 @@ export class CampaignsService {
         });
       if (attacks.length)
         await tx.insert(npcAttacks).values(
-          attacks.map(({ id: _id, characterId: _characterId, ...entry }) => ({
-            ...entry,
+          attacks.map((entry) => ({
             characterId: snapshot.id,
+            name: entry.name,
+            test: entry.test,
+            damage: entry.damage,
+            range: entry.range,
+            critical: entry.critical,
+            effect: entry.effect,
+            sortOrder: entry.sortOrder,
           })),
         );
       if (resistances.length)
         await tx.insert(npcResistances).values(
-          resistances.map(
-            ({ id: _id, characterId: _characterId, ...entry }) => ({
-              ...entry,
-              characterId: snapshot.id,
-            }),
-          ),
+          resistances.map((entry) => ({
+            characterId: snapshot.id,
+            damageType: entry.damageType,
+            value: entry.value,
+            kind: entry.kind,
+          })),
         );
       if (abilities.length)
         await tx.insert(npcAbilities).values(
-          abilities.map(({ id: _id, characterId: _characterId, ...entry }) => ({
-            ...entry,
+          abilities.map((entry) => ({
             characterId: snapshot.id,
+            name: entry.name,
+            description: entry.description,
+            actionCost: entry.actionCost,
+            sortOrder: entry.sortOrder,
           })),
         );
       return snapshot;
     });
   }
 
-  async getCampaign(userId: string, campaignId: string): Promise<CampaignDto> {
+  async getCampaign(
+    userId: string,
+    campaignId: string,
+  ): Promise<CampaignHubResponseDto> {
     const access = await this.getCampaignAccess(userId, campaignId);
     if (!access) {
       throw new NotFoundException('Campaign not found');
     }
 
-    const members = await this.db
-      .select({
-        userId: users.id,
-        shortCode: users.shortCode,
-        name: users.name,
-        picture: users.picture,
-      })
-      .from(campaignMembers)
-      .innerJoin(users, eq(users.id, campaignMembers.userId))
-      .where(eq(campaignMembers.campaignId, campaignId));
-    const campaignCharacters = await this.db
-      .select({
-        id: characters.id,
-        ownerUserId: characters.ownerUserId,
-        name: characters.name,
-        status: characters.status,
-        archiveReason: characters.archiveReason,
-        campaignAttachedAt: characters.campaignAttachedAt,
-        statusChangedAt: characters.statusChangedAt,
-      })
-      .from(characters)
-      .where(
-        and(
-          eq(characters.campaignId, campaignId),
-          eq(characters.kind, 'pc'),
-          isNull(characters.deletedAt),
-          access.isManager
-            ? undefined
-            : or(
-                eq(characters.status, 'active'),
-                eq(characters.ownerUserId, userId),
-              ),
-        ),
-      );
-
-    return {
-      ...this.toCampaignDto(access.campaign),
-      members: members.map((member) => ({
-        userId: member.userId,
-        shortCode: member.shortCode,
-        name: member.name,
-        picture: member.picture ?? undefined,
-        role: 'player',
-      })),
-      characters: campaignCharacters.map((character) => ({
-        ...character,
-        ownerUserId: character.ownerUserId ?? null,
-        archiveReason: character.archiveReason ?? null,
-        campaignAttachedAt: character.campaignAttachedAt ?? null,
-      })),
-    };
+    return fetchCampaignHubSummary(this.db, {
+      userId,
+      campaignId,
+      campaign: access.campaign,
+      isManager: access.isManager,
+    });
   }
 
   async updateCampaign(
     userId: string,
     campaignId: string,
-    body: {
-      name?: string;
-      description?: string | null;
-      coverImageAssetId?: string | null;
-    },
-  ): Promise<CampaignDto> {
+    body: UpdateCampaignDto,
+  ): Promise<CampaignResponseDto> {
     const access = await this.getCampaignAccess(userId, campaignId);
     if (!access) {
       throw new NotFoundException('Campaign not found');
@@ -374,7 +316,7 @@ export class CampaignsService {
       .where(eq(campaigns.id, campaignId))
       .returning();
 
-    return this.toCampaignDto(updated);
+    return toCampaignResponseDto(updated);
   }
 
   async deleteCampaign(userId: string, campaignId: string): Promise<void> {
@@ -425,11 +367,13 @@ export class CampaignsService {
   async invitePlayer(userId: string, campaignId: string, shortCode: string) {
     const player = await this.usersService.findPublicByShortCode(shortCode);
     return this.db.transaction(async (tx) => {
-      const [campaign] = await tx.execute(
-        sql`SELECT * FROM campaigns WHERE id = ${campaignId} AND deleted_at IS NULL FOR UPDATE`,
-      );
+      const [campaign] = await tx
+        .select({ ownerUserId: campaigns.ownerUserId })
+        .from(campaigns)
+        .where(and(eq(campaigns.id, campaignId), isNull(campaigns.deletedAt)))
+        .for('update');
       if (!campaign) throw new NotFoundException('Campaign not found');
-      if (campaign.owner_user_id !== userId)
+      if (campaign.ownerUserId !== userId)
         throw new ForbiddenException(
           'Only the campaign owner can invite players',
         );
@@ -505,11 +449,13 @@ export class CampaignsService {
     invitationId: string,
   ): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const [campaign] = await tx.execute(
-        sql`SELECT * FROM campaigns WHERE id = ${campaignId} AND deleted_at IS NULL FOR UPDATE`,
-      );
+      const [campaign] = await tx
+        .select({ ownerUserId: campaigns.ownerUserId })
+        .from(campaigns)
+        .where(and(eq(campaigns.id, campaignId), isNull(campaigns.deletedAt)))
+        .for('update');
       if (!campaign) throw new NotFoundException('Campaign not found');
-      if (campaign.owner_user_id !== userId)
+      if (campaign.ownerUserId !== userId)
         throw new ForbiddenException(
           'Only the campaign owner can cancel invitations',
         );
@@ -569,10 +515,17 @@ export class CampaignsService {
       );
   }
 
-  async listCampaignInvitations(userId: string, campaignId: string) {
+  async listCampaignInvitations(
+    userId: string,
+    campaignId: string,
+  ): Promise<CampaignInvitationItemDto[]> {
     const access = await this.getCampaignAccess(userId, campaignId);
-    if (!access?.isManager)
+    if (!access) {
+      throw new NotFoundException('Campaign not found');
+    }
+    if (!access.isManager) {
       throw new ForbiddenException('Only the GM can view invitations');
+    }
     const now = new Date().toISOString();
     await this.db
       .update(campaignInvitations)
@@ -725,19 +678,6 @@ export class CampaignsService {
       campaign: row.campaign,
       role: row.role ?? null,
       isManager: row.campaign.ownerUserId === userId,
-    };
-  }
-
-  private toCampaignDto(row: typeof campaigns.$inferSelect): CampaignDto {
-    return {
-      id: row.id,
-      ownerUserId: row.ownerUserId ?? null,
-      name: row.name,
-      description: row.description ?? null,
-      coverImageAssetId: row.coverImageAssetId ?? null,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-      deletedAt: row.deletedAt ?? null,
     };
   }
 }

@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -310,9 +311,12 @@ export const mediaAssets = pgTable(
     ownerUserId: uuid('owner_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    campaignId: uuid('campaign_id').references(() => campaigns.id, {
-      onDelete: 'set null',
-    }),
+    campaignId: uuid('campaign_id').references(
+      (): AnyPgColumn => campaigns.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     bucket: text('bucket').notNull(),
     storageKey: text('storage_key').notNull(),
     fileName: text('file_name').notNull(),
@@ -531,7 +535,7 @@ export const characters = pgTable(
       onDelete: 'set null',
     }),
     sourceCharacterId: uuid('source_character_id').references(
-      () => characters.id,
+      (): AnyPgColumn => characters.id,
       {
         onDelete: 'set null',
       },

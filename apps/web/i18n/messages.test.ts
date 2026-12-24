@@ -97,4 +97,64 @@ describe("Brazilian Portuguese messages", () => {
     expect(monsters.validation.duplicateAttackId).toBeTruthy();
     expect(monsters.validation.duplicateAbilityId).toBeTruthy();
   });
+
+  it("defines npc and campaign hub messages", () => {
+    const npc = messages.npc;
+    expect(npc.removePortrait).toBeTruthy();
+    expect(npc.copy).toBe("Copiar ficha");
+    expect(npc.offline).toBeTruthy();
+    expect(npc.offline).not.toBe(npc.local);
+    expect(Object.keys(npc.filters).sort()).toEqual([
+      "active",
+      "all",
+      "archived",
+      "attached",
+      "draft",
+    ]);
+    expect(Object.keys(npc.resistanceKind).sort()).toEqual([
+      "immunity",
+      "resistance",
+      "vulnerability",
+    ]);
+    expect(npc.field.size).toBeTruthy();
+    expect(npc.field.senses).toBeTruthy();
+    expect(npc.field.notes).toBeTruthy();
+    expect(npc.validation.nameRequired).toBeTruthy();
+    expect(npc.validation.attackNameRequired).toBeTruthy();
+    expect(npc.validation.resistanceTypeRequired).toBeTruthy();
+    expect(npc.validation.resistanceValueInt).toBeTruthy();
+    expect(npc.validation.abilityNameRequired).toBeTruthy();
+    expect(npc.validation.abilityDescriptionRequired).toBeTruthy();
+
+    const campaigns = messages.campaigns;
+    expect(campaigns.roles.gm).toBe("Mestre");
+    expect(campaigns.roles.player).toBe("Jogador");
+    expect(campaigns.hub.playSessionIdle).toBeTruthy();
+    expect(campaigns.hub.clueBoardIdle).toBeTruthy();
+    expect(campaigns.hub.attachNpc).toBe("Vincular NPC");
+    expect(campaigns.hub.archiveRetired).toBe("Aposentar");
+    expect(campaigns.hub.archiveDeceased).toBe("Registrar morte");
+    expect(campaigns.hub.backToDirectory).toBeTruthy();
+    expect(campaigns.hub.leaveCampaign).toBeTruthy();
+
+    const characters = messages.characters;
+    expect(characters.goToSheet).toBe("Ir para Ficha");
+    expect(characters.goToBuild).toBe("Ir para Perícias e poderes");
+    expect(Object.keys(characters.conflictFields).sort()).toEqual([
+      "agility",
+      "attributes",
+      "characterClass",
+      "intellect",
+      "name",
+      "nex",
+      "origin",
+      "path",
+      "powers",
+      "presence",
+      "selections",
+      "skills",
+      "strength",
+      "vigor",
+    ]);
+  });
 });
