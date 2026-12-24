@@ -46,7 +46,7 @@ Rules:
 - Drizzle ORM
 - PostgreSQL
 - Redis
-- S3-compatible storage
+- Cloudflare R2 private object storage
 
 ## Frontend
 
@@ -253,6 +253,34 @@ Never:
 
 ---
 
+# Mandatory Workflow Gates
+
+## tlc-spec-lean (Spec Validation Only)
+
+profile: light
+budget: 150k
+
+Use `tlc-spec-lean` to **plan and validate the specification** before coding (without duplicating testing/verification):
+
+1. Write `.specs/features/<feature>/plan.md` and run `validate_plan.py <feature> --strict` until exit `0`.
+2. Derive `.specs/features/<feature>/checks.md` (`Profile: light`) and run `validate_checks.py <feature> --strict` until exit `0`.
+3. Proceed directly to implementation without stopping to ask for plan approval; stop only when a genuine product decision is unresolved or estimated scope exceeds `150k`.
+4. Validate Conventional Commit messages with `check_commit.py`.
+
+Do **not** run a separate post-commit `spec-verifier`, `Test policy` matrix, fault injection, or `verification.md` — test execution and pre-commit review are handled **exclusively by `the-judge`**.
+
+## Pre-Commit Judge Gate (`the-judge`)
+
+`the-judge` is the **sole** testing and code review gate required **before running `git commit`**:
+
+1. Run the deterministic ladder for every touched app: `format:check`, `lint`, `typecheck`, `test`, and `build` (plus `test:e2e` whenever public REST/WebSocket or database contracts change).
+2. Pipe the raw unified diff (`rtk proxy git diff --cached`, or `rtk proxy git diff HEAD` when unstaged) through `the-judge`'s `scripts/scan_bypasses.py`.
+3. Research current official documentation for every external dependency, API, or framework feature touched, execute Review Passes A–F and the Verification Pass, and write `findings.json` to a temporary path outside tracked repository files.
+4. Run `the-judge`'s `scripts/review_gate.py` against `findings.json` until exit `0` (and `post_review.py` when reviewing an open GitHub PR).
+5. Run `git commit` only when every deterministic check is green AND `the-judge` produces verdict `APPROVE` (`0` 🔴 `blocker` and `0` 🟠 `should-fix`). Fix any blocker or should-fix and re-run the gate before committing.
+
+---
+
 # Expected Behavior
 
 When solving a task:
@@ -267,17 +295,14 @@ When solving a task:
 
 ## Agent skills
 
-### Issue tracker
+### Context and specs
 
-Issues are tracked in GitHub Issues for `GuiCezaF/lore-forge`. See `docs/agents/issue-tracker.md`.
+Read the root `CONTEXT.md`, `docs/spec.md`, `docs/roadmap.md`, and `docs/workflows.md` before planning or implementing changes. Use canonical `CONTEXT.md` terminology across code, tests, specs, and docs.
 
-### Triage labels
+### Mandatory skills
 
-Use the five default triage labels. See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-This is a single-context repository using root `CONTEXT.md` and `docs/adr/`. See `docs/agents/domain.md`.
+- Spec validation only (`plan.md` + `validate_plan.py` + `checks.md` + `validate_checks.py` + `check_commit.py`): `tlc-spec-lean` (`profile: light`, `budget: 150k`).
+- Sole testing and pre-commit review gate: `the-judge`.
 
 <!-- rtk-instructions v2 -->
 # RTK (Rust Token Killer) - Token-Optimized Commands

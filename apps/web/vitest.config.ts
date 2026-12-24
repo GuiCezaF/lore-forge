@@ -5,6 +5,10 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "."),
+      "next/navigation": path.resolve(
+        __dirname,
+        "test/mocks/next-navigation.ts",
+      ),
     },
   },
   test: {
@@ -12,5 +16,10 @@ export default defineConfig({
     setupFiles: ["./vitest.setup.ts"],
     css: true,
     globals: false,
+    server: {
+      deps: {
+        inline: ["next-intl"],
+      },
+    },
   },
 });

@@ -4,7 +4,9 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
@@ -19,7 +21,6 @@ import {
   characterEditDraftPowers,
   characterEditDraftSkills,
   characterEditDrafts,
-  characterInventory,
   characterSelections,
   characterSkills,
   characters,
@@ -45,6 +46,7 @@ import { MediaService } from '../media/media.service';
 import { NpcStatBlocksService } from './npc-stat-blocks.service';
 import { normalizeCampaignStatePatch } from './normalize-campaign-state-patch';
 import { parseCampaignStatePatch } from './parse-campaign-state-patch';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 type CampaignResourceKey = 'currentHp' | 'currentSan' | 'currentEp';
 type CampaignResourceMaximums = Record<CampaignResourceKey, number>;
@@ -163,16 +165,6 @@ export interface CampaignPlayStateDto {
     rank: number;
     maxRank: number;
   }>;
-  inventory: Array<{
-    id: string;
-    itemId: string | null;
-    name: string;
-    quantity: number;
-    isEquipped: boolean;
-    notes: string | null;
-    addedByUserId: string | null;
-    createdAt: string;
-  }>;
 }
 
 export type CharacterInput = {
@@ -239,12 +231,15 @@ const DEFAULT_RULESET_VERSION = 'op-rpg-1.3';
 
 @Injectable()
 export class CharactersService {
+  private readonly logger = new Logger(CharactersService.name);
+
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly campaignsService: CampaignsService,
     private readonly rulesService: RulesService,
     private readonly mediaService: MediaService,
     private readonly npcStatBlocksService?: NpcStatBlocksService,
+    @Optional() private readonly realtime?: PlaySessionRealtimeService,
   ) {}
 
   async listMyCharacters(userId: string): Promise<CharacterDto[]> {
@@ -259,12 +254,7 @@ export class CharactersService {
       );
     const accessible: typeof rows = [];
     for (const row of rows) {
-      if (
-        row.ownerUserId === userId ||
-        (row.campaignId &&
-          (await this.canAccessCampaign(userId, row.campaignId)))
-      )
-        accessible.push(row);
+      if (await this.canReadCharacter(userId, row)) accessible.push(row);
     }
     return accessible
       .filter((row) => !(row.kind === 'npc' && !row.campaignId))
@@ -416,7 +406,9 @@ export class CharactersService {
     if (current.kind === 'pc' && current.ownerUserId !== userId)
       throw new ForbiddenException('Only the sheet owner can save this draft');
     if (current.kind === 'npc' && current.ownerUserId !== userId)
-      throw new ForbiddenException('Only the sheet owner can save this NPC draft');
+      throw new ForbiddenException(
+        'Only the sheet owner can save this NPC draft',
+      );
     return this.updateCharacter(userId, characterId, {
       ...body,
       name: body.name ?? current.name,
@@ -916,9 +908,7 @@ export class CharactersService {
   ): Promise<CharacterDto> {
     const source = await this.getAccessibleCharacter(userId, characterId);
     if (source.ownerUserId !== userId) {
-      throw new ForbiddenException(
-        'Only the sheet owner can copy a character',
-      );
+      throw new ForbiddenException('Only the sheet owner can copy a character');
     }
     const now = new Date().toISOString();
     const copy = await this.db.transaction(async (tx) => {
@@ -998,18 +988,54 @@ export class CharactersService {
         );
       if (source.kind === 'npc') {
         const [[block], attacks, resistances, abilities] = await Promise.all([
-          tx.select().from(npcStatBlocks).where(eq(npcStatBlocks.characterId, source.id)),
-          tx.select().from(npcAttacks).where(eq(npcAttacks.characterId, source.id)),
-          tx.select().from(npcResistances).where(eq(npcResistances.characterId, source.id)),
-          tx.select().from(npcAbilities).where(eq(npcAbilities.characterId, source.id)),
+          tx
+            .select()
+            .from(npcStatBlocks)
+            .where(eq(npcStatBlocks.characterId, source.id)),
+          tx
+            .select()
+            .from(npcAttacks)
+            .where(eq(npcAttacks.characterId, source.id)),
+          tx
+            .select()
+            .from(npcResistances)
+            .where(eq(npcResistances.characterId, source.id)),
+          tx
+            .select()
+            .from(npcAbilities)
+            .where(eq(npcAbilities.characterId, source.id)),
         ]);
         if (block) {
           const { characterId: _characterId, ...statBlock } = block;
-          await tx.insert(npcStatBlocks).values({ ...statBlock, characterId: created.id, updatedAt: now });
+          await tx
+            .insert(npcStatBlocks)
+            .values({ ...statBlock, characterId: created.id, updatedAt: now });
         }
-        if (attacks.length) await tx.insert(npcAttacks).values(attacks.map(({ id: _id, characterId: _characterId, ...entry }) => ({ ...entry, characterId: created.id })));
-        if (resistances.length) await tx.insert(npcResistances).values(resistances.map(({ id: _id, characterId: _characterId, ...entry }) => ({ ...entry, characterId: created.id })));
-        if (abilities.length) await tx.insert(npcAbilities).values(abilities.map(({ id: _id, characterId: _characterId, ...entry }) => ({ ...entry, characterId: created.id })));
+        if (attacks.length)
+          await tx.insert(npcAttacks).values(
+            attacks.map(({ id: _id, characterId: _characterId, ...entry }) => ({
+              ...entry,
+              characterId: created.id,
+            })),
+          );
+        if (resistances.length)
+          await tx.insert(npcResistances).values(
+            resistances.map(
+              ({ id: _id, characterId: _characterId, ...entry }) => ({
+                ...entry,
+                characterId: created.id,
+              }),
+            ),
+          );
+        if (abilities.length)
+          await tx.insert(npcAbilities).values(
+            abilities.map(
+              ({ id: _id, characterId: _characterId, ...entry }) => ({
+                ...entry,
+                characterId: created.id,
+              }),
+            ),
+          );
       }
       return created;
     });
@@ -1019,6 +1045,10 @@ export class CharactersService {
   async archiveCharacter(userId: string, characterId: string): Promise<void> {
     const current = await this.getAccessibleCharacter(userId, characterId);
     if (current.kind === 'npc') {
+      if (!current.campaignId || !current.campaignAttachedAt)
+        throw new ConflictException(
+          'NPCs without a campaign must be kept or deleted',
+        );
       await this.ensureManager(userId, current.campaignId);
       if (current.status === 'archived') return;
       const now = new Date().toISOString();
@@ -1038,31 +1068,67 @@ export class CharactersService {
         'Only the sheet owner can archive a Player Character',
       );
     }
-    if (current.campaignId)
+    if (current.campaignId || current.campaignAttachedAt)
       throw new ConflictException(
         'Campaign Characters can only be archived by the GM',
       );
-    const now = new Date().toISOString();
-    const [draft] = await this.db.transaction(async (tx) => {
-      await tx
-        .update(characters)
-        .set({
-          status: 'archived',
-          frozenAt: now,
-          statusChangedAt: now,
-          updatedAt: now,
-        })
-        .where(eq(characters.id, characterId));
-      return tx
-        .delete(characterEditDrafts)
-        .where(eq(characterEditDrafts.characterId, characterId))
-        .returning();
+    throw new ConflictException(
+      'Player Characters without a campaign must be kept or deleted',
+    );
+  }
+
+  async deleteCharacter(userId: string, characterId: string): Promise<void> {
+    const imageAssetIds = await this.db.transaction(async (tx) => {
+      const [character] = await tx
+        .select()
+        .from(characters)
+        .where(
+          and(eq(characters.id, characterId), isNull(characters.deletedAt)),
+        )
+        .for('update');
+      if (!character || character.ownerUserId !== userId)
+        throw new NotFoundException('Character not found');
+      if (character.campaignId || character.campaignAttachedAt)
+        throw new ConflictException('Campaign Characters cannot be deleted');
+
+      const [editDraft] = await tx
+        .select({ imageAssetId: characterEditDrafts.imageAssetId })
+        .from(characterEditDrafts)
+        .where(eq(characterEditDrafts.characterId, character.id));
+      const deleted = await tx
+        .delete(characters)
+        .where(
+          and(
+            eq(characters.id, character.id),
+            eq(characters.ownerUserId, userId),
+            isNull(characters.campaignId),
+            isNull(characters.campaignAttachedAt),
+            isNull(characters.deletedAt),
+          ),
+        )
+        .returning({ id: characters.id });
+      if (!deleted.length)
+        throw new ConflictException('Campaign Characters cannot be deleted');
+
+      return [
+        ...new Set(
+          [character.imageAssetId, editDraft?.imageAssetId].filter(
+            (assetId): assetId is string => Boolean(assetId),
+          ),
+        ),
+      ];
     });
-    if (draft)
-      await this.mediaService.releaseImageIfUnreferenced(
-        userId,
-        draft.imageAssetId,
-      );
+
+    for (const imageAssetId of imageAssetIds) {
+      try {
+        await this.mediaService.releaseImageIfUnreferenced(
+          userId,
+          imageAssetId,
+        );
+      } catch {
+        this.logger.error('Failed to release a character image after deletion');
+      }
+    }
   }
 
   async updateCampaignState(
@@ -1113,7 +1179,9 @@ export class CharactersService {
         target: campaignCharacterStates.characterId,
         set: updateState,
       });
-    return this.getCampaignPlayState(userId, characterId);
+    const state = await this.getCampaignPlayState(userId, characterId);
+    this.emitCampaignStateUpdated(character, state);
+    return state;
   }
 
   async getCampaignPlayState(
@@ -1127,17 +1195,11 @@ export class CharactersService {
       throw new BadRequestException('Character is not in a campaign');
     await this.ensureCanAccessCampaignState(userId, character);
     const maximums = await this.getCampaignResourceMaximums(character);
-    const [[state], inventory, ritualRows, catalog] = await Promise.all([
+    const [[state], ritualRows, catalog] = await Promise.all([
       this.db
         .select()
         .from(campaignCharacterStates)
         .where(eq(campaignCharacterStates.characterId, characterId)),
-      character.kind === 'pc'
-        ? this.db
-            .select()
-            .from(characterInventory)
-            .where(eq(characterInventory.characterId, characterId))
-        : Promise.resolve([]),
       character.kind === 'pc'
         ? this.db
             .select()
@@ -1176,16 +1238,6 @@ export class CharactersService {
           maxRank: option?.maxRank ?? ritual.rank,
         };
       }),
-      inventory: inventory.map((entry) => ({
-        id: entry.id,
-        itemId: entry.itemId ?? null,
-        name: entry.name,
-        quantity: entry.quantity,
-        isEquipped: entry.isEquipped,
-        notes: entry.notes ?? null,
-        addedByUserId: entry.addedByUserId ?? null,
-        createdAt: entry.createdAt,
-      })),
     };
   }
 
@@ -1224,6 +1276,8 @@ export class CharactersService {
         ],
         set: { rank },
       });
+    const state = await this.getCampaignPlayState(userId, characterId);
+    this.emitCampaignStateUpdated(character, state);
     return {
       slug: option.slug,
       name: option.name,
@@ -1247,71 +1301,26 @@ export class CharactersService {
           eq(campaignCharacterRituals.ritualSlug, ritualSlug),
         ),
       );
+    const state = await this.getCampaignPlayState(userId, characterId);
+    this.emitCampaignStateUpdated(character, state);
   }
 
-  async addInventoryItem(
-    userId: string,
-    characterId: string,
-    body: {
-      name: string;
-      itemId?: string;
-      quantity?: number;
-      isEquipped?: boolean;
-      notes?: string;
-    },
-  ): Promise<void> {
-    const character = await this.getAccessibleCharacter(userId, characterId);
-    if (character.kind !== 'pc') {
-      throw new BadRequestException(
-        'Only Player Characters have campaign inventory',
-      );
+  private emitCampaignStateUpdated(
+    character: typeof characters.$inferSelect,
+    state: CampaignPlayStateDto,
+  ): void {
+    if (!this.realtime || !character.campaignId) {
+      return;
     }
-    if (character.status !== 'active')
-      throw new ConflictException(
-        'Only active Campaign Characters can change inventory',
-      );
-    await this.ensureManager(userId, character.campaignId);
-    this.ensureName(body.name);
-    if (!Number.isInteger(body.quantity ?? 1) || (body.quantity ?? 1) < 1)
-      throw new BadRequestException('Inventory quantity must be at least 1');
-    await this.db.insert(characterInventory).values({
-      characterId,
-      name: body.name.trim(),
-      itemId: body.itemId ?? null,
-      quantity: body.quantity ?? 1,
-      isEquipped: body.isEquipped ?? false,
-      notes: body.notes?.trim() || null,
-      addedByUserId: userId,
+    if (character.kind === 'npc' && character.npcMode !== 'threat') {
+      return;
+    }
+    this.realtime.emitCampaignStateUpdated({
+      campaignId: character.campaignId,
+      characterId: character.id,
+      characterKind: character.kind,
+      state,
     });
-  }
-
-  async removeInventoryItem(
-    userId: string,
-    characterId: string,
-    inventoryId: string,
-  ): Promise<void> {
-    const character = await this.getAccessibleCharacter(userId, characterId);
-    if (character.kind !== 'pc') {
-      throw new BadRequestException(
-        'Only Player Characters have campaign inventory',
-      );
-    }
-    if (character.status !== 'active')
-      throw new ConflictException(
-        'Only active Campaign Characters can change inventory',
-      );
-    await this.ensureManager(userId, character.campaignId);
-    const deleted = await this.db
-      .delete(characterInventory)
-      .where(
-        and(
-          eq(characterInventory.id, inventoryId),
-          eq(characterInventory.characterId, characterId),
-        ),
-      )
-      .returning({ id: characterInventory.id });
-    if (!deleted.length)
-      throw new NotFoundException('Inventory entry not found');
   }
 
   private async getAccessibleCharacter(userId: string, characterId: string) {
@@ -1320,12 +1329,27 @@ export class CharactersService {
       .from(characters)
       .where(and(eq(characters.id, characterId), isNull(characters.deletedAt)));
     if (!row) throw new NotFoundException('Character not found');
-    if (
-      row.ownerUserId === userId ||
-      (row.campaignId && (await this.canAccessCampaign(userId, row.campaignId)))
-    )
-      return row;
+    if (await this.canReadCharacter(userId, row)) return row;
     throw new NotFoundException('Character not found');
+  }
+
+  /**
+   * A campaign membership is deliberately not a blanket sheet grant. Players
+   * can see only active PCs in their campaign; inactive history and NPC sheets
+   * remain private to their owner or the campaign GM.
+   */
+  private async canReadCharacter(
+    userId: string,
+    character: typeof characters.$inferSelect,
+  ): Promise<boolean> {
+    if (character.ownerUserId === userId) return true;
+    if (!character.campaignId) return false;
+    if (await this.isCampaignManager(userId, character.campaignId)) return true;
+    return (
+      character.kind === 'pc' &&
+      character.status === 'active' &&
+      (await this.hasCampaignMembership(userId, character.campaignId))
+    );
   }
 
   private ensureCanEditActivePlayerCharacter(
@@ -1493,8 +1517,7 @@ export class CharactersService {
         character.npcMode === 'threat' &&
         (await this.isCampaignManager(userId, character.campaignId))
       );
-    if (await this.isCampaignManager(userId, character.campaignId!))
-      return true;
+    if (await this.isCampaignManager(userId, character.campaignId)) return true;
     if (character.status !== 'active' || character.ownerUserId !== userId)
       return false;
     return this.hasCampaignMembership(userId, character.campaignId);

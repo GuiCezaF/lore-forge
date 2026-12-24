@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LogOut, User, Compass, Home as HomeIcon } from "lucide-react";
-import { Toaster } from "sonner";
+import { Compass, Home as HomeIcon, LogOut, User } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { Toaster } from "sonner";
 import { Link, useRouter } from "@/i18n/navigation";
-import { getBrowserApiUrl } from "@/lib/api-url";
 import { apiFetch } from "@/lib/api-client";
+import { getBrowserApiUrl } from "@/lib/api-url";
+import { LicenseDisclaimerFooter } from "@/app/components/app-ui";
 
 type AuthUser = {
   id: string;
@@ -24,6 +25,7 @@ export default function ProtectedLayout({
 }) {
   const router = useRouter();
   const t = useTranslations("layout");
+  const tLicense = useTranslations("license");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const apiUrl = getBrowserApiUrl();
@@ -45,7 +47,7 @@ export default function ProtectedLayout({
           return;
         }
 
-        const data = await response.json();
+        const data = (await response.json()) as AuthUser;
         setUser(data);
       } catch {
         setUser(null);
@@ -65,93 +67,141 @@ export default function ProtectedLayout({
         credentials: "include",
       });
     } catch {
-      // Ignora erros de logout e força redirecionamento
+      // Logout failure still redirects back to the public entry page.
     }
     router.push("/");
   }
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center text-zinc-400 font-mono text-xs uppercase tracking-widest gap-4">
-        <div className="h-6 w-6 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-        {t("loading")}
+      <div
+        role="status"
+        aria-live="polite"
+        className="flex min-h-screen flex-col items-center justify-center gap-4 bg-void font-mono text-xs uppercase tracking-widest text-muted"
+      >
+        <div className="lf-spinner h-6 w-6" aria-hidden="true" />
+        <span>{t("loading")}</span>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
-      <header className="sticky top-0 z-50 border-b border-red-950/20 bg-zinc-950/90 backdrop-blur-md px-6 py-4">
-        <div className="mx-auto max-w-7xl flex items-center justify-between">
-          <div className="flex items-center gap-6">
+    <div className="flex min-h-screen flex-col bg-void font-sans text-paper">
+      <a
+        href="#main-content"
+        className="visually-hidden fixed left-3 top-3 z-[60] rounded-sm border-2 border-hazard bg-ink px-4 py-2 text-sm font-semibold text-paper"
+      >
+        {t("skipToContent")}
+      </a>
+
+      <header className="sticky top-0 z-50 border-b-2 border-double border-rule bg-ink/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex items-center gap-4 sm:gap-6">
             <Link
               href="/home"
-              className="flex items-center gap-2 hover:opacity-90 transition-opacity"
+              className="flex min-h-10 items-center gap-2 transition-opacity hover:opacity-90"
             >
-              <Compass className="h-6 w-6 text-red-600 drop-shadow-[0_0_5px_rgba(220,38,38,0.4)]" />
-              <span className="font-serif font-bold text-xl tracking-tight">
-                Lore<span className="text-red-600">Forge</span>
+              <Compass
+                className="h-5 w-5 shrink-0 text-blood"
+                aria-hidden="true"
+              />
+              <span className="font-display text-xl font-bold tracking-tight text-paper">
+                Lore<span className="text-blood">Forge</span>
               </span>
             </Link>
-
-            <nav className="hidden sm:flex items-center gap-4 text-xs uppercase font-mono tracking-wider text-zinc-400">
-              <Link
-                href="/home"
-                className="flex items-center gap-1.5 hover:text-red-500 transition-colors"
-              >
-                <HomeIcon className="h-3.5 w-3.5" />
-                {t("home")}
-              </Link>
-            </nav>
           </div>
 
-          <div className="flex items-center gap-4">
-            {user && (
+          <nav
+            aria-label={t("primaryNav")}
+            className="order-3 flex w-full items-center gap-2 overflow-x-auto border-t border-rule/60 pt-1 font-mono text-xs uppercase tracking-wider text-muted sm:order-none sm:mr-auto sm:ml-4 sm:w-auto sm:border-t-0 sm:pt-0"
+          >
+            <Link
+              href="/home"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-sm border border-transparent px-3 text-muted transition hover:border-rule hover:bg-dossier hover:text-paper"
+            >
+              <HomeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t("home")}</span>
+            </Link>
+          </nav>
+
+          <div className="flex items-center gap-3">
+            {user ? (
               <Link
                 href="/profile?edit=1"
-                className="flex items-center gap-3 rounded-xl border border-transparent pr-4 transition hover:border-zinc-900 hover:bg-zinc-900/50"
+                className="flex min-h-10 items-center gap-3 rounded-sm border border-transparent px-2 py-1 transition hover:border-rule hover:bg-dossier"
               >
-                <div className="flex items-center gap-3 border-r border-zinc-900 pr-4">
-                  {user.picture ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={user.picture}
-                      alt={user.name}
-                      className="h-8 w-8 rounded-full border border-red-950 object-cover"
-                    />
-                  ) : (
-                    <div className="h-8 w-8 rounded-full border border-red-950 bg-zinc-900 flex items-center justify-center text-zinc-400">
-                      <User className="h-4 w-4" />
-                    </div>
-                  )}
-                  <div className="hidden md:flex flex-col text-left">
-                    <span className="text-sm font-semibold text-zinc-200">
-                      {user.name}
-                    </span>
-                    <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-wider">
-                      {t("investigator")}
-                    </span>
+                {user.picture ? (
+                  // External OAuth avatar URLs come from arbitrary provider hosts.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={user.picture}
+                    alt={user.name}
+                    className="h-8 w-8 rounded-sm border border-rule object-cover"
+                  />
+                ) : (
+                  <div className="flex h-8 w-8 items-center justify-center rounded-sm border border-rule bg-dossier text-muted">
+                    <User className="h-4 w-4" aria-hidden="true" />
                   </div>
+                )}
+                <div className="hidden flex-col border-l border-rule/60 pl-3 text-left md:flex">
+                  <span className="text-sm font-semibold text-paper">
+                    {user.name}
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                    {t("investigator")}
+                  </span>
                 </div>
               </Link>
-            )}
+            ) : null}
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-lg border border-zinc-900 bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-zinc-400 hover:text-red-500 hover:border-red-950/40 hover:bg-red-950/10 transition-all duration-200"
+              aria-label={t("logout")}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-rule bg-dossier px-3 text-xs font-semibold text-paper transition hover:border-blood hover:bg-ink hover:text-blood"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{t("logout")}</span>
             </button>
           </div>
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col max-w-7xl w-full mx-auto p-6 sm:p-8">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-6 sm:p-8"
+      >
         {children}
       </main>
 
-      <Toaster position="top-right" theme="dark" richColors />
+      <LicenseDisclaimerFooter
+        unofficialNotice={tLicense("unofficial")}
+        licenseNotice={tLicense("community")}
+        licenseLinkLabel={tLicense("linkLabel")}
+        licenseUrl={tLicense("url")}
+        rightsNotice={tLicense("rights")}
+      />
+
+      <Toaster
+        position="top-right"
+        theme="dark"
+        toastOptions={{
+          classNames: {
+            toast:
+              "rounded-sm! border! border-rule! bg-dossier! text-paper! shadow-[3px_3px_0_var(--void)]! font-sans!",
+            title: "text-sm! font-semibold! text-paper!",
+            description: "text-xs! text-muted!",
+            error: "border-blood! bg-ink! text-paper!",
+            warning: "border-hazard! bg-hazard-deep! text-hazard!",
+            success: "border-rule! bg-dossier! text-paper!",
+            info: "border-rule! bg-dossier! text-paper!",
+            actionButton:
+              "rounded-sm! bg-blood-deep! px-3! py-1! text-xs! font-semibold! text-paper! hover:bg-blood-hover!",
+            cancelButton:
+              "rounded-sm! border! border-rule! bg-ink! px-3! py-1! text-xs! font-semibold! text-muted! hover:text-paper!",
+          },
+        }}
+      />
     </div>
   );
 }

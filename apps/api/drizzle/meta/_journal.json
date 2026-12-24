@@ -78,6 +78,48 @@
       "when": 1784145600006,
       "tag": "0010_npc_sheets",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1784145600007,
+      "tag": "0011_safe_character_deletion",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1784145600008,
+      "tag": "0012_campaign_inventory_load",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1785003600000,
+      "tag": "0013_private_image_clues",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1785003600001,
+      "tag": "0014_clue_custody",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1785003600002,
+      "tag": "0015_play_sessions_and_feed",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1785003600003,
+      "tag": "0016_encounters_and_clue_board",
+      "breakpoints": true
     }
   ]
 }

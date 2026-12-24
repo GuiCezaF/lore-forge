@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
+import { AlertOctagon, AlertTriangle, ArrowLeft, Info } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "@/i18n/navigation";
 
@@ -10,24 +10,24 @@ export function cx(...values: Array<string | false | null | undefined>) {
 
 export const pageClassName = "flex flex-1 flex-col gap-6 py-4";
 export const surfaceClassName =
-  "rounded-3xl border border-zinc-900 bg-zinc-950/80 shadow-2xl shadow-black/20";
+  "rounded-sm border border-rule bg-ink shadow-xl shadow-black/40";
 export const sectionHeaderClassName =
-  "border-b border-zinc-900 px-6 py-5 flex items-start justify-between gap-4";
+  "flex items-start justify-between gap-4 border-b border-rule px-6 py-5";
 export const fieldLabelClassName = "block space-y-2";
 export const fieldCaptionClassName =
-  "text-xs uppercase tracking-[0.2em] text-zinc-500";
+  "font-mono text-xs uppercase tracking-[0.16em] text-muted";
 export const inputClassName =
-  "w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 outline-none transition focus:border-red-800";
+  "w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard";
 export const textareaClassName = cx(inputClassName, "min-h-24");
 export const selectClassName = inputClassName;
 export const primaryButtonClassName =
-  "inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-500 disabled:opacity-60";
+  "inline-flex items-center justify-center gap-2 rounded-sm border border-rule bg-blood-deep px-4 py-2 text-sm font-semibold text-paper transition hover:bg-blood-hover disabled:opacity-60";
 export const secondaryButtonClassName =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-800 px-3 py-2 text-xs font-semibold text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-900";
+  "inline-flex items-center justify-center gap-2 rounded-sm border border-rule bg-dossier px-3 py-2 text-xs font-semibold text-paper transition hover:border-hazard hover:bg-ink";
 export const subtleButtonClassName =
-  "text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500 transition hover:text-zinc-300";
+  "font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted transition hover:text-paper";
 export const dangerButtonClassName =
-  "inline-flex items-center justify-center gap-2 rounded-lg border border-red-950/40 px-4 py-2 text-sm font-semibold text-red-300 transition hover:bg-red-950/20";
+  "inline-flex items-center justify-center gap-2 rounded-sm border border-blood bg-ink px-4 py-2 text-sm font-semibold text-blood transition hover:bg-dossier";
 
 export function PageBackLink({
   href,
@@ -39,9 +39,9 @@ export function PageBackLink({
   return (
     <Link
       href={href}
-      className="inline-flex items-center gap-1 text-xs uppercase tracking-[0.2em] text-zinc-500 transition hover:text-zinc-300"
+      className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper"
     >
-      <ArrowLeft className="h-3 w-3" />
+      <ArrowLeft className="h-3 w-3" aria-hidden="true" />
       {children}
     </Link>
   );
@@ -62,8 +62,12 @@ export function PageSection({
     <section className={surfaceClassName}>
       <header className={sectionHeaderClassName}>
         <div>
-          <h2 className="text-2xl font-semibold text-zinc-100">{title}</h2>
-          {description ? <p className="mt-1 text-sm text-zinc-500">{description}</p> : null}
+          <h2 className="font-display text-2xl font-semibold text-paper">
+            {title}
+          </h2>
+          {description ? (
+            <p className="mt-1 text-sm text-muted">{description}</p>
+          ) : null}
         </div>
         {actions}
       </header>
@@ -84,15 +88,224 @@ export function TabButton({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={cx(
-        "rounded-full border px-4 py-2 text-sm font-medium transition",
+        "rounded-sm border px-4 py-2 text-sm font-medium transition",
         active
-          ? "border-red-900/50 bg-red-950/30 text-red-200"
-          : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200",
+          ? "border-blood bg-dossier text-paper"
+          : "border-rule bg-ink text-muted hover:border-paper hover:text-paper",
       )}
     >
       {children}
     </button>
+  );
+}
+
+const STAMP_VARIANT_STYLES = {
+  classified: "border-rule bg-dossier text-paper",
+  danger: "border-blood bg-ink text-blood",
+  hazard: "border-hazard bg-hazard-deep text-hazard",
+  archive: "border-rule bg-ink text-muted",
+} as const;
+
+type StampBadgeProps = {
+  variant?: keyof typeof STAMP_VARIANT_STYLES;
+  tilted?: boolean;
+  icon?: ReactNode;
+  className?: string;
+  children: ReactNode;
+};
+
+export function StampBadge({
+  variant = "classified",
+  tilted = false,
+  icon,
+  className,
+  children,
+}: StampBadgeProps) {
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-sm border-2 px-2.5 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.14em]",
+        STAMP_VARIANT_STYLES[variant],
+        tilted ? "-rotate-3" : undefined,
+        className,
+      )}
+    >
+      {icon}
+      {children}
+    </span>
+  );
+}
+
+const HAZARD_TONE_STYLES = {
+  error: {
+    container: "border-blood bg-ink text-paper",
+    accent: "text-blood",
+    defaultRole: "alert" as const,
+    Icon: AlertOctagon,
+  },
+  warning: {
+    container: "border-hazard bg-hazard-deep text-hazard",
+    accent: "text-hazard",
+    defaultRole: "status" as const,
+    Icon: AlertTriangle,
+  },
+  info: {
+    container: "border-rule bg-dossier text-paper",
+    accent: "text-paper",
+    defaultRole: "status" as const,
+    Icon: Info,
+  },
+} as const;
+
+type HazardBannerProps = {
+  title?: string;
+  tone?: keyof typeof HAZARD_TONE_STYLES;
+  role?: "alert" | "status";
+  className?: string;
+  children: ReactNode;
+};
+
+export function HazardBanner({
+  title,
+  tone = "info",
+  role,
+  className,
+  children,
+}: HazardBannerProps) {
+  const config = HAZARD_TONE_STYLES[tone];
+  const resolvedRole = role ?? config.defaultRole;
+  const IconComponent = config.Icon;
+
+  return (
+    <div
+      role={resolvedRole}
+      className={cx(
+        "flex w-full items-start gap-3 rounded-sm border-l-4 border px-4 py-3 text-left text-sm leading-relaxed",
+        config.container,
+        className,
+      )}
+    >
+      <IconComponent
+        aria-hidden="true"
+        className={cx("mt-0.5 h-4 w-4 shrink-0", config.accent)}
+      />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        {title ? (
+          <p className={cx("font-semibold", config.accent)}>{title}</p>
+        ) : null}
+        <div className="text-xs leading-relaxed">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+type EditorialMastheadProps = {
+  title: ReactNode;
+  subtitle?: string;
+  edition?: string;
+  stamp?: ReactNode;
+  align?: "left" | "center";
+  headingLevel?: "h1" | "h2";
+  className?: string;
+};
+
+export function EditorialMasthead({
+  title,
+  subtitle,
+  edition,
+  stamp,
+  align = "left",
+  headingLevel = "h1",
+  className,
+}: EditorialMastheadProps) {
+  const Heading = headingLevel;
+  const isCentered = align === "center";
+
+  return (
+    <header
+      className={cx(
+        "flex w-full flex-col gap-3 border-y-4 border-double border-rule py-5",
+        isCentered ? "items-center text-center" : "items-start text-left",
+        className,
+      )}
+    >
+      {edition || stamp ? (
+        <div
+          className={cx(
+            "flex w-full flex-wrap items-center gap-3",
+            isCentered ? "justify-center" : "justify-between",
+          )}
+        >
+          {edition ? (
+            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+              {edition}
+            </p>
+          ) : null}
+          {stamp}
+        </div>
+      ) : null}
+      <Heading
+        className={cx(
+          "font-display font-bold tracking-tight text-paper",
+          headingLevel === "h1"
+            ? "text-4xl sm:text-5xl"
+            : "text-2xl sm:text-3xl",
+        )}
+      >
+        {title}
+      </Heading>
+      {subtitle ? (
+        <p className="max-w-md text-sm leading-relaxed text-muted">
+          {subtitle}
+        </p>
+      ) : null}
+    </header>
+  );
+}
+
+type LicenseDisclaimerFooterProps = {
+  unofficialNotice: string;
+  licenseNotice: string;
+  licenseLinkLabel: string;
+  licenseUrl: string;
+  rightsNotice: string;
+  className?: string;
+};
+
+export function LicenseDisclaimerFooter({
+  unofficialNotice,
+  licenseNotice,
+  licenseLinkLabel,
+  licenseUrl,
+  rightsNotice,
+  className,
+}: LicenseDisclaimerFooterProps) {
+  return (
+    <footer
+      className={cx(
+        "border-t border-rule bg-ink px-6 py-6 text-xs text-muted",
+        className,
+      )}
+    >
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 text-center sm:text-left">
+        <p className="font-semibold text-paper">{unofficialNotice}</p>
+        <p className="leading-relaxed">
+          {licenseNotice}{" "}
+          <a
+            href={licenseUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-paper underline decoration-rule underline-offset-4 transition hover:text-hazard hover:decoration-hazard"
+          >
+            {licenseLinkLabel}
+          </a>
+          .
+        </p>
+        <p className="leading-relaxed">{rightsNotice}</p>
+      </div>
+    </footer>
   );
 }

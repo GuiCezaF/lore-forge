@@ -5,8 +5,10 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
+import { deleteClueBoardEntriesForCharacters } from '../campaign-clues/clue-board-cascade';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import {
@@ -16,11 +18,15 @@ import {
   characters,
   type CharacterArchiveReason,
 } from '../database/schema';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 /** Owns the irreversible lifecycle of a PC after its first campaign attachment. */
 @Injectable()
 export class CampaignCharactersService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Optional() private readonly realtime?: PlaySessionRealtimeService,
+  ) {}
 
   async activateCharacter(
     playerUserId: string,
@@ -173,17 +179,36 @@ export class CampaignCharactersService {
     playerUserId: string,
   ): Promise<void> {
     const now = new Date().toISOString();
-    await this.db
-      .update(characters)
-      .set({ status: 'inactive', statusChangedAt: now, updatedAt: now })
-      .where(
-        and(
-          eq(characters.campaignId, campaignId),
-          eq(characters.ownerUserId, playerUserId),
-          eq(characters.kind, 'pc'),
-          eq(characters.status, 'active'),
-        ),
+    const removedClueIds = await this.db.transaction(async (tx) => {
+      const active = await tx
+        .select({ id: characters.id })
+        .from(characters)
+        .where(
+          and(
+            eq(characters.campaignId, campaignId),
+            eq(characters.ownerUserId, playerUserId),
+            eq(characters.kind, 'pc'),
+            eq(characters.status, 'active'),
+          ),
+        );
+      await tx
+        .update(characters)
+        .set({ status: 'inactive', statusChangedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(characters.campaignId, campaignId),
+            eq(characters.ownerUserId, playerUserId),
+            eq(characters.kind, 'pc'),
+            eq(characters.status, 'active'),
+          ),
+        );
+      return deleteClueBoardEntriesForCharacters(
+        tx,
+        campaignId,
+        active.map((row) => row.id),
       );
+    });
+    this.emitClueBoardRemovals(campaignId, removedClueIds);
   }
 
   async leaveCampaign(
@@ -191,7 +216,7 @@ export class CampaignCharactersService {
     campaignId: string,
     memberUserId: string,
   ): Promise<void> {
-    await this.db.transaction(async (tx) => {
+    const removedClueIds = await this.db.transaction(async (tx) => {
       const [campaign] = await tx
         .select()
         .from(campaigns)
@@ -214,6 +239,16 @@ export class CampaignCharactersService {
           ),
         );
       if (!member) throw new NotFoundException('Campaign member not found');
+      const owned = await tx
+        .select({ id: characters.id })
+        .from(characters)
+        .where(
+          and(
+            eq(characters.campaignId, campaignId),
+            eq(characters.ownerUserId, memberUserId),
+            eq(characters.kind, 'pc'),
+          ),
+        );
       const now = new Date().toISOString();
       await tx
         .update(characters)
@@ -234,7 +269,14 @@ export class CampaignCharactersService {
             eq(campaignMembers.userId, memberUserId),
           ),
         );
+      return deleteClueBoardEntriesForCharacters(
+        tx,
+        campaignId,
+        owned.map((row) => row.id),
+      );
     });
+    this.emitClueBoardRemovals(campaignId, removedClueIds);
+    this.realtime?.revokeUserFromCampaign(campaignId, memberUserId, 'removed');
   }
 
   async archiveCharacter(
@@ -243,7 +285,7 @@ export class CampaignCharactersService {
     characterId: string,
     reason: Extract<CharacterArchiveReason, 'retired' | 'deceased'>,
   ): Promise<void> {
-    await this.db.transaction(async (tx) => {
+    const removedClueIds = await this.db.transaction(async (tx) => {
       const [campaign] = await tx
         .select()
         .from(campaigns)
@@ -283,27 +325,59 @@ export class CampaignCharactersService {
           updatedAt: now,
         })
         .where(eq(characters.id, characterId));
+      return deleteClueBoardEntriesForCharacters(tx, campaignId, [
+        character.id,
+      ]);
     });
+    this.emitClueBoardRemovals(campaignId, removedClueIds);
   }
 
   async archiveCampaignCharacters(campaignId: string): Promise<void> {
     const now = new Date().toISOString();
-    await this.db
-      .update(characters)
-      .set({
-        status: 'archived',
-        archiveReason: 'campaign-deleted',
-        frozenAt: now,
-        statusChangedAt: now,
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(characters.campaignId, campaignId),
-          eq(characters.kind, 'pc'),
-          isNull(characters.deletedAt),
-        ),
+    const removedClueIds = await this.db.transaction(async (tx) => {
+      const archived = await tx
+        .select({ id: characters.id })
+        .from(characters)
+        .where(
+          and(
+            eq(characters.campaignId, campaignId),
+            eq(characters.kind, 'pc'),
+            isNull(characters.deletedAt),
+          ),
+        );
+      await tx
+        .update(characters)
+        .set({
+          status: 'archived',
+          archiveReason: 'campaign-deleted',
+          frozenAt: now,
+          statusChangedAt: now,
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(characters.campaignId, campaignId),
+            eq(characters.kind, 'pc'),
+            isNull(characters.deletedAt),
+          ),
+        );
+      return deleteClueBoardEntriesForCharacters(
+        tx,
+        campaignId,
+        archived.map((row) => row.id),
       );
+    });
+    this.emitClueBoardRemovals(campaignId, removedClueIds);
+  }
+
+  private emitClueBoardRemovals(campaignId: string, clueIds: string[]): void {
+    for (const clueId of [...new Set(clueIds)]) {
+      this.realtime?.emitClueBoardUpdated(campaignId, {
+        campaignId,
+        clueId,
+        action: 'removed',
+      });
+    }
   }
 
   private isActiveSlotViolation(error: unknown): boolean {

@@ -17,7 +17,7 @@ import {
 import { getBrowserApiUrl } from "@/lib/api-url";
 import { useTranslations } from "next-intl";
 
-type FieldType = "text" | "textarea" | "select" | "json";
+type FieldType = "text" | "number" | "textarea" | "select" | "json";
 
 export type CrudField = {
   name: string;
@@ -26,6 +26,9 @@ export type CrudField = {
   placeholder?: string;
   options?: Array<{ label: string; value: string }>;
   visible?: (values: Record<string, string>) => boolean;
+  min?: number;
+  max?: number;
+  step?: number;
 };
 
 export type CrudPanelProps<T extends { id: string }> = {
@@ -180,9 +183,7 @@ export function CrudPanel<T extends { id: string }>({
 
       await loadItems();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("deleteFailed"),
-      );
+      setError(err instanceof Error ? err.message : t("deleteFailed"));
     }
   }
 
@@ -252,9 +253,7 @@ export function CrudPanel<T extends { id: string }>({
           {loading ? (
             <div className="p-6 text-sm text-zinc-500">{t("loading")}</div>
           ) : visibleItems.length === 0 ? (
-            <div className="p-6 text-sm text-zinc-500">
-              {t("empty")}
-            </div>
+            <div className="p-6 text-sm text-zinc-500">{t("empty")}</div>
           ) : (
             <ul className="space-y-3 p-4">
               {visibleItems.map((item) => {
@@ -389,7 +388,10 @@ export function CrudPanel<T extends { id: string }>({
                         </select>
                       ) : (
                         <input
-                          type="text"
+                          type={field.type === "number" ? "number" : "text"}
+                          min={field.min}
+                          max={field.max}
+                          step={field.step}
                           value={form[field.name] ?? ""}
                           onChange={(event) =>
                             updateField(field.name, event.target.value)
@@ -424,7 +426,11 @@ export function CrudPanel<T extends { id: string }>({
                   disabled={saving}
                   className={primaryButtonClassName}
                 >
-                  {saving ? t("saving") : selectedId ? t("update") : t("create")}
+                  {saving
+                    ? t("saving")
+                    : selectedId
+                      ? t("update")
+                      : t("create")}
                 </button>
               </div>
             </form>

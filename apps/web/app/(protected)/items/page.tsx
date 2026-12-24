@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { useSearchParams } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import { CrudPanel } from "@/app/components/crud-panel";
 import type { Item } from "@/app/types/entities";
@@ -15,15 +14,7 @@ type CampaignOption = {
 
 export default function ItemsPage() {
   const apiUrl = getBrowserApiUrl();
-  const searchParams = useSearchParams();
   const [campaignOptions, setCampaignOptions] = useState<CampaignOption[]>([]);
-  const kind = searchParams.get("kind");
-  const kindLocked = kind === "item" || kind === "document";
-  const pageTitle = kind === "document" ? "Documentos" : kind === "item" ? "Itens" : "Itens";
-  const pageDescription =
-    kind === "document"
-      ? "Apenas documentos de campanha e pistas narrativas."
-      : "Itens comuns, documentos de campanha e cópias privadas.";
 
   useEffect(() => {
     void (async () => {
@@ -46,15 +37,16 @@ export default function ItemsPage() {
       </Link>
 
       <CrudPanel<Item>
-        title={pageTitle}
-        description={pageDescription}
+        title="Itens"
+        description="Itens comuns e cópias privadas. Pistas são gerenciadas dentro de cada campanha."
         endpoint="/items"
-        filterItems={(item) => (kindLocked ? item.kind === kind : true)}
+        filterItems={(item) => item.kind === "item"}
         emptyValues={{
           scope: "user",
-          kind: kind === "document" ? "document" : "item",
+          kind: "item",
           campaignId: "",
           name: "",
+          space: "0",
           description: "",
           data: "{}",
           imageAssetId: "",
@@ -70,16 +62,6 @@ export default function ItemsPage() {
             ],
           },
           {
-            name: "kind",
-            label: "Tipo",
-            type: "select",
-            visible: () => !kindLocked,
-            options: [
-              { label: "Item", value: "item" },
-              { label: "Documento", value: "document" },
-            ],
-          },
-          {
             name: "campaignId",
             label: "Campanha",
             type: "select",
@@ -90,6 +72,14 @@ export default function ItemsPage() {
             })),
           },
           { name: "name", label: "Nome" },
+          {
+            name: "space",
+            label: "Espaço",
+            type: "number",
+            min: 0,
+            max: 9999,
+            step: 1,
+          },
           { name: "description", label: "Descrição", type: "textarea" },
           {
             name: "data",
@@ -105,18 +95,21 @@ export default function ItemsPage() {
         cloneEndpoint={() => null}
         buildPayload={(values) => ({
           scope: values.scope || "user",
-          kind: kindLocked ? kind : values.kind || "item",
-          campaignId: values.scope === "campaign" ? values.campaignId || null : null,
+          kind: "item",
+          campaignId:
+            values.scope === "campaign" ? values.campaignId || null : null,
           name: values.name,
+          space: Number(values.space),
           description: values.description,
           data: values.data ? JSON.parse(values.data) : {},
           imageAssetId: values.imageAssetId || null,
         })}
         mapItemToForm={(item) => ({
           scope: item.scope ?? "user",
-          kind: item.kind ?? "item",
+          kind: "item",
           campaignId: item.campaignId ?? "",
           name: item.name ?? "",
+          space: String(item.space ?? 0),
           description: item.description ?? "",
           data: JSON.stringify(item.data ?? {}, null, 2),
           imageAssetId: item.imageAssetId ?? "",

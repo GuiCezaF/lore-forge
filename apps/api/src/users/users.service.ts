@@ -121,7 +121,9 @@ export class UsersService {
       return;
     }
     await this.db.transaction(async (trx) => {
-      await trx.execute(sql`DELETE FROM campaign_spectator_access USING campaigns WHERE campaign_spectator_access.campaign_id = campaigns.id AND campaigns.owner_user_id = ${user.id}`);
+      await trx.execute(
+        sql`DELETE FROM campaign_spectator_access USING campaigns WHERE campaign_spectator_access.campaign_id = campaigns.id AND campaigns.owner_user_id = ${user.id}`,
+      );
       await trx
         .update(campaigns)
         .set({ ownerUserId: null })
@@ -154,6 +156,10 @@ export class UsersService {
     };
     await this.userRepository.save(updated);
     return this.toAuthUser(updated);
+  }
+
+  async invalidateAccessTokens(userId: string): Promise<void> {
+    await this.userRepository.incrementTokenVersion(userId);
   }
 
   async getProfile(userId: string): Promise<PublicUser> {

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -10,6 +11,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiExcludeEndpoint,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -24,6 +26,12 @@ import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import type { AuthUser } from './auth.types';
+
+function isBypassProfile(
+  profile: string | undefined,
+): profile is 'gm' | 'player' {
+  return profile === 'gm' || profile === 'player';
+}
 
 @Controller('auth')
 @ApiTags('auth')
@@ -90,14 +98,27 @@ export class AuthController {
   }
 
   @Get('bypass')
-  @ApiOperation({ summary: 'Bypass Google OAuth2 for local development' })
-  async bypass(@Res() res: Response) {
+  @ApiExcludeEndpoint()
+  async bypass(
+    @Query('profile') profile: string | undefined,
+    @Res() res: Response,
+  ) {
     if (this.authService.isProduction()) {
       throw new UnauthorizedException(
         'Bypass only available in development mode',
       );
     }
-    const session = await this.authService.bypassLogin();
+    if (profile && process.env.NODE_ENV !== 'test') {
+      throw new BadRequestException(
+        'Bypass profiles are only available in test mode',
+      );
+    }
+    if (profile && !isBypassProfile(profile)) {
+      throw new BadRequestException('Invalid bypass profile');
+    }
+    const session = await this.authService.bypassLogin(
+      isBypassProfile(profile) ? profile : undefined,
+    );
     if (this.authService.shouldUseAuthHandoff()) {
       return res.redirect(this.authService.buildHandoffRedirectUrl(session));
     }

@@ -2,6 +2,13 @@
 
 import { Eye, ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
+import {
+  EditorialMasthead,
+  HazardBanner,
+  StampBadge,
+  cx,
+  primaryButtonClassName,
+} from "./app-ui";
 
 type LandingHeroProps = {
   authUrl: string;
@@ -10,11 +17,22 @@ type LandingHeroProps = {
   authError?: string;
 };
 
+type AuthErrorCode = "failed" | "missing" | "session" | "config";
+
+function isAuthErrorCode(value: string | undefined): value is AuthErrorCode {
+  return (
+    value === "failed" ||
+    value === "missing" ||
+    value === "session" ||
+    value === "config"
+  );
+}
+
 function GoogleLogo() {
   return (
     <svg
       aria-hidden="true"
-      className="h-5 w-5"
+      className="h-4 w-4"
       viewBox="0 0 48 48"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
@@ -46,61 +64,58 @@ export function LandingHero({
   authError,
 }: LandingHeroProps) {
   const t = useTranslations("login");
-  const authErrorMessage =
-    authError === "failed" ||
-    authError === "missing" ||
-    authError === "session" ||
-    authError === "config"
-      ? t(`authError.${authError}`)
-      : null;
+  const authErrorMessage = isAuthErrorCode(authError)
+    ? t(`authError.${authError}`)
+    : null;
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-red-950/40 bg-zinc-950 p-8 shadow-2xl shadow-black/80 sm:p-12 max-w-lg w-full mx-auto">
-      <div className="absolute -top-40 -left-40 h-80 w-80 rounded-full bg-red-900/10 blur-[100px] pointer-events-none" />
-      <div className="absolute -bottom-40 -right-40 h-80 w-80 rounded-full bg-red-950/15 blur-[100px] pointer-events-none" />
+    <section className="mx-auto w-full max-w-lg rounded-sm border border-rule bg-ink p-8 shadow-2xl shadow-black/60 sm:p-10">
+      <div className="flex flex-col items-center gap-7">
+        <EditorialMasthead
+          headingLevel="h1"
+          align="center"
+          edition={t("edition")}
+          stamp={
+            <StampBadge
+              variant="danger"
+              tilted
+              icon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+            >
+              {t("badge")}
+            </StampBadge>
+          }
+          title={
+            <>
+              Lore<span className="text-blood">Forge</span>
+            </>
+          }
+          subtitle={t("tagline")}
+        />
 
-      <div className="relative flex flex-col items-center text-center gap-8">
-        <div className="inline-flex items-center gap-2 rounded-full border border-red-900/30 bg-red-950/10 px-4 py-1.5 text-xs font-semibold tracking-wider text-red-500 uppercase">
-          <Eye className="h-3.5 w-3.5 animate-pulse text-red-600" />
-          {t("badge")}
-        </div>
+        {authErrorMessage ? (
+          <HazardBanner tone="error">{authErrorMessage}</HazardBanner>
+        ) : null}
 
-        <div className="space-y-3">
-          <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-zinc-100 font-serif">
-            Lore<span className="text-red-600 drop-shadow-[0_0_8px_rgba(220,38,38,0.5)]">Forge</span>
-          </h1>
-          <p className="text-zinc-400 max-w-sm mx-auto text-sm leading-relaxed">
-            {t("tagline")}
-          </p>
-          {authErrorMessage ? (
-            <p className="rounded-lg border border-red-900/40 bg-red-950/20 px-3 py-2 text-xs text-red-300">
-              {authErrorMessage}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="w-full flex flex-col gap-4 items-center">
+        <div className="flex w-full flex-col gap-3">
           <a
             href={authUrl}
-            className="flex w-full h-11 items-center justify-center gap-3 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-100 font-semibold text-sm hover:bg-zinc-700 transition-all duration-200 shadow-md hover:shadow-[0_0_15px_rgba(255,255,255,0.06)] focus:outline-none focus:ring-2 focus:ring-red-600"
+            className={cx(primaryButtonClassName, "min-h-11 w-full")}
           >
-            <GoogleLogo />
+            <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-paper">
+              <GoogleLogo />
+            </span>
             <span>{t("signInGoogle")}</span>
           </a>
 
-          {isDev && (
+          {isDev ? (
             <a
               href={bypassUrl}
-              className="flex w-full h-10 items-center justify-center gap-2 rounded-lg border border-red-900/40 bg-red-950/20 text-red-400 font-medium text-xs hover:bg-red-950/40 transition-all duration-200 focus:outline-none focus:ring-1 focus:ring-red-600"
+              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-sm border border-hazard bg-hazard-deep px-4 py-2 text-xs font-semibold text-hazard transition hover:bg-dossier"
             >
-              <ShieldAlert className="h-4 w-4 text-red-500" />
+              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t("devBypass")}</span>
             </a>
-          )}
-        </div>
-
-        <div className="text-[10px] text-zinc-600 border-t border-zinc-900 w-full pt-4 font-mono uppercase tracking-widest">
-          {t("disclaimer")}
+          ) : null}
         </div>
       </div>
     </section>

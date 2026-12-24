@@ -1,17 +1,21 @@
 import {
+  type AnyPgColumn,
   boolean,
+  check,
   index,
   inet,
   integer,
   jsonb,
   pgTable,
   primaryKey,
+  serial,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { MonsterThreatData } from '../monsters/monster-threat-data';
 
 export type UserRole = 'user' | 'admin';
 export type UserPlan = 'free' | 'premium';
@@ -33,7 +37,13 @@ export type InvitationStatus =
   | 'expired';
 export type EntityScope = 'system' | 'user' | 'campaign';
 export type ItemKind = 'item' | 'document';
-export type CampaignClueKind = 'text';
+export type CampaignClueKind = 'text' | 'image';
+export type ClueCustodyAction = 'deliver' | 'transfer' | 'reclaim';
+export type MediaAssetStorageState =
+  | 'pending-upload'
+  | 'uploaded'
+  | 'cleanup-pending'
+  | 'deleted';
 export type CampaignClueStyle =
   | 'plain-document'
   | 'handwritten-letter'
@@ -41,6 +51,16 @@ export type CampaignClueStyle =
   | 'newspaper-clipping'
   | 'confidential-dossier';
 export type RuleOptionKind = 'power' | 'ritual';
+export type PlaySessionStatus = 'active' | 'ended';
+export type SessionFeedEntryKind =
+  | 'chat'
+  | 'dice-roll'
+  | 'clue-event'
+  | 'combat-event';
+export type SessionFeedEntryVisibility = 'table' | 'gm-only';
+export type SessionEncounterStatus = 'active' | 'ended';
+export type EncounterCombatantSourceKind = 'pc' | 'npc' | 'monster-instance';
+export type ClueBoardPublishedByRole = 'gm' | 'player';
 
 /** Versioned, data-driven game rules. Character sheets pin `rulesetVersion`. */
 export const rulesets = pgTable('rulesets', {
@@ -302,14 +322,26 @@ export const mediaAssets = pgTable(
     ownerUserId: uuid('owner_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    campaignId: uuid('campaign_id').references(() => campaigns.id, {
-      onDelete: 'set null',
-    }),
+    campaignId: uuid('campaign_id').references(
+      (): AnyPgColumn => campaigns.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     bucket: text('bucket').notNull(),
     storageKey: text('storage_key').notNull(),
     fileName: text('file_name').notNull(),
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
+    contentHash: text('content_hash'),
+    width: integer('width'),
+    height: integer('height'),
+    storageState: text('storage_state')
+      .notNull()
+      .$type<MediaAssetStorageState>()
+      .default('uploaded'),
+    storageError: text('storage_error'),
+    cleanupAttempts: integer('cleanup_attempts').notNull().default(0),
     kind: text('kind').notNull().default('image'),
     createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
       .notNull()
@@ -405,11 +437,17 @@ export const campaignClues = pgTable(
     gmLabel: text('gm_label').notNull(),
     title: text('title'),
     privateNotes: text('private_notes'),
-    content: jsonb('content').notNull().$type<Record<string, unknown>>(),
-    style: text('style')
-      .notNull()
-      .$type<CampaignClueStyle>()
-      .default('plain-document'),
+    content: jsonb('content').$type<Record<string, unknown>>(),
+    style: text('style').$type<CampaignClueStyle>(),
+    imageAssetId: uuid('image_asset_id').references(() => mediaAssets.id, {
+      onDelete: 'restrict',
+    }),
+    altText: text('alt_text'),
+    transcription: text('transcription'),
+    archivedAt: timestamp('archived_at', {
+      mode: 'string',
+      withTimezone: true,
+    }),
     createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -421,6 +459,82 @@ export const campaignClues = pgTable(
     campaignUpdatedIdx: index('campaign_clues_campaign_updated_at_idx').on(
       table.campaignId,
       table.updatedAt,
+    ),
+    imageAssetIdx: index('campaign_clues_image_asset_id_idx').on(
+      table.imageAssetId,
+    ),
+    contentKindCheck: check(
+      'campaign_clues_content_kind_check',
+      sql`(
+        (${table.kind} = 'text'
+          AND ${table.content} IS NOT NULL
+          AND ${table.style} IS NOT NULL
+          AND ${table.imageAssetId} IS NULL
+          AND ${table.altText} IS NULL
+          AND ${table.transcription} IS NULL)
+        OR
+        (${table.kind} = 'image'
+          AND ${table.content} IS NULL
+          AND ${table.style} IS NULL
+          AND ${table.imageAssetId} IS NOT NULL
+          AND length(btrim(${table.altText})) BETWEEN 1 AND 2000)
+      )`,
+    ),
+  }),
+);
+
+/** The single current holder of a clue. Absence means it is held by the GM. */
+export const clueGrants = pgTable(
+  'clue_grants',
+  {
+    clueId: uuid('clue_id')
+      .primaryKey()
+      .references(() => campaignClues.id, { onDelete: 'cascade' }),
+    characterId: uuid('character_id')
+      .notNull()
+      .references(() => characters.id, { onDelete: 'restrict' }),
+    grantedAt: timestamp('granted_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    characterIdx: index('clue_grants_character_id_idx').on(table.characterId),
+  }),
+);
+
+/** Immutable audit trail; display names are intentionally resolved at read time. */
+export const clueCustodyEvents = pgTable(
+  'clue_custody_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    clueId: uuid('clue_id')
+      .notNull()
+      .references(() => campaignClues.id, { onDelete: 'cascade' }),
+    action: text('action').notNull().$type<ClueCustodyAction>(),
+    actorUserId: uuid('actor_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    fromCharacterId: uuid('from_character_id').references(() => characters.id, {
+      onDelete: 'restrict',
+    }),
+    toCharacterId: uuid('to_character_id').references(() => characters.id, {
+      onDelete: 'restrict',
+    }),
+    createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    clueCreatedIdx: index('clue_custody_events_clue_created_at_idx').on(
+      table.clueId,
+      table.createdAt,
+    ),
+    actionCheck: check(
+      'clue_custody_events_action_check',
+      sql`${table.action} IN ('deliver', 'transfer', 'reclaim')`,
     ),
   }),
 );
@@ -435,7 +549,12 @@ export const characters = pgTable(
     ownerUserId: uuid('owner_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
-    sourceCharacterId: uuid('source_character_id'),
+    sourceCharacterId: uuid('source_character_id').references(
+      (): AnyPgColumn => characters.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     kind: text('kind').notNull().$type<CharacterKind>().default('pc'),
     status: text('status').notNull().$type<CharacterStatus>().default('draft'),
     npcMode: text('npc_mode').$type<NpcMode>(),
@@ -742,12 +861,17 @@ export const characterInventory = pgTable(
     }),
     name: text('name').notNull(),
     quantity: integer('quantity').notNull().default(1),
+    spacePerUnit: integer('space_per_unit').notNull().default(0),
     isEquipped: boolean('is_equipped').notNull().default(false),
-    notes: text('notes'),
+    visibleNotes: text('visible_notes'),
+    gmNotes: text('gm_notes'),
     addedByUserId: uuid('added_by_user_id').references(() => users.id, {
       onDelete: 'set null',
     }),
     createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
       .notNull()
       .defaultNow(),
   },
@@ -819,7 +943,10 @@ export const monsters = pgTable(
     scope: text('scope').notNull().$type<EntityScope>().default('system'),
     name: text('name').notNull(),
     description: text('description'),
-    data: jsonb('data').notNull().$type<Record<string, unknown>>().default({}),
+    data: jsonb('data')
+      .notNull()
+      .$type<MonsterThreatData | Record<string, unknown>>()
+      .default({}),
     imageAssetId: uuid('image_asset_id').references(() => mediaAssets.id, {
       onDelete: 'set null',
     }),
@@ -855,6 +982,7 @@ export const items = pgTable(
     kind: text('kind').notNull().$type<ItemKind>().default('item'),
     name: text('name').notNull(),
     description: text('description'),
+    space: integer('space').notNull().default(0),
     data: jsonb('data').notNull().$type<Record<string, unknown>>().default({}),
     imageAssetId: uuid('image_asset_id').references(() => mediaAssets.id, {
       onDelete: 'set null',
@@ -874,6 +1002,246 @@ export const items = pgTable(
     scopeIdx: index('items_scope_idx').on(table.scope),
     kindIdx: index('items_kind_idx').on(table.kind),
     deletedIdx: index('items_deleted_at_idx').on(table.deletedAt),
+  }),
+);
+
+/** GM-started live table session; the partial unique index allows one active row per campaign. */
+export const playSessions = pgTable(
+  'play_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    title: text('title'),
+    status: text('status')
+      .notNull()
+      .$type<PlaySessionStatus>()
+      .default('active'),
+    startedByUserId: uuid('started_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    endedByUserId: uuid('ended_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    startedAt: timestamp('started_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    endedAt: timestamp('ended_at', { mode: 'string', withTimezone: true }),
+  },
+  (table) => ({
+    activeCampaignUnique: uniqueIndex('play_sessions_active_campaign_unique')
+      .on(table.campaignId)
+      .where(sql`status = 'active'`),
+    campaignStartedIdx: index('play_sessions_campaign_started_at_idx').on(
+      table.campaignId,
+      table.startedAt,
+    ),
+    statusCheck: check(
+      'play_sessions_status_check',
+      sql`${table.status} IN ('active', 'ended')`,
+    ),
+  }),
+);
+
+export const sessionFeedEntries = pgTable(
+  'session_feed_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => playSessions.id, { onDelete: 'cascade' }),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    sequence: serial('sequence').notNull(),
+    authorUserId: uuid('author_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    characterId: uuid('character_id').references(() => characters.id, {
+      onDelete: 'set null',
+    }),
+    kind: text('kind').notNull().$type<SessionFeedEntryKind>(),
+    visibility: text('visibility')
+      .notNull()
+      .$type<SessionFeedEntryVisibility>()
+      .default('table'),
+    message: text('message'),
+    payload: jsonb('payload')
+      .notNull()
+      .$type<Record<string, unknown>>()
+      .default({}),
+    createdAt: timestamp('created_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    sessionSequenceIdx: index('session_feed_entries_session_sequence_idx').on(
+      table.sessionId,
+      table.sequence,
+    ),
+    sessionVisibilitySequenceIdx: index(
+      'session_feed_entries_session_visibility_sequence_idx',
+    ).on(table.sessionId, table.visibility, table.sequence),
+    kindCheck: check(
+      'session_feed_entries_kind_check',
+      sql`${table.kind} IN ('chat', 'dice-roll', 'clue-event', 'combat-event')`,
+    ),
+    visibilityCheck: check(
+      'session_feed_entries_visibility_check',
+      sql`${table.visibility} IN ('table', 'gm-only')`,
+    ),
+  }),
+);
+
+export const sessionEncounters = pgTable(
+  'session_encounters',
+  {
+    sessionId: uuid('session_id')
+      .primaryKey()
+      .references(() => playSessions.id, { onDelete: 'cascade' }),
+    round: integer('round').notNull().default(1),
+    status: text('status')
+      .notNull()
+      .$type<SessionEncounterStatus>()
+      .default('active'),
+    activeCombatantId: uuid('active_combatant_id'),
+    createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    roundCheck: check(
+      'session_encounters_round_check',
+      sql`${table.round} >= 1`,
+    ),
+    statusCheck: check(
+      'session_encounters_status_check',
+      sql`${table.status} IN ('active', 'ended')`,
+    ),
+  }),
+);
+
+export const encounterCombatants = pgTable(
+  'encounter_combatants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => playSessions.id, { onDelete: 'cascade' }),
+    sourceKind: text('source_kind')
+      .notNull()
+      .$type<EncounterCombatantSourceKind>(),
+    characterId: uuid('character_id').references(() => characters.id, {
+      onDelete: 'set null',
+    }),
+    monsterId: uuid('monster_id').references(() => monsters.id, {
+      onDelete: 'set null',
+    }),
+    name: text('name').notNull(),
+    label: text('label'),
+    monsterSnapshot: jsonb(
+      'monster_snapshot',
+    ).$type<MonsterThreatData | null>(),
+    currentHp: integer('current_hp').notNull(),
+    maxHp: integer('max_hp').notNull(),
+    conditions: text('conditions').notNull().default(''),
+    initiative: integer('initiative'),
+    initiativeAgility: integer('initiative_agility'),
+    isHpVisibleToPlayers: boolean('is_hp_visible_to_players')
+      .notNull()
+      .default(false),
+    insertionOrder: serial('insertion_order').notNull(),
+    createdAt: timestamp('created_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', { mode: 'string', withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    sessionIdx: index('encounter_combatants_session_id_idx').on(
+      table.sessionId,
+    ),
+    characterIdx: index('encounter_combatants_character_id_idx').on(
+      table.characterId,
+    ),
+    monsterIdx: index('encounter_combatants_monster_id_idx').on(
+      table.monsterId,
+    ),
+    sessionCharacterUnique: uniqueIndex(
+      'encounter_combatants_session_character_unique',
+    )
+      .on(table.sessionId, table.characterId)
+      .where(sql`character_id IS NOT NULL`),
+    sourceKindCheck: check(
+      'encounter_combatants_source_kind_check',
+      sql`${table.sourceKind} IN ('pc', 'npc', 'monster-instance')`,
+    ),
+    snapshotCheck: check(
+      'encounter_combatants_monster_snapshot_check',
+      sql`(${table.sourceKind} = 'monster-instance' AND ${table.monsterSnapshot} IS NOT NULL) OR (${table.sourceKind} <> 'monster-instance' AND ${table.monsterSnapshot} IS NULL)`,
+    ),
+    characterSourceCheck: check(
+      'encounter_combatants_character_source_check',
+      sql`(${table.sourceKind} IN ('pc', 'npc') AND ${table.characterId} IS NOT NULL) OR (${table.sourceKind} = 'monster-instance' AND ${table.characterId} IS NULL)`,
+    ),
+    hpCheck: check(
+      'encounter_combatants_hp_check',
+      sql`${table.maxHp} >= 1 AND ${table.currentHp} >= 0 AND ${table.currentHp} <= ${table.maxHp}`,
+    ),
+  }),
+);
+
+export const clueBoardEntries = pgTable(
+  'clue_board_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    clueId: uuid('clue_id')
+      .notNull()
+      .references(() => campaignClues.id, { onDelete: 'cascade' }),
+    publishedByUserId: uuid('published_by_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'restrict' }),
+    publishedByRole: text('published_by_role')
+      .notNull()
+      .$type<ClueBoardPublishedByRole>(),
+    grantCharacterId: uuid('grant_character_id').references(
+      () => characters.id,
+      { onDelete: 'cascade' },
+    ),
+    publishedAt: timestamp('published_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    campaignClueUnique: uniqueIndex(
+      'clue_board_entries_campaign_clue_unique',
+    ).on(table.campaignId, table.clueId),
+    clueIdx: index('clue_board_entries_clue_id_idx').on(table.clueId),
+    publishedByRoleCheck: check(
+      'clue_board_entries_published_by_role_check',
+      sql`${table.publishedByRole} IN ('gm', 'player')`,
+    ),
+    playerGrantCheck: check(
+      'clue_board_entries_player_grant_check',
+      sql`(${table.publishedByRole} = 'gm') OR (${table.publishedByRole} = 'player' AND ${table.grantCharacterId} IS NOT NULL)`,
+    ),
   }),
 );
 
@@ -897,3 +1265,13 @@ export type ItemRow = typeof items.$inferSelect;
 export type NewItemRow = typeof items.$inferInsert;
 export type MediaAssetRow = typeof mediaAssets.$inferSelect;
 export type NewMediaAssetRow = typeof mediaAssets.$inferInsert;
+export type PlaySessionRow = typeof playSessions.$inferSelect;
+export type NewPlaySessionRow = typeof playSessions.$inferInsert;
+export type SessionFeedEntryRow = typeof sessionFeedEntries.$inferSelect;
+export type NewSessionFeedEntryRow = typeof sessionFeedEntries.$inferInsert;
+export type SessionEncounterRow = typeof sessionEncounters.$inferSelect;
+export type NewSessionEncounterRow = typeof sessionEncounters.$inferInsert;
+export type EncounterCombatantRow = typeof encounterCombatants.$inferSelect;
+export type NewEncounterCombatantRow = typeof encounterCombatants.$inferInsert;
+export type ClueBoardEntryRow = typeof clueBoardEntries.$inferSelect;
+export type NewClueBoardEntryRow = typeof clueBoardEntries.$inferInsert;
