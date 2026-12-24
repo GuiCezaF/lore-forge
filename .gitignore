@@ -158,3 +158,5 @@ tmp/
 *.Identifier
 apps/web/cypress/screenshots/
 apps/web/cypress/videos/
+
+.maestri/**
