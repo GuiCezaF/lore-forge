@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Compass, Home as HomeIcon, LogOut, User } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Toaster } from "sonner";
-import { Link, useRouter } from "@/i18n/navigation";
+import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
 import { LicenseDisclaimerFooter } from "@/app/components/app-ui";
@@ -24,11 +24,13 @@ export default function ProtectedLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const t = useTranslations("layout");
   const tLicense = useTranslations("license");
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const apiUrl = getBrowserApiUrl();
+  const isEvidenceBoardHome = pathname === "/home";
 
   useEffect(() => {
     async function fetchUser() {
@@ -86,7 +88,11 @@ export default function ProtectedLayout({
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-void font-sans text-paper">
+    <div
+      className={`flex min-h-screen flex-col font-sans text-paper ${
+        isEvidenceBoardHome ? "bg-[#050506]" : "bg-void"
+      }`}
+    >
       <a
         href="#main-content"
         className="visually-hidden fixed left-3 top-3 z-[60] rounded-sm border-2 border-hazard bg-ink px-4 py-2 text-sm font-semibold text-paper"
@@ -94,37 +100,54 @@ export default function ProtectedLayout({
         {t("skipToContent")}
       </a>
 
-      <header className="sticky top-0 z-50 border-b-2 border-double border-rule bg-ink/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+      <header
+        className={`sticky top-0 z-50 border-b-2 border-double px-4 py-3 backdrop-blur-sm sm:px-6 ${
+          isEvidenceBoardHome
+            ? "border-[#5b1b25] bg-[#050506]/95"
+            : "border-rule bg-ink/95"
+        }`}
+      >
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <div className="flex items-center gap-4 sm:gap-6">
-            <Link
-              href="/home"
-              className="flex min-h-10 items-center gap-2 transition-opacity hover:opacity-90"
-            >
-              <Compass
-                className="h-5 w-5 shrink-0 text-blood"
-                aria-hidden="true"
-              />
-              <span className="font-display text-xl font-bold tracking-tight text-paper">
-                Lore<span className="text-blood">Forge</span>
-              </span>
-            </Link>
-          </div>
+          {!isEvidenceBoardHome ? (
+            <>
+              <div className="flex items-center gap-4 sm:gap-6">
+                <Link
+                  href="/home"
+                  className="flex min-h-10 items-center gap-2 transition-opacity hover:opacity-90"
+                >
+                  <Compass
+                    className="h-5 w-5 shrink-0 text-blood"
+                    aria-hidden="true"
+                  />
+                  <span className="font-display text-xl font-bold tracking-tight text-paper">
+                    Lore<span className="text-blood">Forge</span>
+                  </span>
+                </Link>
+              </div>
 
-          <nav
-            aria-label={t("primaryNav")}
-            className="order-3 flex w-full items-center gap-2 overflow-x-auto border-t border-rule/60 pt-1 font-mono text-xs uppercase tracking-wider text-muted sm:order-none sm:mr-auto sm:ml-4 sm:w-auto sm:border-t-0 sm:pt-0"
+              <nav
+                aria-label={t("primaryNav")}
+                className="order-3 flex w-full items-center gap-2 overflow-x-auto border-t border-rule/60 pt-1 font-mono text-xs uppercase tracking-wider text-muted sm:order-none sm:mr-auto sm:ml-4 sm:w-auto sm:border-t-0 sm:pt-0"
+              >
+                <Link
+                  href="/home"
+                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-sm border border-transparent px-3 text-muted transition hover:border-rule hover:bg-dossier hover:text-paper"
+                >
+                  <HomeIcon
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{t("home")}</span>
+                </Link>
+              </nav>
+            </>
+          ) : null}
+
+          <div
+            className={`flex items-center gap-3 ${
+              isEvidenceBoardHome ? "ml-auto" : ""
+            }`}
           >
-            <Link
-              href="/home"
-              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-sm border border-transparent px-3 text-muted transition hover:border-rule hover:bg-dossier hover:text-paper"
-            >
-              <HomeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{t("home")}</span>
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-3">
             {user ? (
               <Link
                 href="/profile?edit=1"
@@ -169,18 +192,24 @@ export default function ProtectedLayout({
 
       <main
         id="main-content"
-        className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-6 sm:p-8"
+        className={`flex w-full flex-1 flex-col ${
+          isEvidenceBoardHome
+            ? "max-w-none bg-[#080708] p-0"
+            : "mx-auto max-w-7xl p-6 sm:p-8"
+        }`}
       >
         {children}
       </main>
 
-      <LicenseDisclaimerFooter
-        unofficialNotice={tLicense("unofficial")}
-        licenseNotice={tLicense("community")}
-        licenseLinkLabel={tLicense("linkLabel")}
-        licenseUrl={tLicense("url")}
-        rightsNotice={tLicense("rights")}
-      />
+      {isEvidenceBoardHome ? null : (
+        <LicenseDisclaimerFooter
+          unofficialNotice={tLicense("unofficial")}
+          licenseNotice={tLicense("community")}
+          licenseLinkLabel={tLicense("linkLabel")}
+          licenseUrl={tLicense("url")}
+          rightsNotice={tLicense("rights")}
+        />
+      )}
 
       <Toaster
         position="top-right"

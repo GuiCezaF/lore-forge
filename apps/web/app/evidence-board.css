@@ -1,0 +1,447 @@
+.evidence-board-surface {
+  background-color: #080709;
+  background-image:
+    radial-gradient(ellipse at 14% 84%, rgb(118 12 24 / 34%), transparent 22%),
+    radial-gradient(ellipse at 86% 24%, rgb(104 10 22 / 26%), transparent 24%),
+    radial-gradient(circle at 50% 45%, rgb(32 22 24 / 36%), transparent 68%),
+    repeating-linear-gradient(
+      2deg,
+      rgb(255 255 255 / 1.6%) 0 1px,
+      transparent 1px 6px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 28%) 0 1px,
+      transparent 1px 18px
+    ),
+    linear-gradient(155deg, #100d0f, #060608 58%, #0e0b0d);
+  box-shadow:
+    0 24px 60px rgb(0 0 0 / 88%),
+    inset 0 0 0 1px #040405,
+    inset 0 0 90px rgb(0 0 0 / 86%);
+}
+
+.evidence-board-lamp {
+  background: radial-gradient(
+    ellipse 52% 44% at 50% 34%,
+    rgb(225 190 155 / 9%),
+    rgb(148 24 38 / 6%) 38%,
+    transparent 72%
+  );
+  transform-origin: 50% -20%;
+  animation: board-lamp-swing 14s ease-in-out infinite alternate;
+}
+
+.evidence-board-thread {
+  stroke: #8c1926;
+  stroke-width: 1.75;
+  fill: none;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 85%));
+  opacity: 0.72;
+  transition:
+    stroke 260ms ease,
+    opacity 260ms ease,
+    stroke-width 260ms ease;
+}
+
+.evidence-board-thread--active {
+  stroke: #d93848;
+  stroke-width: 2.25;
+  opacity: 0.96;
+}
+
+.evidence-blood-mark {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: 50%;
+  background-image:
+    radial-gradient(ellipse at 50% 48%, rgb(137 13 29 / 68%), transparent 65%),
+    radial-gradient(
+      circle at 20% 25%,
+      rgb(162 22 41 / 72%) 0 2px,
+      transparent 3px
+    ),
+    radial-gradient(
+      circle at 78% 31%,
+      rgb(137 13 29 / 62%) 0 3px,
+      transparent 4px
+    ),
+    radial-gradient(
+      circle at 66% 75%,
+      rgb(162 22 41 / 60%) 0 2px,
+      transparent 3px
+    );
+  filter: blur(0.4px);
+  opacity: 0.62;
+}
+
+.evidence-blood-mark--lower-left {
+  bottom: 5%;
+  left: 2%;
+  width: 11rem;
+  height: 5rem;
+  transform: rotate(-19deg);
+}
+
+.evidence-blood-mark--right {
+  top: 28%;
+  right: 3%;
+  width: 8rem;
+  height: 3.5rem;
+  transform: rotate(24deg);
+}
+
+.evidence-hanger {
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
+}
+
+/* Cast shadows under the bottom-left and bottom-right corners when the sheet lifts */
+.evidence-hanger::before,
+.evidence-hanger::after {
+  position: absolute;
+  bottom: 8px;
+  z-index: 0;
+  width: 46%;
+  height: 22px;
+  background: rgb(0 0 0 / 82%);
+  filter: blur(7px);
+  opacity: 0.35;
+  content: "";
+  pointer-events: none;
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 320ms ease,
+    filter 320ms ease;
+}
+
+.evidence-hanger::before {
+  left: 10px;
+  transform-origin: 100% 50%;
+  transform: rotate(0deg) translate3d(0, 2px, 0);
+}
+
+.evidence-hanger::after {
+  right: 10px;
+  transform-origin: 0% 50%;
+  transform: rotate(0deg) translate3d(0, 2px, 0);
+}
+
+.evidence-hanger:hover,
+.evidence-hanger:has(.prototype-evidence:focus-visible),
+.evidence-hanger--tearing {
+  z-index: 20;
+}
+
+.evidence-hanger:hover::before,
+.evidence-hanger:has(.prototype-evidence:focus-visible)::before {
+  opacity: 0.98;
+  filter: blur(13px);
+  transform: rotate(-7deg) translate3d(-10px, 24px, 0) scale(1.1);
+}
+
+.evidence-hanger:hover::after,
+.evidence-hanger:has(.prototype-evidence:focus-visible)::after {
+  opacity: 0.98;
+  filter: blur(14px);
+  transform: rotate(7.5deg) translate3d(10px, 26px, 0) scale(1.12);
+}
+
+.evidence-hanger--tearing::before,
+.evidence-hanger--tearing::after {
+  opacity: 0;
+}
+
+.prototype-evidence {
+  --paper-angle: 0deg;
+  --paper-hover-angle: -1deg;
+  --paper-hover-shift: -2px;
+  isolation: isolate;
+  transform-origin: 50% 8px;
+  transform: perspective(650px) rotateX(0deg) rotate(var(--paper-angle));
+  background-image:
+    linear-gradient(155deg, rgb(255 255 255 / 16%), transparent 46%),
+    repeating-linear-gradient(
+      0deg,
+      rgb(45 39 40 / 5%) 0 1px,
+      transparent 1px 4px
+    );
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 280ms ease,
+    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 280ms ease;
+}
+
+.prototype-evidence--reveal {
+  animation: prototype-evidence-reveal 750ms cubic-bezier(0.18, 0.76, 0.24, 1)
+    both;
+}
+
+.evidence-hanger--1 .prototype-evidence {
+  --paper-angle: -1.6deg;
+  --paper-hover-angle: -2.2deg;
+  --paper-hover-shift: -4px;
+}
+.evidence-hanger--2 .prototype-evidence {
+  --paper-angle: 1.8deg;
+  --paper-hover-angle: 2.4deg;
+  --paper-hover-shift: 4px;
+  animation-delay: 90ms;
+}
+.evidence-hanger--3 .prototype-evidence {
+  --paper-angle: -1.2deg;
+  --paper-hover-angle: 2.1deg;
+  --paper-hover-shift: 3px;
+  animation-delay: 180ms;
+}
+.evidence-hanger--4 .prototype-evidence {
+  --paper-angle: 1.4deg;
+  --paper-hover-angle: -2.3deg;
+  --paper-hover-shift: -3px;
+  animation-delay: 270ms;
+}
+
+/* Pushpin */
+.prototype-evidence::before {
+  position: absolute;
+  z-index: 4;
+  top: -7px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgb(255 216 219 / 52%);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 33% 28%,
+    #ffb8bd 0 9%,
+    #d84a56 20%,
+    #72141f 68%,
+    #26070c 100%
+  );
+  box-shadow:
+    0 3px 6px rgb(0 0 0 / 82%),
+    inset 0 1px 1px rgb(255 255 255 / 45%);
+  content: "";
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* Light sheen and curled edge shading across lifted paper */
+.prototype-evidence::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      ellipse 45% 32% at 88% 96%,
+      rgb(255 250 245 / 38%),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 45% 32% at 12% 96%,
+      rgb(255 250 245 / 30%),
+      transparent 70%
+    ),
+    linear-gradient(
+      148deg,
+      transparent 20%,
+      rgb(255 255 255 / 28%) 54%,
+      rgb(0 0 0 / 22%) 100%
+    );
+  opacity: 0;
+  content: "";
+  transition: opacity 280ms ease;
+  pointer-events: none;
+}
+
+.prototype-evidence:hover,
+.prototype-evidence:focus-visible {
+  border-bottom-left-radius: 26px 12px;
+  border-bottom-right-radius: 34px 16px;
+  transform: perspective(520px) rotateX(16deg)
+    translate3d(var(--paper-hover-shift), -14px, 38px)
+    rotate(calc(var(--paper-angle) + var(--paper-hover-angle))) scale(1.065);
+  box-shadow:
+    0 3px 0 -1px rgb(232 220 212 / 34%),
+    0 34px 52px -4px rgb(0 0 0 / 95%),
+    0 0 32px rgb(165 28 44 / 22%),
+    inset 0 -12px 20px -6px rgb(0 0 0 / 28%),
+    inset 0 1px 0 rgb(255 255 255 / 45%);
+  filter: brightness(1.09);
+}
+
+.prototype-evidence:hover::after,
+.prototype-evidence:focus-visible::after {
+  opacity: 1;
+}
+
+.prototype-evidence:active {
+  transform: perspective(520px) rotateX(20deg)
+    translate3d(var(--paper-hover-shift), -8px, 44px)
+    rotate(calc(var(--paper-angle) + var(--paper-hover-angle))) scale(1.05);
+}
+
+.prototype-evidence:hover::before,
+.prototype-evidence:focus-visible::before {
+  box-shadow:
+    0 3px 8px rgb(0 0 0 / 85%),
+    0 0 12px rgb(217 56 72 / 55%),
+    inset 0 1px 1px rgb(255 255 255 / 50%);
+}
+
+/* Paper tear animation halves */
+.paper-tear-half {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform-origin: 50% 8px;
+}
+
+.paper-tear-half--top {
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    100% 42%,
+    89% 46%,
+    79% 39%,
+    68% 47%,
+    57% 40%,
+    45% 48%,
+    33% 41%,
+    21% 48%,
+    10% 42%,
+    0 46%
+  );
+  animation: paper-tear-top 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.paper-tear-half--bottom {
+  clip-path: polygon(
+    0 46%,
+    10% 42%,
+    21% 48%,
+    33% 41%,
+    45% 48%,
+    57% 40%,
+    68% 47%,
+    79% 39%,
+    89% 46%,
+    100% 42%,
+    100% 100%,
+    0 100%
+  );
+  transform-origin: 30% 45%;
+  animation: paper-tear-bottom 480ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.horror-blood-pulse {
+  animation: horror-blood-pulse 10s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.horror-blood-drip {
+  transform-origin: top center;
+  animation: horror-blood-drip 7s cubic-bezier(0.4, 0, 0.2, 1) infinite
+    alternate;
+}
+
+.horror-blood-drip--late {
+  animation-delay: 2.2s;
+}
+
+@keyframes board-lamp-swing {
+  0% {
+    transform: translate3d(-6%, -2%, 0) rotate(-3deg);
+  }
+  100% {
+    transform: translate3d(6%, 2%, 0) rotate(3deg);
+  }
+}
+
+@keyframes prototype-evidence-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) rotate(var(--paper-angle)) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(var(--paper-angle)) scale(1);
+  }
+}
+
+@keyframes paper-tear-top {
+  0% {
+    transform: rotate(var(--paper-angle)) scale(1.025);
+    opacity: 1;
+  }
+  30% {
+    transform: translate3d(-2px, -3px, 0)
+      rotate(calc(var(--paper-angle) - 2deg)) scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-4px, -6px, 0)
+      rotate(calc(var(--paper-angle) - 4deg)) scale(0.98);
+    opacity: 0.45;
+  }
+}
+
+@keyframes paper-tear-bottom {
+  0% {
+    transform: rotate(var(--paper-angle)) scale(1.025);
+    opacity: 1;
+  }
+  28% {
+    transform: translate3d(8px, 16px, 0) rotate(calc(var(--paper-angle) + 8deg))
+      scale(1.02);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(38px, 130px, 0)
+      rotate(calc(var(--paper-angle) + 24deg)) scale(0.92);
+    opacity: 0;
+  }
+}
+
+@keyframes horror-blood-pulse {
+  0%,
+  100% {
+    opacity: 0.32;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.48;
+    scale: 1.03;
+  }
+}
+
+@keyframes horror-blood-drip {
+  from {
+    scale: 1 0.9;
+    opacity: 0.65;
+  }
+  to {
+    scale: 1 1;
+    opacity: 0.82;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prototype-evidence,
+  .prototype-evidence::after,
+  .evidence-hanger,
+  .evidence-hanger::before,
+  .evidence-hanger::after,
+  .evidence-board-lamp,
+  .horror-blood-pulse,
+  .horror-blood-drip,
+  .paper-tear-half--top,
+  .paper-tear-half--bottom {
+    animation: none;
+    transition: none;
+  }
+}
