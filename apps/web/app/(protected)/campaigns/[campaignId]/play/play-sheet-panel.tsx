@@ -713,7 +713,7 @@ export function PlaySheetPanel({
                           </span>
                           {item.isEquipped ? (
                             <StampBadge variant="classified">
-                              Equipado
+                              {t("equippedLabel")}
                             </StampBadge>
                           ) : null}
                         </div>
@@ -767,7 +767,7 @@ export function PlaySheetPanel({
                                 })
                               }
                             >
-                              Abrir pista
+                              {t("openClueButton")}
                             </button>
                             {isPublished ? (
                               <span className="inline-flex items-center text-[0.7rem] text-muted">

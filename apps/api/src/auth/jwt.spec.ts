@@ -58,16 +58,18 @@ describe('jwt', () => {
   });
 
   describe('buildAccessToken / buildRefreshToken', () => {
-    it('builds verifiable access token', () => {
+    it('builds verifiable access token with access tokenType', () => {
       const token = buildAccessToken(accessClaims, SECRET, 3600);
-      expect(verifyJwt<AccessTokenClaims>(token, SECRET).sub).toBe('user-1');
+      const decoded = verifyJwt<AccessTokenClaims>(token, SECRET);
+      expect(decoded.sub).toBe('user-1');
+      expect(decoded.tokenType).toBe('access');
     });
 
-    it('builds verifiable refresh token', () => {
+    it('builds verifiable refresh token with refresh tokenType', () => {
       const token = buildRefreshToken(refreshClaims, SECRET, 3600);
-      expect(verifyJwt<RefreshTokenClaims>(token, SECRET).jti).toBe(
-        'refresh-id',
-      );
+      const decoded = verifyJwt<RefreshTokenClaims>(token, SECRET);
+      expect(decoded.jti).toBe('refresh-id');
+      expect(decoded.tokenType).toBe('refresh');
     });
   });
 

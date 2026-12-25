@@ -104,7 +104,11 @@ export function buildAccessToken(
   secret: string,
   expiresInSeconds: number,
 ): string {
-  return createJwt(payload, secret, expiresInSeconds);
+  return createJwt(
+    { ...payload, tokenType: 'access' as const },
+    secret,
+    expiresInSeconds,
+  );
 }
 
 export function buildRefreshToken(
@@ -112,7 +116,11 @@ export function buildRefreshToken(
   secret: string,
   expiresInSeconds: number,
 ): string {
-  return createJwt(payload, secret, expiresInSeconds);
+  return createJwt(
+    { ...payload, tokenType: 'refresh' as const },
+    secret,
+    expiresInSeconds,
+  );
 }
 
 export function hashToken(token: string, secret: string): string {

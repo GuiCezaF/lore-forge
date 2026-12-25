@@ -2,7 +2,11 @@ import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { buildAccessToken, hashToken } from './jwt';
-import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from './auth.constants';
+import {
+  ACCESS_TOKEN_COOKIE,
+  OAUTH_STATE_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+} from './auth.constants';
 import { InMemoryUserRepository } from '../modules/users/infrastructure/repositories/in-memory-user.repository';
 import { InMemoryAuthSessionRepository } from './infrastructure/in-memory-auth-session.repository';
 
@@ -75,10 +79,19 @@ describe('AuthService', () => {
       ).rejects.toThrow(UnauthorizedException);
     });
 
-    it('rejects malformed token', async () => {
+    it('rejects malformed token with a generic message', async () => {
       await expect(service.verifyAccessToken('invalid-token')).rejects.toThrow(
-        UnauthorizedException,
+        new UnauthorizedException('Invalid access token'),
       );
+    });
+
+    it('rejects a refresh token used as an access token', async () => {
+      const user = await usersService.upsertGoogleUser(googleProfile);
+      const session = await service.createSession(user);
+
+      await expect(
+        service.verifyAccessToken(session.refreshToken),
+      ).rejects.toThrow(new UnauthorizedException('Invalid access token'));
     });
   });
 
@@ -101,6 +114,17 @@ describe('AuthService', () => {
       await expect(service.refreshFromCookies(undefined)).rejects.toThrow(
         UnauthorizedException,
       );
+    });
+
+    it('rejects an access token used as a refresh cookie', async () => {
+      const user = await usersService.upsertGoogleUser(googleProfile);
+      const session = await service.createSession(user);
+
+      await expect(
+        service.refreshFromCookies(
+          `${REFRESH_TOKEN_COOKIE}=${session.accessToken}`,
+        ),
+      ).rejects.toThrow(new UnauthorizedException('Invalid refresh token'));
     });
   });
 
@@ -161,6 +185,24 @@ describe('AuthService', () => {
 
       expect(result.authorizationUrl).toContain('accounts.google.com');
       expect(result.oauthStateCookie).toEqual(expect.any(String));
+    });
+  });
+
+  describe('redeemHandoffToken / handleGoogleCallback', () => {
+    it('rejects invalid handoff token with a generic message', async () => {
+      await expect(service.redeemHandoffToken('bad')).rejects.toThrow(
+        new UnauthorizedException('Invalid handoff token'),
+      );
+    });
+
+    it('rejects invalid OAuth state cookie with a generic message', async () => {
+      await expect(
+        service.handleGoogleCallback({
+          code: 'code-1',
+          state: 'state-1',
+          stateCookie: `${OAUTH_STATE_COOKIE}=invalid-state`,
+        }),
+      ).rejects.toThrow(new UnauthorizedException('Invalid OAuth state'));
     });
   });
 

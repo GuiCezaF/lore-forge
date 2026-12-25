@@ -145,8 +145,8 @@ export class AuthService {
     let claims;
     try {
       claims = verifyHandoffToken(handoffToken, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    } catch {
+      throw new UnauthorizedException('Invalid handoff token');
     }
 
     const user = await this.verifyAccessToken(claims.accessToken);
@@ -178,8 +178,8 @@ export class AuthService {
     let parsedState;
     try {
       parsedState = verifyOAuthState(oauthStateValue, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    } catch {
+      throw new UnauthorizedException('Invalid OAuth state');
     }
 
     if (parsedState.state !== options.state) {
@@ -289,8 +289,11 @@ export class AuthService {
     let claims: RefreshTokenClaims;
     try {
       claims = verifyJwt<RefreshTokenClaims>(refreshToken, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    } catch {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+    if (claims.tokenType !== 'refresh') {
+      throw new UnauthorizedException('Invalid refresh token');
     }
 
     const session = await this.getSessionRepository().findByRefreshTokenHash(
@@ -330,6 +333,9 @@ export class AuthService {
         refreshToken,
         this.getJwtSecret(),
       );
+      if (claims.tokenType !== 'refresh') {
+        return;
+      }
       const refreshTokenHash = hashToken(refreshToken, this.getJwtSecret());
       const session =
         await this.getSessionRepository().findByRefreshTokenHash(
@@ -357,8 +363,11 @@ export class AuthService {
     let claims: AccessTokenClaims;
     try {
       claims = verifyJwt<AccessTokenClaims>(token, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    } catch {
+      throw new UnauthorizedException('Invalid access token');
+    }
+    if (claims.tokenType !== 'access') {
+      throw new UnauthorizedException('Invalid access token');
     }
 
     const user = await this.usersService.findAuthUserById(claims.sub);

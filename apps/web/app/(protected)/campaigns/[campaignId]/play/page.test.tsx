@@ -232,6 +232,11 @@ describe("PlaySessionPage", () => {
     const resyncRequests = harness.state.requests.slice(requestCountBefore);
     expect(
       resyncRequests.some((request) =>
+        request.path.endsWith(`/campaigns/${CAMPAIGN_ID}/play-sessions/active`),
+      ),
+    ).toBe(true);
+    expect(
+      resyncRequests.some((request) =>
         request.path.endsWith(`/play-sessions/${SESSION_ID}/feed`),
       ),
     ).toBe(true);

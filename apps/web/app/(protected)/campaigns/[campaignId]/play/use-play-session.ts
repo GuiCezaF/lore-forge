@@ -230,11 +230,38 @@ export function usePlaySession(campaignId: string) {
   );
 
   const resyncWorkspace = useCallback(async (): Promise<void> => {
-    const currentSession = sessionRef.current;
+    let resolvedSession = sessionRef.current;
+    const activeResponse = await apiFetch(
+      `${apiUrl}/campaigns/${campaignId}/play-sessions/active`,
+    );
+    if (activeResponse.ok) {
+      const activeSession =
+        (await activeResponse.json()) as PlaySessionSummary | null;
+      if (activeSession) {
+        resolvedSession = activeSession;
+        sessionRef.current = activeSession;
+        setSessionState(activeSession);
+      } else {
+        const listResponse = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/play-sessions?limit=1`,
+        );
+        if (listResponse.ok) {
+          const payload = (await listResponse.json()) as SessionListPayload;
+          const latestSession = payload.items[0] ?? null;
+          resolvedSession = latestSession;
+          sessionRef.current = latestSession;
+          setSessionState(latestSession);
+        }
+      }
+    }
+
     const tasks: Array<Promise<unknown>> = [loadBoard()];
 
-    if (currentSession) {
-      tasks.push(loadFeed(currentSession.id), loadEncounter(currentSession.id));
+    if (resolvedSession) {
+      tasks.push(
+        loadFeed(resolvedSession.id),
+        loadEncounter(resolvedSession.id),
+      );
     }
 
     const characterIds = new Set(loadedCharacterIdsRef.current);
@@ -246,7 +273,15 @@ export function usePlaySession(campaignId: string) {
     }
 
     await Promise.all(tasks);
-  }, [loadBoard, loadEncounter, loadFeed, refreshInventory, refreshPlayState]);
+  }, [
+    apiUrl,
+    campaignId,
+    loadBoard,
+    loadEncounter,
+    loadFeed,
+    refreshInventory,
+    refreshPlayState,
+  ]);
 
   useEffect(() => {
     let isCancelled = false;

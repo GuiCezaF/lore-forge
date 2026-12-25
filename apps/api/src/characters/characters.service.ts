@@ -1179,9 +1179,10 @@ export class CharactersService {
         target: campaignCharacterStates.characterId,
         set: updateState,
       });
-    const state = await this.getCampaignPlayState(userId, characterId);
-    this.emitCampaignStateUpdated(character, state);
-    return state;
+    const fullState = await this.loadCampaignPlayState(character, true);
+    this.emitCampaignStateUpdated(character, fullState);
+    const isGm = await this.isCampaignManager(userId, character.campaignId!);
+    return isGm ? fullState : { ...fullState, gmNotes: null };
   }
 
   async getCampaignPlayState(
@@ -1194,6 +1195,15 @@ export class CharactersService {
     if (!character.campaignId)
       throw new BadRequestException('Character is not in a campaign');
     await this.ensureCanAccessCampaignState(userId, character);
+    const isGm = await this.isCampaignManager(userId, character.campaignId);
+    return this.loadCampaignPlayState(character, isGm);
+  }
+
+  private async loadCampaignPlayState(
+    character: typeof characters.$inferSelect,
+    includeGmNotes: boolean,
+  ): Promise<CampaignPlayStateDto> {
+    const characterId = character.id;
     const maximums = await this.getCampaignResourceMaximums(character);
     const [[state], ritualRows, catalog] = await Promise.all([
       this.db
@@ -1225,7 +1235,7 @@ export class CharactersService {
       maxEp: character.kind === 'npc' ? null : maximums.currentEp,
       conditions: state?.conditions ?? '',
       temporaryEffects: state?.temporaryEffects ?? '',
-      gmNotes: state?.gmNotes ?? null,
+      gmNotes: includeGmNotes ? (state?.gmNotes ?? null) : null,
       updatedAt: state?.updatedAt ?? character.updatedAt,
       rituals: ritualRows.map((ritual) => {
         const option = catalog?.rituals.find(
@@ -1276,8 +1286,8 @@ export class CharactersService {
         ],
         set: { rank },
       });
-    const state = await this.getCampaignPlayState(userId, characterId);
-    this.emitCampaignStateUpdated(character, state);
+    const fullState = await this.loadCampaignPlayState(character, true);
+    this.emitCampaignStateUpdated(character, fullState);
     return {
       slug: option.slug,
       name: option.name,
@@ -1301,8 +1311,8 @@ export class CharactersService {
           eq(campaignCharacterRituals.ritualSlug, ritualSlug),
         ),
       );
-    const state = await this.getCampaignPlayState(userId, characterId);
-    this.emitCampaignStateUpdated(character, state);
+    const fullState = await this.loadCampaignPlayState(character, true);
+    this.emitCampaignStateUpdated(character, fullState);
   }
 
   private emitCampaignStateUpdated(

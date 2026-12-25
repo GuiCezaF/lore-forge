@@ -55,7 +55,9 @@ function DiceRollCard({
             {characterName ?? authorName}
           </span>
           {characterName ? (
-            <span className="text-muted">por {authorName}</span>
+            <span className="text-muted">
+              {t("byAuthor", { name: authorName })}
+            </span>
           ) : null}
           <time dateTime={time.iso} className="font-mono text-muted">
             {time.label}
@@ -190,13 +192,7 @@ function DiceRollCard({
   );
 }
 
-function FeedEntryCard({
-  entry,
-  onOpenClue,
-}: {
-  entry: FeedEntry;
-  onOpenClue?: (entry: FeedEntry) => void;
-}) {
+function FeedEntryCard({ entry }: { entry: FeedEntry }) {
   const t = useTranslations("playSession");
   const time = formatTime(entry.createdAt);
 
@@ -223,7 +219,9 @@ function FeedEntryCard({
             {entry.characterName ?? entry.authorName}
           </span>
           {entry.characterName ? (
-            <span className="text-muted">por {entry.authorName}</span>
+            <span className="text-muted">
+              {t("byAuthor", { name: entry.authorName })}
+            </span>
           ) : null}
           <time dateTime={time.iso} className="font-mono text-muted">
             {time.label}
@@ -233,19 +231,9 @@ function FeedEntryCard({
           <StampBadge variant="danger">{t("gmOnlySeal")}</StampBadge>
         ) : null}
       </header>
-      {entry.kind === "clue-event" && onOpenClue && entry.message ? (
-        <button
-          type="button"
-          className={secondaryButtonClassName}
-          onClick={() => onOpenClue(entry)}
-        >
-          {entry.message}
-        </button>
-      ) : (
-        <p className="whitespace-pre-wrap text-sm text-paper">
-          {entry.message ?? entry.kind}
-        </p>
-      )}
+      <p className="whitespace-pre-wrap text-sm text-paper">
+        {entry.message ?? entry.kind}
+      </p>
     </article>
   );
 }

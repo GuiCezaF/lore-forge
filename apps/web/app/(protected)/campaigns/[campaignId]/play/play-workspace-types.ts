@@ -22,11 +22,6 @@ export const playTabs: readonly PlayTab[] = [
 
 export const LOW_RESOURCE_RATIO = 0.25;
 
-export const emptyClueContent: JSONContent = {
-  type: "doc",
-  content: [{ type: "paragraph" }],
-};
-
 export type PlayMember = {
   userId: string;
   shortCode: string;
@@ -237,11 +232,6 @@ export type EncounterCombatantPatch = {
 
 export type PlayFeedPayload = {
   items: FeedEntry[];
-  nextBeforeSequence: number | null;
-};
-
-export type PlaySessionFeed = {
-  entries: FeedEntry[];
   nextBeforeSequence: number | null;
 };
 

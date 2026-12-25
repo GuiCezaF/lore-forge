@@ -983,11 +983,7 @@ export class EncountersService {
       }
     }
     const result = rollOrdemCheck({
-      baseAttribute: clamp(
-        agility,
-        DICE_FORMULA_LIMITS.flatModifierMin,
-        DICE_FORMULA_LIMITS.flatModifierMax,
-      ),
+      baseAttribute: clamp(agility, MIN_ORDEM_ATTRIBUTE, MAX_ORDEM_ATTRIBUTE),
       training,
     });
     return {
@@ -1020,8 +1016,8 @@ export class EncountersService {
     const test = rollOrdemCheck({
       baseAttribute: clamp(
         attributeValue,
-        DICE_FORMULA_LIMITS.flatModifierMin,
-        DICE_FORMULA_LIMITS.flatModifierMax,
+        MIN_ORDEM_ATTRIBUTE,
+        MAX_ORDEM_ATTRIBUTE,
       ),
       bonusDice: input.bonusDice,
       penaltyDice: input.penaltyDice,
@@ -1122,11 +1118,7 @@ export class EncountersService {
         DICE_FORMULA_LIMITS.flatModifierMax,
       );
       const test = rollOrdemCheck({
-        baseAttribute: clamp(
-          agility,
-          DICE_FORMULA_LIMITS.flatModifierMin,
-          DICE_FORMULA_LIMITS.flatModifierMax,
-        ),
+        baseAttribute: clamp(agility, MIN_ORDEM_ATTRIBUTE, MAX_ORDEM_ATTRIBUTE),
         bonusDice: input.bonusDice,
         penaltyDice: input.penaltyDice,
         training: 'untrained',

@@ -4,12 +4,12 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ClueDocument } from "@/app/components/clues/clue-document";
 import { ClueImagePreview } from "@/app/components/clues/clue-image-preview";
+import { emptyClueContent } from "@/app/components/clues/clue-types";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
-import {
-  emptyClueContent,
-  type ClueDialogTarget,
-  type GrantedClueDetail,
+import type {
+  ClueDialogTarget,
+  GrantedClueDetail,
 } from "./play-workspace-types";
 
 export function PlayClueDialog({

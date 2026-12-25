@@ -34,20 +34,26 @@ export function GrantedClueReader({
   useEffect(() => {
     let isCancelled = false;
     async function loadClue(): Promise<void> {
-      const response = await apiFetch(
-        `${getBrowserApiUrl()}/characters/${characterId}/inventory/clues/${clueId}`,
-      );
-      if (isCancelled) {
-        return;
-      }
-      if (!response.ok) {
-        setIsUnavailable(true);
-        return;
-      }
-      const loaded = (await response.json()) as GrantedClue;
-      if (!isCancelled) {
-        setClue(loaded);
-        setIsDialogOpen(true);
+      try {
+        const response = await apiFetch(
+          `${getBrowserApiUrl()}/characters/${characterId}/inventory/clues/${clueId}`,
+        );
+        if (isCancelled) {
+          return;
+        }
+        if (!response.ok) {
+          setIsUnavailable(true);
+          return;
+        }
+        const loaded = (await response.json()) as GrantedClue;
+        if (!isCancelled) {
+          setClue(loaded);
+          setIsDialogOpen(true);
+        }
+      } catch {
+        if (!isCancelled) {
+          setIsUnavailable(true);
+        }
       }
     }
     void loadClue();
@@ -121,7 +127,7 @@ export function GrantedClueReader({
             </h2>
             <button
               type="button"
-              className="rounded-sm border border-rule bg-dossier px-3 py-2 text-xs font-semibold text-paper"
+              className="min-h-11 rounded-sm border border-rule bg-dossier px-3 py-2 text-xs font-semibold text-paper"
               onClick={() => setIsDialogOpen(false)}
             >
               Fechar

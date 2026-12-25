@@ -1959,6 +1959,22 @@ describe('Play Sessions and Dice API (e2e)', () => {
     expect((deleteGmUpdate.state as Record<string, unknown>).gmNotes).toBe(
       'Segredo do mestre',
     );
+
+    const playerRestState = await request(app.getHttpServer())
+      .get(`/characters/${players[0].pcId}/play-state`)
+      .set('Authorization', `Bearer ${players[0].token}`)
+      .expect(200);
+    expect(
+      (playerRestState.body as Record<string, unknown>).gmNotes,
+    ).toBeNull();
+
+    const gmRestState = await request(app.getHttpServer())
+      .get(`/characters/${players[0].pcId}/play-state`)
+      .set('Authorization', `Bearer ${gmToken}`)
+      .expect(200);
+    expect((gmRestState.body as Record<string, unknown>).gmNotes).toBe(
+      'Segredo do mestre',
+    );
   });
 
   it('disconnects sockets on member removal campaign delete and logout', async () => {
