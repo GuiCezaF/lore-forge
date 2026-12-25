@@ -20,16 +20,36 @@ export function CampaignLaunchpad({
   activePlayerSheet: CampaignHubCharacter | undefined;
 }) {
   const tHub = useTranslations("campaigns.hub");
+  const t = useTranslations("launchpad");
   const isGm = campaign.viewerRole === "gm";
+  const isSessionActive = campaign.playSession.status === "active";
 
   return (
     <div className="grid gap-4 md:grid-cols-3">
-      <article className={`${surfaceClassName} space-y-2 p-5`}>
-        <StampBadge variant="archive">{tHub("playSessionIdle")}</StampBadge>
-        <h2 className="font-display text-xl font-semibold text-paper">
-          {tHub("playSessionTitle")}
-        </h2>
-        <p className="text-xs text-muted">{tHub("playSessionHint")}</p>
+      <article
+        className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5`}
+      >
+        <div className="space-y-2">
+          <StampBadge variant={isSessionActive ? "hazard" : "archive"}>
+            {isSessionActive ? t("statusActive") : t("statusIdle")}
+          </StampBadge>
+          <h2 className="font-display text-xl font-semibold text-paper">
+            {tHub("playSessionTitle")}
+          </h2>
+          <p className="text-xs text-muted">
+            {isSessionActive ? t("sessionHintActive") : t("sessionHintIdle")}
+          </p>
+        </div>
+        <Link
+          href={`/campaigns/${campaign.id}/play`}
+          className={primaryButtonClassName}
+        >
+          {isSessionActive
+            ? t("enterSession")
+            : isGm
+              ? t("startSession")
+              : t("openTable")}
+        </Link>
       </article>
 
       <article
@@ -68,12 +88,26 @@ export function CampaignLaunchpad({
         )}
       </article>
 
-      <article className={`${surfaceClassName} space-y-2 p-5`}>
-        <StampBadge variant="archive">{tHub("clueBoardIdle")}</StampBadge>
-        <h2 className="font-display text-xl font-semibold text-paper">
-          {tHub("clueBoardTitle")}
-        </h2>
-        <p className="text-xs text-muted">{tHub("clueBoardHint")}</p>
+      <article
+        className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5`}
+      >
+        <div className="space-y-2">
+          <StampBadge variant={isSessionActive ? "hazard" : "archive"}>
+            {isSessionActive ? t("clueBoardActive") : t("clueBoardIdle")}
+          </StampBadge>
+          <h2 className="font-display text-xl font-semibold text-paper">
+            {tHub("clueBoardTitle")}
+          </h2>
+          <p className="text-xs text-muted">
+            {isSessionActive ? t("clueBoardHint") : tHub("clueBoardHint")}
+          </p>
+        </div>
+        <Link
+          href={`/campaigns/${campaign.id}/play?tab=clue-board`}
+          className={primaryButtonClassName}
+        >
+          {t("openClueBoard")}
+        </Link>
       </article>
     </div>
   );

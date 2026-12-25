@@ -182,6 +182,6 @@ O padrão aprovado em `/home` (implementado em `apps/web/app/components/evidence
 | 2 | `structured-monsters` | Concluída (`d274623`) | PASS (`validate_plan`) | APPROVE |
 | 3 | `sheets-and-campaign-hub` | Concluída | PASS | APPROVE |
 | 4 | `play-session-and-dice-api` | Concluída | PASS | APPROVE |
-| 5 | `encounters-and-clue-board-api` | Pendente | — | — |
-| 6 | `live-tabletop-workspace` | Pendente | — | — |
+| 5 | `encounters-and-clue-board-api` | Concluída (`8fe3439`) | PASS | APPROVE |
+| 6 | `live-tabletop-workspace` | Concluída | PASS | APPROVE |
 | 7 | `full-restyling-and-e2e` | Pendente | — | — |

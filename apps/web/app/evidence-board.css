@@ -445,3 +445,305 @@
     transition: none;
   }
 }
+
+/* Live Tabletop Workspace (AD-007 Quadro de Investigação) */
+.play-workspace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  color: #efe7da;
+  background:
+    radial-gradient(
+      circle at 20% 0%,
+      rgba(255, 255, 255, 0.035),
+      transparent 42%
+    ),
+    radial-gradient(
+      circle at 85% 15%,
+      rgba(234, 179, 8, 0.045),
+      transparent 36%
+    ),
+    #080709;
+  border: 1px solid #2b2622;
+  border-radius: 2px;
+  padding: 0.75rem;
+  box-shadow: inset 0 0 80px rgba(0, 0, 0, 0.55);
+}
+
+.play-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border: 1px solid #3a322c;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    rgba(28, 25, 24, 0.97),
+    rgba(17, 15, 16, 0.97)
+  );
+  padding: 0.85rem 1rem;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.play-panel {
+  position: relative;
+  border: 1px solid #3a322c;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    rgba(32, 28, 26, 0.96),
+    rgba(17, 15, 16, 0.98)
+  );
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.35);
+}
+
+.play-panel--pinned::before {
+  content: "";
+  position: absolute;
+  top: -0.45rem;
+  left: 50%;
+  width: 4.25rem;
+  height: 0.9rem;
+  transform: translateX(-50%) rotate(-1.5deg);
+  background: rgba(214, 196, 160, 0.22);
+  border: 1px solid rgba(214, 196, 160, 0.16);
+  pointer-events: none;
+}
+
+.play-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.play-panel__scroll {
+  overscroll-behavior: contain;
+}
+
+.play-tab {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  border: 1px solid #3a322c;
+  border-radius: 2px;
+  background: #141214;
+  color: #a89f94;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.55rem 0.75rem;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.play-tab[aria-pressed="true"] {
+  background: #4a1010;
+  border-color: #8f1d1d;
+  color: #f7ece0;
+}
+
+.play-clue-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 2px solid #a16207;
+  border-left-width: 6px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(120, 53, 15, 0.5),
+    rgba(24, 18, 12, 0.96) 55%
+  );
+  padding: 0.85rem 1rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  animation: play-clue-arrival 260ms ease-out;
+}
+
+.play-die {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid #3a322c;
+  border-radius: 2px;
+  background: #161315;
+  padding: 0.15rem 0.45rem;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+}
+
+.play-die--kept {
+  border-color: #9a6b12;
+  color: #f8e7bd;
+}
+
+.play-die--dropped {
+  border-color: #3a322c;
+  color: #8f877d;
+}
+
+.play-die--dropped .play-die__value,
+.play-die--dropped .play-die__state {
+  text-decoration: line-through;
+}
+
+.play-resource {
+  border: 1px solid #3a322c;
+  border-radius: 2px;
+  background: rgba(10, 9, 11, 0.65);
+  padding: 0.65rem;
+}
+
+.play-resource--low {
+  border-color: #ca8a04;
+  background: rgba(66, 32, 5, 0.55);
+  color: #fde68a;
+}
+
+.play-resource--critical {
+  border-color: #dc2626;
+  background: rgba(69, 10, 10, 0.7);
+  color: #fecaca;
+}
+
+.play-combatant {
+  border: 1px solid #3a322c;
+  border-radius: 2px;
+  background: rgba(12, 11, 13, 0.72);
+  padding: 0.65rem;
+}
+
+.play-combatant--active {
+  border-color: #ca8a04;
+  background: rgba(66, 42, 5, 0.42);
+  box-shadow: 0 0 0 1px rgba(202, 138, 4, 0.35);
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overscroll-behavior: contain;
+  background: rgba(4, 4, 6, 0.82);
+}
+
+dialog.play-clue-dialog {
+  width: min(56rem, calc(100vw - 2rem));
+  max-width: min(56rem, calc(100vw - 2rem));
+  max-height: calc(100svh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #4a4038;
+  border-radius: 2px;
+  background: #111012;
+  color: #efe7da;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+}
+
+.play-workspace :focus-visible,
+.play-clue-dialog :focus-visible {
+  outline: 2px solid #eab308;
+  outline-offset: 2px;
+}
+
+@keyframes play-clue-arrival {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (min-width: 768px) {
+  .play-layout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .play-layout {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 4fr);
+    grid-template-areas:
+      "feed sheet encounter"
+      "feed sheet board";
+  }
+
+  .play-area-feed {
+    grid-area: feed;
+  }
+
+  .play-area-sheet {
+    grid-area: sheet;
+  }
+
+  .play-area-encounter {
+    grid-area: encounter;
+  }
+
+  .play-area-board {
+    grid-area: board;
+  }
+
+  .play-area-feed,
+  .play-area-sheet {
+    position: sticky;
+    top: 5.25rem;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100svh - 6.5rem);
+    min-height: 0;
+  }
+
+  .play-area-encounter,
+  .play-area-board {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(50svh - 4.25rem);
+    min-height: 0;
+  }
+
+  .play-area-feed > .play-panel,
+  .play-area-sheet > .play-panel,
+  .play-area-encounter > .play-panel,
+  .play-area-board > .play-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: 100%;
+  }
+
+  .play-panel__scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play-workspace,
+  .play-workspace *,
+  .play-workspace *::before,
+  .play-workspace *::after,
+  .play-clue-dialog,
+  .play-clue-dialog * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

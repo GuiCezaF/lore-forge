@@ -493,6 +493,60 @@ describe("CampaignHubPage", () => {
     );
   });
 
+  it("links launchpad to live play session and clue board", async () => {
+    const activeHub = {
+      ...GM_HUB,
+      playSession: {
+        status: "active" as const,
+        activeSessionId: "session-live",
+      },
+    };
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith("/auth/me")) {
+        return { ok: true, status: 200, json: async () => ({ id: "user-gm" }) };
+      }
+      if (url.endsWith("/campaigns/camp-1")) {
+        return { ok: true, status: 200, json: async () => activeHub };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    renderWithIntl(<CampaignHubPage />);
+
+    expect(await screen.findByText("Sinos da Serra")).toBeInTheDocument();
+    expect(screen.getByText("Sessão ativa")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Entrar na sessão" }),
+    ).toHaveAttribute("href", "/campaigns/camp-1/play");
+    expect(screen.getByText("Quadro disponível")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Abrir quadro de pistas" }),
+    ).toHaveAttribute("href", "/campaigns/camp-1/play?tab=clue-board");
+
+    cleanup();
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url.endsWith("/auth/me")) {
+        return { ok: true, status: 200, json: async () => ({ id: "user-p1" }) };
+      }
+      if (url.endsWith("/campaigns/camp-1")) {
+        return { ok: true, status: 200, json: async () => PLAYER_HUB };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    renderWithIntl(<CampaignHubPage />);
+
+    expect(await screen.findByText("Sinos da Serra")).toBeInTheDocument();
+    expect(screen.getByText("Inativa")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Abrir mesa ao vivo" }),
+    ).toHaveAttribute("href", "/campaigns/camp-1/play");
+    expect(screen.getByText("Aguardando ativação")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Abrir quadro de pistas" }),
+    ).toHaveAttribute("href", "/campaigns/camp-1/play?tab=clue-board");
+  });
+
   it("renders hub without raw fetch", () => {
     const dir = path.resolve(__dirname);
     const files = readdirSync(dir).filter(

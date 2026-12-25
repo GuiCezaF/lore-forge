@@ -1,0 +1,1233 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
+import { apiFetch } from "@/lib/api-client";
+import { getBrowserApiUrl } from "@/lib/api-url";
+import {
+  createPlaySessionSocket,
+  type CampaignRitual,
+  type CampaignStateUpdatedEvent,
+  type ClueAlertEvent,
+  type Encounter,
+  type FeedEntry,
+  type PlaySessionErrorEvent,
+  type PlaySessionSummary,
+  type PlayState,
+  type PresenceEvent,
+} from "@/lib/play-session-socket";
+import {
+  collectSheetCandidates,
+  mergeFeedEntries,
+  type ClueBoardEntry,
+  type ClueDialogTarget,
+  type EncounterCombatantDraft,
+  type EncounterCombatantPatch,
+  type FeedCommandInput,
+  type GmClueSummary,
+  type MonsterOption,
+  type PlayCampaign,
+  type PlayCharacter,
+  type PlayFeedPayload,
+  type PlayInventory,
+  type PlayRulesCatalog,
+  type PlayStatePatch,
+  type SessionListPayload,
+  type SheetCandidate,
+  type SheetRollInput,
+} from "./play-workspace-types";
+
+export type ConnectionStatus =
+  "connecting" | "connected" | "reconnecting" | "revoked";
+
+export type PlayLoadError = "notFound" | "unauthorized" | "loadFailed" | null;
+
+type ErrorBody = {
+  message?: string | string[];
+};
+
+type MeResponse = {
+  id: string;
+};
+
+async function readApiMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
+  try {
+    const body = (await response.json()) as ErrorBody;
+    if (Array.isArray(body.message)) {
+      const joined = body.message.filter(Boolean).join(" ");
+      if (joined) {
+        return joined;
+      }
+    }
+    if (typeof body.message === "string" && body.message.trim()) {
+      return body.message;
+    }
+  } catch {
+    return fallback;
+  }
+  return fallback;
+}
+
+export function usePlaySession(campaignId: string) {
+  const t = useTranslations("playSession");
+  const apiUrl = getBrowserApiUrl();
+
+  const [campaign, setCampaign] = useState<PlayCampaign | null>(null);
+  const [session, setSessionState] = useState<PlaySessionSummary | null>(null);
+  const [feed, setFeed] = useState<FeedEntry[]>([]);
+  const [nextBeforeSequence, setNextBeforeSequence] = useState<number | null>(
+    null,
+  );
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const [encounter, setEncounter] = useState<Encounter | null>(null);
+  const [clueBoard, setClueBoard] = useState<ClueBoardEntry[]>([]);
+  const [playStates, setPlayStates] = useState<Record<string, PlayState>>({});
+  const [inventories, setInventories] = useState<Record<string, PlayInventory>>(
+    {},
+  );
+  const [characters, setCharacters] = useState<Record<string, PlayCharacter>>(
+    {},
+  );
+  const [rules, setRules] = useState<PlayRulesCatalog | null>(null);
+  const [monsters, setMonsters] = useState<MonsterOption[]>([]);
+  const [gmClues, setGmClues] = useState<GmClueSummary[]>([]);
+  const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
+  const [connectionStatus, setConnectionStatus] =
+    useState<ConnectionStatus>("connecting");
+  const [isRevoked, setIsRevoked] = useState(false);
+  const [loadError, setLoadError] = useState<PlayLoadError>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [sessionActionError, setSessionActionError] = useState<string | null>(
+    null,
+  );
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [encounterError, setEncounterError] = useState<string | null>(null);
+  const [boardError, setBoardError] = useState<string | null>(null);
+  const [deliverNotice, setDeliverNotice] = useState<string | null>(null);
+  const [clueAlert, setClueAlert] = useState<ClueAlertEvent | null>(null);
+  const [clueReclaimed, setClueReclaimed] = useState<ClueAlertEvent | null>(
+    null,
+  );
+  const [activeClue, setActiveClue] = useState<ClueDialogTarget | null>(null);
+  const [sheetCandidates, setSheetCandidates] = useState<SheetCandidate[]>([]);
+  const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(
+    null,
+  );
+
+  const campaignRef = useRef<PlayCampaign | null>(null);
+  const sessionRef = useRef<PlaySessionSummary | null>(null);
+  const selectedCharacterIdRef = useRef<string | null>(null);
+  const loadedCharacterIdsRef = useRef<Set<string>>(new Set());
+  const loadingCharacterIdsRef = useRef<Set<string>>(new Set());
+  const isRevokedRef = useRef(false);
+
+  const refreshPlayState = useCallback(
+    async (characterId: string): Promise<void> => {
+      const response = await apiFetch(
+        `${apiUrl}/characters/${characterId}/play-state`,
+      );
+      if (!response.ok) {
+        return;
+      }
+      const state = (await response.json()) as PlayState;
+      setPlayStates((previous) => ({ ...previous, [characterId]: state }));
+    },
+    [apiUrl],
+  );
+
+  const refreshInventory = useCallback(
+    async (characterId: string): Promise<void> => {
+      const response = await apiFetch(
+        `${apiUrl}/characters/${characterId}/inventory`,
+      );
+      if (!response.ok) {
+        return;
+      }
+      const inventory = (await response.json()) as PlayInventory;
+      setInventories((previous) => ({
+        ...previous,
+        [characterId]: inventory,
+      }));
+    },
+    [apiUrl],
+  );
+
+  const loadBoard = useCallback(async (): Promise<void> => {
+    const response = await apiFetch(
+      `${apiUrl}/campaigns/${campaignId}/clue-board`,
+    );
+    if (!response.ok) {
+      return;
+    }
+    const entries = (await response.json()) as ClueBoardEntry[];
+    setClueBoard(entries);
+  }, [apiUrl, campaignId]);
+
+  const loadFeed = useCallback(
+    async (sessionId: string): Promise<void> => {
+      const response = await apiFetch(
+        `${apiUrl}/campaigns/${campaignId}/play-sessions/${sessionId}/feed`,
+      );
+      if (!response.ok) {
+        return;
+      }
+      const page = (await response.json()) as PlayFeedPayload;
+      setFeed((current) => mergeFeedEntries(current, page.items));
+      setNextBeforeSequence((current) => {
+        if (current !== null) {
+          return current;
+        }
+        return page.nextBeforeSequence ?? null;
+      });
+    },
+    [apiUrl, campaignId],
+  );
+
+  const loadEncounter = useCallback(
+    async (sessionId: string): Promise<void> => {
+      const response = await apiFetch(
+        `${apiUrl}/campaigns/${campaignId}/play-sessions/${sessionId}/encounter`,
+      );
+      if (!response.ok) {
+        return;
+      }
+      const nextEncounter = (await response.json()) as Encounter | null;
+      setEncounter(nextEncounter);
+    },
+    [apiUrl, campaignId],
+  );
+
+  const ensureCharacterData = useCallback(
+    async (characterId: string): Promise<void> => {
+      if (loadingCharacterIdsRef.current.has(characterId)) {
+        return;
+      }
+      loadingCharacterIdsRef.current.add(characterId);
+      try {
+        const response = await apiFetch(`${apiUrl}/characters/${characterId}`);
+        if (!response.ok) {
+          return;
+        }
+        const character = (await response.json()) as PlayCharacter;
+        setCharacters((previous) => ({
+          ...previous,
+          [characterId]: character,
+        }));
+        loadedCharacterIdsRef.current.add(characterId);
+        await Promise.all([
+          refreshPlayState(characterId),
+          refreshInventory(characterId),
+        ]);
+      } finally {
+        loadingCharacterIdsRef.current.delete(characterId);
+      }
+    },
+    [apiUrl, refreshPlayState, refreshInventory],
+  );
+
+  const resyncWorkspace = useCallback(async (): Promise<void> => {
+    const currentSession = sessionRef.current;
+    const tasks: Array<Promise<unknown>> = [loadBoard()];
+
+    if (currentSession) {
+      tasks.push(loadFeed(currentSession.id), loadEncounter(currentSession.id));
+    }
+
+    const characterIds = new Set(loadedCharacterIdsRef.current);
+    if (selectedCharacterIdRef.current) {
+      characterIds.add(selectedCharacterIdRef.current);
+    }
+    for (const characterId of characterIds) {
+      tasks.push(refreshPlayState(characterId), refreshInventory(characterId));
+    }
+
+    await Promise.all(tasks);
+  }, [loadBoard, loadEncounter, loadFeed, refreshInventory, refreshPlayState]);
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    async function hydrate(): Promise<void> {
+      isRevokedRef.current = false;
+      setIsRevoked(false);
+      setConnectionStatus("connecting");
+      setCampaign(null);
+      campaignRef.current = null;
+      sessionRef.current = null;
+      setSessionState(null);
+      setFeed([]);
+      setNextBeforeSequence(null);
+      setEncounter(null);
+      setClueBoard([]);
+      setPlayStates({});
+      setInventories({});
+      setCharacters({});
+      setSheetCandidates([]);
+      setSelectedCharacterId(null);
+      selectedCharacterIdRef.current = null;
+      loadedCharacterIdsRef.current = new Set();
+      setClueAlert(null);
+      setClueReclaimed(null);
+      setActiveClue(null);
+      setSessionActionError(null);
+      setFeedError(null);
+      setSheetError(null);
+      setEncounterError(null);
+      setBoardError(null);
+      setDeliverNotice(null);
+      setLoadError(null);
+      setIsLoading(true);
+
+      try {
+        const [hubResponse, boardResponse, meResponse] = await Promise.all([
+          apiFetch(`${apiUrl}/campaigns/${campaignId}`),
+          apiFetch(`${apiUrl}/campaigns/${campaignId}/clue-board`),
+          apiFetch(`${apiUrl}/auth/me`),
+        ]);
+
+        if (isCancelled) {
+          return;
+        }
+        if (hubResponse.status === 401) {
+          setLoadError("unauthorized");
+          return;
+        }
+        if (hubResponse.status === 404) {
+          setLoadError("notFound");
+          return;
+        }
+        if (!hubResponse.ok) {
+          setLoadError("loadFailed");
+          return;
+        }
+
+        const hub = (await hubResponse.json()) as PlayCampaign;
+        const me = meResponse.ok
+          ? ((await meResponse.json()) as MeResponse)
+          : null;
+        if (isCancelled) {
+          return;
+        }
+
+        setCampaign(hub);
+        campaignRef.current = hub;
+
+        if (boardResponse.ok) {
+          const boardEntries = (await boardResponse.json()) as ClueBoardEntry[];
+          if (!isCancelled) {
+            setClueBoard(boardEntries);
+          }
+        }
+
+        const candidates = collectSheetCandidates(hub, me?.id ?? null);
+        setSheetCandidates(candidates);
+        const defaultCharacterId = candidates[0]?.id ?? null;
+        setSelectedCharacterId(defaultCharacterId);
+        selectedCharacterIdRef.current = defaultCharacterId;
+
+        let currentSession: PlaySessionSummary | null = null;
+        if (
+          hub.playSession.status === "active" &&
+          hub.playSession.activeSessionId
+        ) {
+          currentSession = {
+            id: hub.playSession.activeSessionId,
+            campaignId,
+            title: null,
+            status: "active",
+            startedByUserId: hub.ownerUserId ?? "",
+            endedByUserId: null,
+            startedAt: "",
+            endedAt: null,
+          };
+        } else {
+          const sessionsResponse = await apiFetch(
+            `${apiUrl}/campaigns/${campaignId}/play-sessions?limit=1`,
+          );
+          if (sessionsResponse.ok) {
+            const list = (await sessionsResponse.json()) as SessionListPayload;
+            currentSession = list.items[0] ?? null;
+          }
+        }
+        if (isCancelled) {
+          return;
+        }
+        sessionRef.current = currentSession;
+        setSessionState(currentSession);
+
+        const secondary: Array<Promise<unknown>> = [];
+        if (currentSession) {
+          secondary.push(
+            loadFeed(currentSession.id),
+            loadEncounter(currentSession.id),
+          );
+        }
+
+        secondary.push(
+          apiFetch(`${apiUrl}/characters/ruleset`)
+            .then(async (response) => {
+              if (!response.ok) {
+                return;
+              }
+              const catalog = (await response.json()) as PlayRulesCatalog;
+              if (!isCancelled) {
+                setRules(catalog);
+              }
+            })
+            .catch(() => undefined),
+        );
+
+        if (hub.viewerRole === "gm") {
+          secondary.push(
+            apiFetch(`${apiUrl}/monsters`)
+              .then(async (response) => {
+                if (!response.ok) {
+                  return;
+                }
+                const list = (await response.json()) as MonsterOption[];
+                if (!isCancelled) {
+                  setMonsters(list);
+                }
+              })
+              .catch(() => undefined),
+            apiFetch(`${apiUrl}/campaigns/${campaignId}/clues`)
+              .then(async (response) => {
+                if (!response.ok) {
+                  return;
+                }
+                const list = (await response.json()) as GmClueSummary[];
+                if (!isCancelled) {
+                  setGmClues(list);
+                }
+              })
+              .catch(() => undefined),
+          );
+        }
+
+        await Promise.all(secondary);
+      } catch {
+        if (!isCancelled) {
+          setLoadError("loadFailed");
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void hydrate();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [apiUrl, campaignId, loadEncounter, loadFeed]);
+
+  useEffect(() => {
+    selectedCharacterIdRef.current = selectedCharacterId;
+    if (selectedCharacterId) {
+      void ensureCharacterData(selectedCharacterId);
+    }
+  }, [selectedCharacterId, ensureCharacterData]);
+
+  useEffect(() => {
+    const socket = createPlaySessionSocket();
+    let hasConnectedOnce = false;
+
+    const handleConnect = (): void => {
+      if (isRevokedRef.current) {
+        return;
+      }
+      setConnectionStatus("connected");
+      socket.emitJoin(campaignId);
+      if (hasConnectedOnce) {
+        void resyncWorkspace();
+      }
+      hasConnectedOnce = true;
+    };
+
+    const handleDisconnect = (reason?: string): void => {
+      if (isRevokedRef.current || reason === "io client disconnect") {
+        return;
+      }
+      setConnectionStatus("reconnecting");
+    };
+
+    const handleConnectError = (): void => {
+      if (isRevokedRef.current) {
+        return;
+      }
+      setConnectionStatus("reconnecting");
+    };
+
+    const handleSessionStarted = (started: PlaySessionSummary): void => {
+      const previous = sessionRef.current;
+      sessionRef.current = started;
+      setSessionState(started);
+      setSessionActionError(null);
+      if (!previous || previous.id !== started.id) {
+        setFeed([]);
+        setNextBeforeSequence(null);
+        setEncounter(null);
+        void Promise.all([loadFeed(started.id), loadEncounter(started.id)]);
+      }
+    };
+
+    const handleSessionEnded = (ended: PlaySessionSummary): void => {
+      sessionRef.current = ended;
+      setSessionState(ended);
+      setSessionActionError(null);
+      setEncounter(null);
+    };
+
+    const handlePresence = (presence: PresenceEvent): void => {
+      setOnlineUserIds(presence.onlineUserIds);
+    };
+
+    const handleFeedEntry = (entry: FeedEntry): void => {
+      setFeed((current) => mergeFeedEntries(current, [entry]));
+    };
+
+    const handleStateUpdated = (event: CampaignStateUpdatedEvent): void => {
+      setPlayStates((previous) => ({
+        ...previous,
+        [event.characterId]: event.state,
+      }));
+    };
+
+    const handleEncounterUpdated = (next: Encounter | null): void => {
+      setEncounter(next);
+    };
+
+    const handleClueGranted = (event: ClueAlertEvent): void => {
+      setClueAlert(event);
+      setClueReclaimed((current) =>
+        current?.clueId === event.clueId ? null : current,
+      );
+      void refreshInventory(event.characterId);
+    };
+
+    const handleClueReclaimed = (event: ClueAlertEvent): void => {
+      setClueAlert((current) =>
+        current?.clueId === event.clueId ? null : current,
+      );
+      setClueReclaimed(event);
+      setActiveClue((current) => {
+        if (!current) {
+          return current;
+        }
+        if (current.source === "inventory" && current.clueId === event.clueId) {
+          return null;
+        }
+        if (
+          current.source === "board" &&
+          current.entry.clueId === event.clueId
+        ) {
+          return null;
+        }
+        return current;
+      });
+      void refreshInventory(event.characterId);
+    };
+
+    const handleBoardUpdated = (): void => {
+      void loadBoard();
+    };
+
+    const handleRevoked = (): void => {
+      isRevokedRef.current = true;
+      setConnectionStatus("revoked");
+      setIsRevoked(true);
+      socket.disableReconnect();
+      socket.disconnect();
+    };
+
+    const handleError = (event: PlaySessionErrorEvent): void => {
+      setSessionActionError(event.message ?? t("sessionError"));
+    };
+
+    const unbind = socket.bindHandlers({
+      connect: handleConnect,
+      disconnect: handleDisconnect,
+      connectError: handleConnectError,
+      sessionStarted: handleSessionStarted,
+      sessionEnded: handleSessionEnded,
+      presence: handlePresence,
+      feedEntry: handleFeedEntry,
+      stateUpdated: handleStateUpdated,
+      encounterUpdated: handleEncounterUpdated,
+      clueGranted: handleClueGranted,
+      clueReclaimed: handleClueReclaimed,
+      boardUpdated: handleBoardUpdated,
+      revoked: handleRevoked,
+      error: handleError,
+    });
+    socket.connect();
+
+    return () => {
+      if (!isRevokedRef.current) {
+        socket.emitLeave(campaignId);
+      }
+      unbind();
+      socket.disconnect();
+    };
+  }, [
+    campaignId,
+    loadBoard,
+    loadEncounter,
+    loadFeed,
+    refreshInventory,
+    resyncWorkspace,
+    t,
+  ]);
+
+  const startSession = useCallback(async (): Promise<void> => {
+    setSessionActionError(null);
+    try {
+      const response = await apiFetch(
+        `${apiUrl}/campaigns/${campaignId}/play-sessions`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        setSessionActionError(await readApiMessage(response, t("startFailed")));
+        return;
+      }
+      const started = (await response.json()) as PlaySessionSummary;
+      sessionRef.current = started;
+      setSessionState(started);
+      setFeed([]);
+      setNextBeforeSequence(null);
+      setEncounter(null);
+      await Promise.all([loadFeed(started.id), loadEncounter(started.id)]);
+    } catch {
+      setSessionActionError(t("startFailed"));
+    }
+  }, [apiUrl, campaignId, loadEncounter, loadFeed, t]);
+
+  const endSession = useCallback(async (): Promise<void> => {
+    const current = sessionRef.current;
+    if (!current) {
+      return;
+    }
+    setSessionActionError(null);
+    try {
+      const response = await apiFetch(
+        `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}/end`,
+        { method: "POST" },
+      );
+      if (!response.ok) {
+        setSessionActionError(await readApiMessage(response, t("endFailed")));
+        return;
+      }
+      const ended = (await response.json()) as PlaySessionSummary;
+      sessionRef.current = ended;
+      setSessionState(ended);
+      setEncounter(null);
+    } catch {
+      setSessionActionError(t("endFailed"));
+    }
+  }, [apiUrl, campaignId, t]);
+
+  const sendCommand = useCallback(
+    async ({ text, visibility }: FeedCommandInput): Promise<boolean> => {
+      const current = sessionRef.current;
+      const trimmed = text.trim();
+      if (!trimmed) {
+        return false;
+      }
+      if (!current || current.status !== "active") {
+        setFeedError(t("feedInactive"));
+        return false;
+      }
+
+      setFeedError(null);
+      const effectiveVisibility: "table" | "gm-only" =
+        campaignRef.current?.viewerRole === "gm" ? visibility : "table";
+      const base = `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}`;
+      const formulaMatch = /^\/r\s+(.+)$/i.exec(trimmed);
+      const isRoll = formulaMatch !== null;
+      const url = isRoll ? `${base}/rolls` : `${base}/chat`;
+      const body: Record<string, unknown> = isRoll
+        ? {
+            mode: "formula",
+            formula: formulaMatch[1]?.trim() ?? "",
+            visibility: effectiveVisibility,
+          }
+        : { message: trimmed, visibility: effectiveVisibility };
+
+      try {
+        const response = await apiFetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        if (!response.ok) {
+          setFeedError(
+            await readApiMessage(
+              response,
+              isRoll ? t("rollError") : t("chatError"),
+            ),
+          );
+          return false;
+        }
+        const entry = (await response.json()) as FeedEntry;
+        setFeed((previous) => mergeFeedEntries(previous, [entry]));
+        return true;
+      } catch {
+        setFeedError(isRoll ? t("rollError") : t("chatError"));
+        return false;
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const loadOlderFeed = useCallback(async (): Promise<void> => {
+    const current = sessionRef.current;
+    if (!current || nextBeforeSequence === null || isLoadingOlder) {
+      return;
+    }
+
+    setIsLoadingOlder(true);
+    setFeedError(null);
+    try {
+      const response = await apiFetch(
+        `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}/feed?beforeSequence=${nextBeforeSequence}`,
+      );
+      if (!response.ok) {
+        setFeedError(await readApiMessage(response, t("loadFailed")));
+        return;
+      }
+      const page = (await response.json()) as PlayFeedPayload;
+      setFeed((previous) => mergeFeedEntries(previous, page.items));
+      setNextBeforeSequence(page.nextBeforeSequence ?? null);
+    } catch {
+      setFeedError(t("loadFailed"));
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }, [apiUrl, campaignId, isLoadingOlder, nextBeforeSequence, t]);
+
+  const rollCharacter = useCallback(
+    async (input: SheetRollInput): Promise<void> => {
+      const current = sessionRef.current;
+      if (!current || current.status !== "active") {
+        setSheetError(t("feedInactive"));
+        return;
+      }
+
+      setSheetError(null);
+      const body: Record<string, unknown> = {
+        mode: input.mode,
+        characterId: input.characterId,
+        bonusDice: input.bonusDice,
+        penaltyDice: input.penaltyDice,
+        flatModifier: input.flatModifier,
+      };
+      if (input.mode === "attribute" && input.attribute) {
+        body.attribute = input.attribute;
+      }
+      if (input.mode === "skill" && input.skillSlug) {
+        body.skillSlug = input.skillSlug;
+      }
+
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}/rolls`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        if (!response.ok) {
+          setSheetError(await readApiMessage(response, t("rollError")));
+          return;
+        }
+        const entry = (await response.json()) as FeedEntry;
+        setFeed((previous) => mergeFeedEntries(previous, [entry]));
+      } catch {
+        setSheetError(t("rollError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const updatePlayState = useCallback(
+    async (characterId: string, patch: PlayStatePatch): Promise<void> => {
+      setSheetError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/characters/${characterId}/play-state`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch),
+          },
+        );
+        if (!response.ok) {
+          setSheetError(await readApiMessage(response, t("stateError")));
+          return;
+        }
+        const state = (await response.json()) as PlayState;
+        setPlayStates((previous) => ({ ...previous, [characterId]: state }));
+      } catch {
+        setSheetError(t("stateError"));
+      }
+    },
+    [apiUrl, t],
+  );
+
+  const putRitual = useCallback(
+    async (characterId: string, slug: string, rank: number): Promise<void> => {
+      setSheetError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/characters/${characterId}/rituals/${slug}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ rank }),
+          },
+        );
+        if (!response.ok) {
+          setSheetError(await readApiMessage(response, t("ritualError")));
+          return;
+        }
+        const ritual = (await response.json()) as CampaignRitual;
+        setPlayStates((previous) => {
+          const current = previous[characterId];
+          if (!current) {
+            return previous;
+          }
+          const exists = current.rituals.some(
+            (item) => item.slug === ritual.slug,
+          );
+          return {
+            ...previous,
+            [characterId]: {
+              ...current,
+              rituals: exists
+                ? current.rituals.map((item) =>
+                    item.slug === ritual.slug ? ritual : item,
+                  )
+                : [...current.rituals, ritual],
+            },
+          };
+        });
+      } catch {
+        setSheetError(t("ritualError"));
+      }
+    },
+    [apiUrl, t],
+  );
+
+  const deleteRitual = useCallback(
+    async (characterId: string, slug: string): Promise<void> => {
+      setSheetError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/characters/${characterId}/rituals/${slug}`,
+          { method: "DELETE" },
+        );
+        if (!response.ok) {
+          setSheetError(await readApiMessage(response, t("ritualError")));
+          return;
+        }
+        setPlayStates((previous) => {
+          const current = previous[characterId];
+          if (!current) {
+            return previous;
+          }
+          return {
+            ...previous,
+            [characterId]: {
+              ...current,
+              rituals: current.rituals.filter((item) => item.slug !== slug),
+            },
+          };
+        });
+      } catch {
+        setSheetError(t("ritualError"));
+      }
+    },
+    [apiUrl, t],
+  );
+
+  const deliverClue = useCallback(
+    async (clueId: string, toCharacterId: string): Promise<void> => {
+      setSheetError(null);
+      setDeliverNotice(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clues/${clueId}/custody`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "deliver", toCharacterId }),
+          },
+        );
+        if (!response.ok) {
+          setSheetError(await readApiMessage(response, t("deliverError")));
+          return;
+        }
+        setDeliverNotice(t("deliverSuccess"));
+        void refreshInventory(toCharacterId);
+      } catch {
+        setSheetError(t("deliverError"));
+      }
+    },
+    [apiUrl, campaignId, refreshInventory, t],
+  );
+
+  const publishClue = useCallback(
+    async (clueId: string): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ clueId }),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        const entry = (await response.json()) as ClueBoardEntry;
+        setClueBoard((previous) => [
+          entry,
+          ...previous.filter((item) => item.clueId !== entry.clueId),
+        ]);
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const removeClue = useCallback(
+    async (clueId: string): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/${clueId}`,
+          { method: "DELETE" },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        setClueBoard((previous) =>
+          previous.filter((item) => item.clueId !== clueId),
+        );
+        setActiveClue((current) =>
+          current?.source === "board" && current.entry.clueId === clueId
+            ? null
+            : current,
+        );
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const encounterBase = useCallback((): string | null => {
+    const current = sessionRef.current;
+    if (!current) {
+      return null;
+    }
+    return `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}/encounter`;
+  }, [apiUrl, campaignId]);
+
+  const startEncounter = useCallback(async (): Promise<void> => {
+    const base = encounterBase();
+    if (!base) {
+      return;
+    }
+    setEncounterError(null);
+    try {
+      const response = await apiFetch(base, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) {
+        setEncounterError(await readApiMessage(response, t("encounterError")));
+        return;
+      }
+      setEncounter((await response.json()) as Encounter);
+    } catch {
+      setEncounterError(t("encounterError"));
+    }
+  }, [encounterBase, t]);
+
+  const clearEncounter = useCallback(async (): Promise<void> => {
+    const base = encounterBase();
+    if (!base) {
+      return;
+    }
+    setEncounterError(null);
+    try {
+      const response = await apiFetch(base, { method: "DELETE" });
+      if (!response.ok) {
+        setEncounterError(await readApiMessage(response, t("encounterError")));
+        return;
+      }
+      setEncounter(null);
+    } catch {
+      setEncounterError(t("encounterError"));
+    }
+  }, [encounterBase, t]);
+
+  const addCombatant = useCallback(
+    async (draft: EncounterCombatantDraft): Promise<void> => {
+      const base = encounterBase();
+      if (!base) {
+        return;
+      }
+      setEncounterError(null);
+      try {
+        const response = await apiFetch(`${base}/combatants`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(draft),
+        });
+        if (!response.ok) {
+          setEncounterError(
+            await readApiMessage(response, t("encounterError")),
+          );
+          return;
+        }
+        setEncounter((await response.json()) as Encounter);
+      } catch {
+        setEncounterError(t("encounterError"));
+      }
+    },
+    [encounterBase, t],
+  );
+
+  const updateCombatant = useCallback(
+    async (
+      combatantId: string,
+      patch: EncounterCombatantPatch,
+    ): Promise<void> => {
+      const base = encounterBase();
+      if (!base) {
+        return;
+      }
+      setEncounterError(null);
+      try {
+        const response = await apiFetch(`${base}/combatants/${combatantId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        if (!response.ok) {
+          setEncounterError(
+            await readApiMessage(response, t("encounterError")),
+          );
+          return;
+        }
+        setEncounter((await response.json()) as Encounter);
+      } catch {
+        setEncounterError(t("encounterError"));
+      }
+    },
+    [encounterBase, t],
+  );
+
+  const removeCombatant = useCallback(
+    async (combatantId: string): Promise<void> => {
+      const base = encounterBase();
+      if (!base) {
+        return;
+      }
+      setEncounterError(null);
+      try {
+        const response = await apiFetch(`${base}/combatants/${combatantId}`, {
+          method: "DELETE",
+        });
+        if (!response.ok) {
+          setEncounterError(
+            await readApiMessage(response, t("encounterError")),
+          );
+          return;
+        }
+        setEncounter((await response.json()) as Encounter);
+      } catch {
+        setEncounterError(t("encounterError"));
+      }
+    },
+    [encounterBase, t],
+  );
+
+  const rollInitiative = useCallback(async (): Promise<void> => {
+    const base = encounterBase();
+    if (!base) {
+      return;
+    }
+    setEncounterError(null);
+    try {
+      const response = await apiFetch(`${base}/roll-initiative`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) {
+        setEncounterError(await readApiMessage(response, t("encounterError")));
+        return;
+      }
+      setEncounter((await response.json()) as Encounter);
+    } catch {
+      setEncounterError(t("encounterError"));
+    }
+  }, [encounterBase, t]);
+
+  const advanceTurn = useCallback(
+    async (direction: "next" | "previous"): Promise<void> => {
+      const base = encounterBase();
+      if (!base) {
+        return;
+      }
+      setEncounterError(null);
+      try {
+        const response = await apiFetch(`${base}/turn`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ direction }),
+        });
+        if (!response.ok) {
+          setEncounterError(
+            await readApiMessage(response, t("encounterError")),
+          );
+          return;
+        }
+        setEncounter((await response.json()) as Encounter);
+      } catch {
+        setEncounterError(t("encounterError"));
+      }
+    },
+    [encounterBase, t],
+  );
+
+  const attack = useCallback(
+    async (
+      combatantId: string,
+      attackId: string,
+      visibility: "table" | "gm-only",
+    ): Promise<void> => {
+      const base = encounterBase();
+      if (!base) {
+        return;
+      }
+      setEncounterError(null);
+      try {
+        const response = await apiFetch(
+          `${base}/combatants/${combatantId}/attack`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ attackId, visibility }),
+          },
+        );
+        if (!response.ok) {
+          setEncounterError(await readApiMessage(response, t("attackError")));
+          return;
+        }
+        const entry = (await response.json()) as FeedEntry;
+        setFeed((previous) => mergeFeedEntries(previous, [entry]));
+      } catch {
+        setEncounterError(t("attackError"));
+      }
+    },
+    [encounterBase, t],
+  );
+
+  const openClue = useCallback((target: ClueDialogTarget): void => {
+    setActiveClue(target);
+  }, []);
+
+  const closeClue = useCallback((): void => {
+    setActiveClue(null);
+  }, []);
+
+  const dismissClueAlert = useCallback((): void => {
+    setClueAlert(null);
+  }, []);
+
+  const dismissClueReclaimed = useCallback((): void => {
+    setClueReclaimed(null);
+  }, []);
+
+  const selectCharacter = useCallback((characterId: string): void => {
+    setSelectedCharacterId(characterId);
+  }, []);
+
+  return {
+    apiUrl,
+    campaign,
+    session,
+    feed,
+    nextBeforeSequence,
+    isLoadingOlder,
+    encounter,
+    clueBoard,
+    playStates,
+    inventories,
+    characters,
+    rules,
+    monsters,
+    gmClues,
+    onlineUserIds,
+    connectionStatus,
+    isRevoked,
+    loadError,
+    isLoading,
+    sessionActionError,
+    feedError,
+    sheetError,
+    encounterError,
+    boardError,
+    deliverNotice,
+    clueAlert,
+    clueReclaimed,
+    activeClue,
+    sheetCandidates,
+    selectedCharacterId,
+    startSession,
+    endSession,
+    sendCommand,
+    loadOlderFeed,
+    rollCharacter,
+    updatePlayState,
+    putRitual,
+    deleteRitual,
+    deliverClue,
+    publishClue,
+    removeClue,
+    startEncounter,
+    clearEncounter,
+    addCombatant,
+    updateCombatant,
+    removeCombatant,
+    rollInitiative,
+    advanceTurn,
+    attack,
+    openClue,
+    closeClue,
+    dismissClueAlert,
+    dismissClueReclaimed,
+    selectCharacter,
+  };
+}

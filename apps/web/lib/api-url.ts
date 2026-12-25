@@ -68,6 +68,12 @@ export function getBrowserApiUrl(): string {
   return getPublicApiUrl();
 }
 
+// WebSocket upgrades bypass the Next.js proxy, so Socket.IO must target the
+// direct API origin instead of the same-origin HTTP prefix.
+export function getSocketApiUrl(): string {
+  return getPublicApiUrl();
+}
+
 export function getServerApiUrl(): string {
   return resolveServerApiUrl();
 }
