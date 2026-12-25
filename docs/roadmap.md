@@ -47,6 +47,18 @@ flowchart TD
 
 ## Detalhamento das Etapas
 
+### Decisão visual aprovada — Quadro de Investigação (Mesa de Evidências)
+
+O padrão aprovado em `/home` (implementado em `apps/web/app/components/evidence-desk.tsx` e `apps/web/app/evidence-board.css`) é o **design padrão oficial do LoreForge** e deve orientar todas as novas telas e a reestilização completa do sistema até o fechamento da Etapa 7:
+
+- **Atmosfera e enquadramento sombrio (Ordem Paranormal):** toda a área útil da tela funciona como um quadro/mesa de investigação sombria sobre fundo preto/carvão (`#040405` / `#080709`), moldura escura com cantoneiras metálicas (`#1d1718`), luminária suspensa suave (`evidence-board-lamp`), sigilo ocultista sutil ao fundo, manchas/gotas discretas de sangue (`horror-blood-pulse`, `horror-blood-drip`) e fios vermelhos conectando evidências relacionadas (`evidence-board-thread`), que se destacam quando o item conectado recebe hover ou foco.
+- **Papéis pregados como controles e navegação:** em vez de barras laterais genéricas, cartões SaaS escuros ou botões internos dentro das folhas, os próprios papéis, recortes, fichas e notas fixados no quadro por tachinhas vermelhas, fitas adesivas e carimbos são os links/botões inteiros, com o título da seção em destaque (`h2`), ícone, carimbo e rodapé discreto de dossiê (`DOSSIÊ CONFIDENCIAL · REF. 007`). Os papéis permanecem **imóveis em repouso** (sem balanço contínuo).
+- **Cabeçalho integrado na tela inicial (`/home`):** o nome **LoreForge** (com etiqueta `Caso aberto`) aparece diretamente na placa principal do quadro, e a barra superior oculta o logotipo e o link `Início` redundantes enquanto o usuário já está na home (mantendo apenas perfil e `Sair` à direita, e preservando a navegação completa nas demais rotas).
+- **Interação tátil nas bordas e ao clicar:**
+  - **Hover / foco (`:hover`, `:focus-visible`):** a folha se inclina e levanta a partir da tachinha (`perspective(520px) rotateX(16deg)`), curva os cantos inferiores com contorno iluminado e projeta sombras separadas abaixo das bordas (`.evidence-hanger::before` e `::after`) para dar a sensação física de que o usuário está segurando o papel.
+  - **Clique / ativação:** em ações de navegação principal entre telas/dossiês, o papel se rasga em duas metades serrilhadas (`paper-tear-half--top` e `paper-tear-half--bottom`) antes da transição de rota, respeitando `prefers-reduced-motion: reduce` (navegação imediata) e cliques com teclas modificadoras (`Ctrl`/`Cmd`/botão do meio).
+- **Adaptação para telas densas (formulários, tabelas, bestiário, fichas, clues e mesa ao vivo):** manter o quadro escuro emoldurado como superfície de base; seções, cartões de registro, editores e painéis assumem o visual de dossiês, fichas e papéis fixados no quadro (tachinhas/fitas/carimbos, cantos sutis, contraste WCAG AA e resposta tátil de levantamento no hover onde houver interação), preservando legibilidade, responsividade mobile-first e `prefers-reduced-motion`. Texturas de pergaminho e jornal dos `Clue Styles` permanecem reservadas aos leitores de documentos/pistas e recortes específicos.
+
 ### Etapa 1 — Fundação Visual: Design System *Tabloide Oculto & Dossiê Sensacionalista*
 
 - **Feature Slug:** `tabloid-design-system`
@@ -131,8 +143,9 @@ flowchart TD
 
 - **Feature Slug:** `live-tabletop-workspace`
 - **Dependências:** Etapa 1 (`tabloid-design-system`), Etapa 5 (`encounters-and-clue-board-api`)
-- **Objetivo:** Construir o fluxo completo de jogar em `/campaigns/[campaignId]/play` no visual *Tabloide Oculto & Dossiê Sensacionalista*, integrando Mestre e Jogadores em tempo real.
+- **Objetivo:** Construir o fluxo completo de jogar em `/campaigns/[campaignId]/play` seguindo o padrão visual **Quadro de Investigação (Mesa de Evidências)**, integrando Mestre e Jogadores em tempo real.
 - **Entregas (`apps/web`):**
+  - Workspace da mesa montado sobre o quadro investigativo escuro emoldurado, com painéis tratados como dossiês/fichas pregados por tachinhas/fitas, fios vermelhos conectando pistas/turno ativo quando aplicável, resposta tátil de levantamento no hover dos cartões interativos e respeito integral a `prefers-reduced-motion`.
   - Cliente Socket.IO com reconexão automática e ressincronização de estado (feed, encontro, `Campaign State` e `Clue Board`), com indicador de presença dos participantes.
   - Feed dramático de sessão (chat, rolagens com detalhamento de dados mantidos/descartados e crítico, eventos de combate e pistas) com barra de comando (`/r`), painel rápido de rolagem e toggle de **Rolagem Secreta** exclusivo do `Campaign GM`.
   - Painel lateral de ficha com rolagem 1-clique em atributos/perícias/ataques e controles rápidos de `PV`/`SAN`/`PE`/condições (com alerta crítico abaixo de 25%) e acesso a `Campaign Rituals` e `Campaign Inventory`.
@@ -148,10 +161,11 @@ flowchart TD
 
 - **Feature Slug:** `full-restyling-and-e2e`
 - **Dependências:** Etapa 6 (`live-tabletop-workspace`)
-- **Objetivo:** Levar a identidade *Tabloide Oculto & Dossiê Sensacionalista* a 100% das telas existentes, eliminar rotas redundantes/stub e fechar a suíte Cypress E2E do fluxo completo de jogo.
+- **Objetivo:** Garantir que **100% do sistema** adote o padrão visual **Quadro de Investigação (Mesa de Evidências)** já estabelecido em `/home`, eliminar rotas redundantes/stub e fechar a suíte Cypress E2E do fluxo completo de jogo.
 - **Entregas:**
-  - Reestilização completa em `apps/web` de: `/home`, `/campaigns`, `/characters` (lista, `/new`, `/[characterId]`, `/clues/[clueId]`), `/campaigns/[campaignId]/clues` (`clue-workspace` mantendo os `Clue Styles` de pergaminho/jornal nos documentos), `/items`, `/profile`, `/spectate/[token]` e `/not-found`.
-  - Revisão e consolidação das rotas `/jogador` e `/mestre` para evitar duplicidade confusa com o Hub da Campanha e a Mesa ao Vivo.
+  - Aplicar integralmente o padrão **Quadro de Investigação (Mesa de Evidências)** (quadro escuro emoldurado com cantoneiras, iluminação/ambiência sombria de horror paranormal, papéis/dossiês fixados com tachinhas/fitas/carimbos como cartões e controles principais, fios vermelhos onde houver relação visual, levantamento tátil das bordas no hover e rasgo de papel nas navegações entre dossiês quando aplicável) em todas as telas restantes, substituindo qualquer resquício de cards genéricos `zinc` ou layout tabloide plano; reservar os `Clue Styles` de pergaminho/jornal aos documentos e pistas.
+  - Reestilização completa em `apps/web` de: `/` (landing), `/campaigns`, `/campaigns/[campaignId]` (Hub da Campanha), `/characters` (lista, `/new`, `/[characterId]`, `/[characterId]/edit`, `/npc/new`, `/clues/[clueId]`), `/mestre/npcs`, `/campaigns/[campaignId]/clues` (`clue-workspace` mantendo os `Clue Styles` nos documentos), `/monsters`, `/items`, `/profile`, `/spectate/[token]` e `/not-found` (mantendo `/home` no padrão oficial).
+  - Revisão e consolidação das rotas `/jogador` e `/mestre` para evitar duplicidade confusa com `/home`, o Hub da Campanha e a Mesa ao Vivo.
   - Suíte Cypress E2E em `apps/web/cypress/e2e/` validando o fluxo completo (login dev, criação de campanha, criação de ficha e monstro estruturado, abertura da `Play Session`, entrada de jogador, rolagem de dados, encontro/iniciativa, entrega de pista e publicação no `Clue Board`, encerramento da sessão) além da preservação de `public-boundary.cy.ts`.
   - Atualização de `README.md` e `docs/workflows.md` para refletir as funcionalidades entregues.
 - **Critérios de Aceite & Provas:**

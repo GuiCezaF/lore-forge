@@ -8,6 +8,7 @@ import ProtectedLayout from "./layout";
 const apiFetch = vi.hoisted(() => vi.fn());
 const routerPush = vi.hoisted(() => vi.fn());
 const mockRouter = vi.hoisted(() => ({ push: routerPush }));
+const mockPathname = vi.hoisted(() => vi.fn(() => "/campaigns"));
 const toasterSpy = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/api-client", () => ({ apiFetch }));
@@ -16,6 +17,7 @@ vi.mock("@/lib/api-url", () => ({
 }));
 vi.mock("@/i18n/navigation", () => ({
   useRouter: () => mockRouter,
+  usePathname: () => mockPathname(),
   Link: ({
     href,
     children,
@@ -57,6 +59,7 @@ describe("ProtectedLayout", () => {
   beforeEach(() => {
     apiFetch.mockReset();
     routerPush.mockReset();
+    mockPathname.mockReturnValue("/campaigns");
     toasterSpy.mockClear();
   });
 
@@ -204,5 +207,30 @@ describe("ProtectedLayout", () => {
     expect(props.toastOptions?.unstyled === true || hasImportantOverrides).toBe(
       true,
     );
+  });
+
+  it("omits redundant LoreForge brand, home link, and outer footer on /home", async () => {
+    mockPathname.mockReturnValue("/home");
+    mockAuthenticatedUser();
+
+    renderWithIntl(
+      <ProtectedLayout>
+        <p>Quadro</p>
+      </ProtectedLayout>,
+    );
+
+    await screen.findByRole("main");
+
+    expect(
+      screen.queryByRole("navigation", {
+        name: ptBRMessages.layout.primaryNav,
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: ptBRMessages.layout.home }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: ptBRMessages.layout.logout }),
+    ).toBeInTheDocument();
   });
 });

@@ -135,6 +135,7 @@ Rules:
 
 # Frontend Guidelines
 
+- Follow the approved **Quadro de Investigação (Mesa de Evidências)** visual design system documented in `docs/roadmap.md`, `docs/spec.md`, and `.specs/STATE.md` (`AD-007`), using `/home` (`apps/web/app/components/evidence-desk.tsx`) and `apps/web/app/evidence-board.css` as the canonical reference for all new and restyled screens.
 - Prefer React Server Components.
 - Minimize `use client`.
 - Avoid unnecessary `useEffect`.
