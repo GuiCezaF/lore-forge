@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { getAuthBypassUrl, getGoogleAuthUrl } from "@/lib/public-env";
 import { LicenseDisclaimerFooter } from "./components/app-ui";
+import { EvidenceBoardShell } from "./components/evidence-board-shell";
 import { LandingHero } from "./components/landing-hero";
 
 type HomeProps = {
@@ -15,8 +16,8 @@ export default async function Home({ searchParams }: HomeProps) {
   const tLicense = await getTranslations("license");
 
   return (
-    <div className="flex min-h-screen flex-col bg-void text-paper">
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-6 py-10 sm:px-10">
+    <EvidenceBoardShell className="min-h-screen">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-10 sm:px-10">
         <LandingHero
           authUrl={authUrl}
           bypassUrl={bypassUrl}
@@ -31,6 +32,6 @@ export default async function Home({ searchParams }: HomeProps) {
         licenseUrl={tLicense("url")}
         rightsNotice={tLicense("rights")}
       />
-    </div>
+    </EvidenceBoardShell>
   );
 }

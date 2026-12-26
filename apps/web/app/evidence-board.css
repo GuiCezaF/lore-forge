@@ -747,3 +747,120 @@ dialog.play-clue-dialog {
     scroll-behavior: auto !important;
   }
 }
+
+/* Etapa 7 (AD-007): shared investigation board shell and dossier primitives */
+.evidence-board-shell {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.evidence-board-shell__frame {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.evidence-shell-glow {
+  background: radial-gradient(
+    ellipse 58% 42% at 50% 28%,
+    rgb(225 190 155 / 5%),
+    rgb(148 24 38 / 3%) 42%,
+    transparent 72%
+  );
+  opacity: 0.7;
+}
+
+.evidence-dossier-surface {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 1px solid #433934;
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at 18% 0%, rgb(120 25 34 / 12%), transparent 38%),
+    linear-gradient(180deg, #1c1817 0%, #120f11 100%);
+  color: #efe7da;
+  box-shadow:
+    0 16px 34px rgb(0 0 0 / 45%),
+    inset 0 1px 0 rgb(255 255 255 / 4%);
+}
+
+.evidence-dossier-header {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  background: linear-gradient(180deg, rgb(34 28 26 / 92%), rgb(17 15 16 / 96%));
+}
+
+.evidence-pin-accent {
+  position: absolute;
+  z-index: 3;
+  top: -0.45rem;
+  left: 1.25rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1px solid rgb(255 216 219 / 55%);
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 33% 28%,
+    #ffb8bd 0 9%,
+    #d84a56 20%,
+    #72141f 68%,
+    #26070c 100%
+  );
+  box-shadow: 0 3px 6px rgb(0 0 0 / 80%);
+  pointer-events: none;
+}
+
+.evidence-tape-accent {
+  position: absolute;
+  z-index: 3;
+  top: -0.45rem;
+  left: 50%;
+  width: 3.5rem;
+  height: 0.85rem;
+  border: 1px solid rgb(214 196 160 / 16%);
+  background: rgb(214 196 160 / 24%);
+  transform: translateX(-50%) rotate(-1.5deg);
+  pointer-events: none;
+}
+
+.evidence-board-shell
+  :where(
+    a:any-link,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible,
+.evidence-dossier-surface
+  :where(
+    a:any-link,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible {
+  outline: 2px solid #eab308;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evidence-board-shell,
+  .evidence-board-shell *,
+  .evidence-board-shell *::before,
+  .evidence-board-shell *::after,
+  .evidence-dossier-surface,
+  .evidence-dossier-surface *,
+  .evidence-dossier-surface *::before,
+  .evidence-dossier-surface *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

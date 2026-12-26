@@ -80,14 +80,14 @@ export function GrantedClueReader({
 
   if (isUnavailable) {
     return (
-      <p className="rounded border border-zinc-800 bg-zinc-950 p-5 text-sm text-zinc-400">
+      <p className="evidence-dossier-surface rounded-sm p-5 text-sm text-muted">
         Este conteúdo não está disponível.
       </p>
     );
   }
 
   if (!clue) {
-    return <p className="text-sm text-zinc-500">Carregando pista…</p>;
+    return <p className="text-sm text-muted">Carregando pista…</p>;
   }
 
   const kind = clue.kind ?? "text";

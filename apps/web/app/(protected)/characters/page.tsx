@@ -25,13 +25,14 @@ export default function CharactersPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const apiUrl = getBrowserApiUrl();
+  const loadErrorMessage = t("deleteFailed");
 
   async function load() {
     setError("");
     try {
       const response = await apiFetch(`${apiUrl}/characters`);
       if (!response.ok) {
-        setError(t("deleteFailed"));
+        setError(loadErrorMessage);
         return;
       }
       const responseCharacters = (await response.json()) as Character[];
@@ -39,14 +40,39 @@ export default function CharactersPage() {
         responseCharacters.filter((character) => character.kind === "pc"),
       );
     } catch {
-      setError(t("deleteFailed"));
+      setError(loadErrorMessage);
     } finally {
       setLoading(false);
     }
   }
+
   useEffect(() => {
-    void load();
-  }, [apiUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+    let isCancelled = false;
+
+    void (async () => {
+      try {
+        const response = await apiFetch(`${apiUrl}/characters`);
+        if (isCancelled) return;
+        if (!response.ok) {
+          setError(loadErrorMessage);
+          return;
+        }
+        const responseCharacters = (await response.json()) as Character[];
+        if (isCancelled) return;
+        setCharacters(
+          responseCharacters.filter((character) => character.kind === "pc"),
+        );
+      } catch {
+        if (!isCancelled) setError(loadErrorMessage);
+      } finally {
+        if (!isCancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [apiUrl, loadErrorMessage]);
 
   function clearDraftIfMatching(characterId: string) {
     const raw = sessionStorage.getItem("lore-forge:pc-creator-draft:v1");
@@ -81,24 +107,22 @@ export default function CharactersPage() {
   const renderCharacter = (character: Character) => (
     <article
       key={character.id}
-      className="rounded-xl border border-zinc-800 bg-zinc-950 p-5 transition hover:border-red-900"
+      className="evidence-dossier-surface p-5 transition hover:border-blood"
     >
       <Link href={`/characters/${character.id}`}>
         <div className="flex items-center justify-between">
-          <span className="rounded-full border border-zinc-700 px-2 py-1 text-[10px] uppercase tracking-wider text-zinc-400">
+          <span className="rounded-sm border border-rule px-2 py-1 text-[10px] uppercase tracking-wider text-muted">
             {t("pc")}
           </span>
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-muted">
             {t("nexValue", { value: character.nex })}
           </span>
         </div>
-        <h2 className="mt-4 font-serif text-xl text-zinc-100">
-          {character.name}
-        </h2>
-        <p className="mt-1 text-sm text-zinc-500">
+        <h2 className="mt-4 font-serif text-xl text-paper">{character.name}</h2>
+        <p className="mt-1 text-sm text-muted">
           {character.campaignId ? t("campaignSheet") : t("unassigned")}
         </p>
-        <p className="mt-4 text-xs uppercase tracking-widest text-zinc-600">
+        <p className="mt-4 text-xs uppercase tracking-widest text-muted">
           {characterStatuses.has(character.status)
             ? t(`status.${character.status}`)
             : character.status}
@@ -109,7 +133,7 @@ export default function CharactersPage() {
           type="button"
           disabled={deletingId === character.id}
           onClick={() => void deleteCharacter(character)}
-          className="mt-4 rounded border border-red-900 px-3 py-2 text-sm text-red-300 disabled:opacity-40"
+          className="mt-4 rounded-sm border border-blood bg-ink px-3 py-2 text-sm font-semibold text-blood transition hover:bg-dossier focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {deletingId === character.id ? t("deleting") : t("delete")}
         </button>
@@ -118,34 +142,32 @@ export default function CharactersPage() {
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-6 py-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 py-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-red-500">
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-blood">
             {t("badge")}
           </p>
-          <h1 className="mt-1 font-serif text-3xl text-zinc-100">
-            {t("title")}
-          </h1>
-          <p className="mt-2 text-sm text-zinc-400">{t("description")}</p>
+          <h1 className="mt-1 font-serif text-3xl text-paper">{t("title")}</h1>
+          <p className="mt-2 text-sm text-muted">{t("description")}</p>
         </div>
         <Link
           href="/characters/new"
-          className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-600"
+          className="inline-flex min-h-10 items-center justify-center rounded-sm border border-[#5b1b25] bg-blood-deep px-4 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
         >
           {t("createPc")}
         </Link>
       </div>
       {error ? (
-        <p className="text-sm text-red-300" role="alert">
+        <p className="text-sm text-blood" role="alert">
           {error}
         </p>
       ) : null}
       {loading ? (
-        <p className="text-sm text-zinc-500">{t("loading")}</p>
+        <p className="text-sm text-muted">{t("loading")}</p>
       ) : (
         <section className="grid gap-4">
-          <h2 className="text-sm font-semibold uppercase tracking-widest text-zinc-400">
+          <h2 className="font-mono text-sm font-semibold uppercase tracking-[0.16em] text-muted">
             {t("pc")}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

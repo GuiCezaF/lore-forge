@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -118,6 +119,7 @@ export default function NewPlayerCharacterPage() {
     "idle",
   );
   const [draftId, setDraftId] = useState<string | null>(null);
+  const derivedRef = useRef<CharacterDerived | null>(null);
   const characterAttributes = useMemo<CharacterAttributes>(
     () => ({
       agility: values.agility,
@@ -128,6 +130,48 @@ export default function NewPlayerCharacterPage() {
     }),
     [values],
   );
+  const effectiveSkills = useMemo<CharacterSkill[]>(() => {
+    if (!rules) return skills;
+
+    const origin = rules.origins.find((item) => item.slug === values.origin);
+    const characterClass = rules.classes.find(
+      (item) => item.slug === values.characterClass,
+    );
+    const granted = getGrantedSkillNames(origin, characterClass);
+    const knownSkills = new Set(rules.skills.map((skill) => skill.slug));
+    const merged = new Map<string, CharacterSkill>(
+      skills
+        .filter((skill) => knownSkills.has(skill.name))
+        .map((skill) => [skill.name, skill]),
+    );
+
+    granted.forEach((name) =>
+      merged.set(name, merged.get(name) ?? { name, degree: "trained" }),
+    );
+
+    return [...merged.values()].map((skill) => ({
+      ...skill,
+      degree:
+        skill.degree === "expert" && values.nex < 70
+          ? "trained"
+          : skill.degree === "veteran" && values.nex < 35
+            ? "trained"
+            : skill.degree,
+    }));
+  }, [rules, skills, values.origin, values.characterClass, values.nex]);
+  const effectivePowers = useMemo<CharacterSelection[]>(() => {
+    if (!rules) return powers;
+
+    const availablePowerNames = new Set(
+      getAvailablePowers(rules.powers, values.nex, values.characterClass).map(
+        (power) => power.slug,
+      ),
+    );
+
+    return powers
+      .filter((selection) => availablePowerNames.has(selection.name))
+      .slice(0, getPowerSelectionLimit(values.nex));
+  }, [rules, powers, values.nex, values.characterClass]);
   const attributeBudget = getAttributeBudget(values.nex);
   const attributeCap = getAttributeCap(values.nex);
   const attributeSpent = getAttributeSpent(characterAttributes);
@@ -190,114 +234,92 @@ export default function NewPlayerCharacterPage() {
   }
   function updateSkillDegree(name: string, degree: CharacterSkill["degree"]) {
     setSkills((current) =>
-      current.map((skill) =>
-        skill.name === name ? { ...skill, degree } : skill,
-      ),
+      current.some((skill) => skill.name === name)
+        ? current.map((skill) =>
+            skill.name === name ? { ...skill, degree } : skill,
+          )
+        : [...current, { name, degree }],
     );
   }
   function togglePower(power: CharacterPower) {
-    setPowers((current) =>
-      current.some((selection) => selection.name === power.slug)
-        ? current.filter((selection) => selection.name !== power.slug)
-        : current.length >= getPowerSelectionLimit(values.nex)
-          ? current
-          : [...current, { category: "power", name: power.slug, rank: 1 }],
-    );
+    if (effectivePowers.some((selection) => selection.name === power.slug)) {
+      setPowers((current) =>
+        current.filter((selection) => selection.name !== power.slug),
+      );
+      return;
+    }
+    if (effectivePowers.length >= getPowerSelectionLimit(values.nex)) return;
+    setPowers((current) => [
+      ...current.filter((selection) => selection.name !== power.slug),
+      { category: "power", name: power.slug, rank: 1 },
+    ]);
   }
   function updatePowerRank(name: string, rank: number) {
     setPowers((current) =>
-      current.map((selection) =>
-        selection.name === name ? { ...selection, rank } : selection,
-      ),
+      current.some((selection) => selection.name === name)
+        ? current.map((selection) =>
+            selection.name === name ? { ...selection, rank } : selection,
+          )
+        : [...current, { category: "power", name, rank }],
     );
   }
   useEffect(() => {
+    let isCancelled = false;
+
     void apiFetch(`${apiUrl}/characters/ruleset`).then(async (response) => {
-      if (response.ok) setRules((await response.json()) as RulesCatalog);
+      if (!response.ok || isCancelled) return;
+      const catalog = (await response.json()) as RulesCatalog;
+      if (!isCancelled) setRules(catalog);
     });
-    const raw = sessionStorage.getItem(DRAFT_KEY);
-    if (!raw) return;
-    try {
-      const draft = JSON.parse(raw) as {
-        values?: typeof values;
-        skills?: CharacterSkill[];
-        powers?: CharacterSelection[];
-        preview?: string | null;
-        step?: number;
-        draftId?: string;
-        derived?: CharacterDerived | null;
-      };
-      if (draft.values) setValues(draft.values);
-      if (draft.skills) setSkills(draft.skills);
-      if (draft.powers) setPowers(draft.powers);
-      if (draft.preview) setPreview(draft.preview);
-      if (typeof draft.step === "number") setStep(draft.step);
-      if (draft.draftId) setDraftId(draft.draftId);
-      if (draft.derived) setDerived(draft.derived);
-      setDraftStatus("saved");
-    } catch {
-      sessionStorage.removeItem(DRAFT_KEY);
-    }
-    // Intentionally restore once on mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    const restoreTimer = window.setTimeout(() => {
+      if (isCancelled) return;
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      try {
+        const draft = JSON.parse(raw) as {
+          values?: typeof values;
+          skills?: CharacterSkill[];
+          powers?: CharacterSelection[];
+          preview?: string | null;
+          step?: number;
+          draftId?: string;
+          derived?: CharacterDerived | null;
+        };
+        if (draft.values) setValues(draft.values);
+        if (draft.skills) setSkills(draft.skills);
+        if (draft.powers) setPowers(draft.powers);
+        if (draft.preview) setPreview(draft.preview);
+        if (typeof draft.step === "number") setStep(draft.step);
+        if (draft.draftId) setDraftId(draft.draftId);
+        if (draft.derived) setDerived(draft.derived);
+        setDraftStatus("saved");
+      } catch {
+        sessionStorage.removeItem(DRAFT_KEY);
+      }
+    }, 0);
+
+    return () => {
+      isCancelled = true;
+      window.clearTimeout(restoreTimer);
+    };
   }, [apiUrl]);
   useEffect(() => {
-    const origin = rules?.origins.find((item) => item.slug === values.origin);
-    const characterClass = rules?.classes.find(
-      (item) => item.slug === values.characterClass,
-    );
-    const granted = getGrantedSkillNames(origin, characterClass);
-    const knownSkills = new Set(
-      (rules?.skills ?? []).map((skill) => skill.slug),
-    );
-    const availablePowerNames = new Set(
-      getAvailablePowers(
-        rules?.powers ?? [],
-        values.nex,
-        values.characterClass,
-      ).map((power) => power.slug),
-    );
-
-    setSkills((current) => {
-      const merged = new Map(
-        current
-          .filter((skill) => knownSkills.has(skill.name))
-          .map((skill) => [skill.name, skill]),
-      );
-      granted.forEach((name) =>
-        merged.set(name, merged.get(name) ?? { name, degree: "trained" }),
-      );
-      const next = [...merged.values()].map((skill) => ({
-        ...skill,
-        degree:
-          skill.degree === "expert" && values.nex < 70
-            ? "trained"
-            : skill.degree === "veteran" && values.nex < 35
-              ? "trained"
-              : skill.degree,
-      }));
-      return sameSkills(current, next) ? current : next;
-    });
-    setPowers((current) => {
-      const next = current
-        .filter((selection) => availablePowerNames.has(selection.name))
-        .slice(0, getPowerSelectionLimit(values.nex));
-      return samePowers(current, next) ? current : next;
-    });
-  }, [rules, values.origin, values.characterClass, values.nex]);
+    derivedRef.current = derived;
+  }, [derived]);
   useEffect(() => {
-    setDraftStatus("saving");
     const timer = window.setTimeout(() => {
+      setDraftStatus("saving");
       sessionStorage.setItem(
         DRAFT_KEY,
         JSON.stringify({
           values,
-          skills,
-          powers,
+          skills: effectiveSkills,
+          powers: effectivePowers,
           preview,
           step,
           draftId,
-          derived,
+          derived: derivedRef.current,
         }),
       );
       // Server drafts are the source of truth; session storage merely keeps the
@@ -306,8 +328,8 @@ export default function NewPlayerCharacterPage() {
         const body = {
           ...values,
           kind: "pc",
-          skills,
-          selections: powers,
+          skills: effectiveSkills,
+          selections: effectivePowers,
           imageAssetId: values.imageAssetId || null,
         };
         const response = draftId
@@ -332,8 +354,8 @@ export default function NewPlayerCharacterPage() {
             DRAFT_KEY,
             JSON.stringify({
               values,
-              skills,
-              powers,
+              skills: effectiveSkills,
+              powers: effectivePowers,
               preview,
               step,
               draftId: saved.id,
@@ -345,7 +367,15 @@ export default function NewPlayerCharacterPage() {
       })();
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [values, skills, powers, preview, step, draftId, apiUrl]);
+  }, [
+    values,
+    effectiveSkills,
+    effectivePowers,
+    preview,
+    step,
+    draftId,
+    apiUrl,
+  ]);
   async function uploadPortrait(file: File) {
     setError(null);
     const form = new FormData();
@@ -379,8 +409,8 @@ export default function NewPlayerCharacterPage() {
       ...values,
       kind: "pc",
       status: "active",
-      skills,
-      selections: powers,
+      skills: effectiveSkills,
+      selections: effectivePowers,
       imageAssetId: values.imageAssetId || null,
     });
     const response = draftId
@@ -444,7 +474,7 @@ export default function NewPlayerCharacterPage() {
     selectedClass,
     values.intellect,
   );
-  const trainingUpgradeCount = getTrainingUpgradeCount(skills);
+  const trainingUpgradeCount = getTrainingUpgradeCount(effectiveSkills);
   const choiceGroups = [
     ...(selectedOrigin?.skillChoices ?? []),
     ...(selectedClass?.skillChoices ?? []),
@@ -452,14 +482,16 @@ export default function NewPlayerCharacterPage() {
   const choiceSkillNames = new Set(
     choiceGroups.flatMap((group) => group.skills),
   );
-  const selectedSkillNames = new Set(skills.map((skill) => skill.name));
+  const selectedSkillNames = new Set(
+    effectiveSkills.map((skill) => skill.name),
+  );
   const freeSkillNames = (rules?.skills ?? [])
     .map((skill) => skill.slug)
     .filter(
       (name) =>
         !grantedSkillNames.includes(name) && !choiceSkillNames.has(name),
     );
-  const selectedFreeCount = skills.filter(
+  const selectedFreeCount = effectiveSkills.filter(
     (skill) =>
       !grantedSkillNames.includes(skill.name) &&
       !choiceSkillNames.has(skill.name),
@@ -479,24 +511,24 @@ export default function NewPlayerCharacterPage() {
   return (
     <form
       onSubmit={submit}
-      className="mx-auto flex w-full max-w-4xl flex-col gap-6 py-4"
+      className="evidence-dossier-surface mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-sm p-4 sm:p-6"
     >
       <Link
         href="/characters"
-        className="text-xs uppercase tracking-widest text-zinc-500"
+        className="inline-flex min-h-8 w-fit items-center gap-1 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
       >
         ← {t("sheets")}
       </Link>
-      <header className="flex items-start justify-between gap-4">
+      <header className="evidence-dossier-header flex items-start justify-between gap-4 border-b border-rule pb-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-red-500">
+          <p className="font-mono text-xs uppercase tracking-[0.2em] text-blood">
             {t("guided")}
           </p>
-          <h1 className="font-serif text-3xl text-zinc-100">
+          <h1 className="font-display text-3xl font-bold text-paper">
             {t("createTitle")}
           </h1>
         </div>
-        <span className="text-xs text-zinc-500">
+        <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
           {t("draft")}{" "}
           {draftStatus === "saving"
             ? t("saving")
@@ -511,14 +543,14 @@ export default function NewPlayerCharacterPage() {
             <button
               type="button"
               onClick={() => setStep(index)}
-              className={`w-full rounded-lg border p-3 text-left text-xs ${step === index ? "border-red-700 bg-red-950/30 text-red-200" : "border-zinc-800 text-zinc-500"}`}
+              className={`w-full rounded-sm border p-3 text-left font-mono text-xs uppercase tracking-[0.12em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] ${step === index ? "border-blood bg-dossier text-paper" : "border-rule bg-ink text-muted hover:border-paper hover:text-paper"}`}
             >
               {index + 1}. {label}
             </button>
           </li>
         ))}
       </ol>
-      <section className="rounded-xl border border-zinc-800 bg-zinc-950 p-6">
+      <section className="rounded-sm border border-rule bg-ink/70 p-4 sm:p-6">
         {step === 0 && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
@@ -537,7 +569,7 @@ export default function NewPlayerCharacterPage() {
               value={values.concept}
               onChange={(value) => update("concept", value)}
             />
-            <label className="grid gap-2 text-sm text-zinc-300">
+            <label className="grid gap-2 text-sm text-paper">
               {t("portrait")}
               <input
                 type="file"
@@ -552,12 +584,12 @@ export default function NewPlayerCharacterPage() {
                   <img
                     src={preview}
                     alt={t("portrait")}
-                    className="h-28 w-28 rounded object-cover"
+                    className="h-28 w-28 rounded-sm border border-rule object-cover"
                   />
                   <button
                     type="button"
                     onClick={() => void removePortrait()}
-                    className="text-xs text-red-300"
+                    className="text-xs font-semibold text-blood transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                   >
                     {t("removePortrait")}
                   </button>
@@ -568,13 +600,13 @@ export default function NewPlayerCharacterPage() {
         )}
         {step === 1 && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm text-zinc-300">
+            <label className="grid gap-2 text-sm text-paper">
               {t("origin")}
               <select
                 required
                 value={values.origin}
                 onChange={(event) => update("origin", event.target.value)}
-                className="rounded-md border border-zinc-700 bg-zinc-900 p-2"
+                className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
               >
                 <option value="">{t("selectOrigin")}</option>
                 {rules?.origins.map((origin) => (
@@ -584,7 +616,7 @@ export default function NewPlayerCharacterPage() {
                 ))}
               </select>
             </label>
-            <label className="grid gap-2 text-sm text-zinc-300">
+            <label className="grid gap-2 text-sm text-paper">
               {t("class")}
               <select
                 required
@@ -593,7 +625,7 @@ export default function NewPlayerCharacterPage() {
                   update("characterClass", event.target.value);
                   update("path", "");
                 }}
-                className="rounded-md border border-zinc-700 bg-zinc-900 p-2"
+                className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
               >
                 <option value="">{t("selectClass")}</option>
                 {rules?.classes.map((item) => (
@@ -604,13 +636,13 @@ export default function NewPlayerCharacterPage() {
               </select>
             </label>
             {availablePaths.length > 0 && (
-              <label className="grid gap-2 text-sm text-zinc-300">
+              <label className="grid gap-2 text-sm text-paper">
                 {t("path")}
                 <select
                   required
                   value={values.path}
                   onChange={(event) => update("path", event.target.value)}
-                  className="rounded-md border border-zinc-700 bg-zinc-900 p-2"
+                  className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                 >
                   <option value="">{t("selectPath")}</option>
                   {availablePaths.map((path) => (
@@ -621,12 +653,12 @@ export default function NewPlayerCharacterPage() {
                 </select>
               </label>
             )}
-            <label className="grid gap-2 text-sm text-zinc-300">
+            <label className="grid gap-2 text-sm text-paper">
               {t("nex")}
               <select
                 value={values.nex}
                 onChange={(event) => updateNex(Number(event.target.value))}
-                className="rounded-md border border-zinc-700 bg-zinc-900 p-2"
+                className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
               >
                 {nexOptions.map((nex) => (
                   <option key={nex} value={nex}>
@@ -640,7 +672,7 @@ export default function NewPlayerCharacterPage() {
         {step === 2 && (
           <div className="grid gap-8">
             <div>
-              <p className="mb-4 text-sm text-zinc-400">
+              <p className="mb-4 text-sm text-muted">
                 {t("attributeHelp", {
                   spent: attributeSpent,
                   budget: attributeBudget,
@@ -650,7 +682,7 @@ export default function NewPlayerCharacterPage() {
               </p>
               {attributeError && (
                 <p
-                  className="mb-4 rounded-md border border-red-900 bg-red-950/30 p-3 text-sm text-red-200"
+                  className="mb-4 rounded-sm border border-blood bg-ink p-3 text-sm text-blood"
                   role="alert"
                 >
                   {attributeError}
@@ -660,7 +692,7 @@ export default function NewPlayerCharacterPage() {
                 {attributes.map((key) => (
                   <label
                     key={key}
-                    className={`grid gap-2 rounded-lg border p-3 text-sm text-zinc-300 ${attributeErrorField === key ? "border-red-700" : "border-zinc-800"}`}
+                    className={`grid gap-2 rounded-sm border bg-ink/50 p-3 text-sm text-paper ${attributeErrorField === key ? "border-blood" : "border-rule"}`}
                   >
                     {t(`attribute.${key}`)}
                     <input
@@ -672,15 +704,15 @@ export default function NewPlayerCharacterPage() {
                         updateAttribute(key, Number(event.target.value))
                       }
                       aria-invalid={attributeErrorField === key || undefined}
-                      className="rounded bg-zinc-900 p-2"
+                      className="w-full rounded-sm border border-rule bg-dossier px-2 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                     />
                   </label>
                 ))}
               </div>
             </div>
             <SkillAndPowerSelection
-              skills={skills}
-              powers={powers}
+              skills={effectiveSkills}
+              powers={effectivePowers}
               grantedSkillNames={grantedSkillNames}
               choiceGroups={choiceGroups}
               freeSkillNames={freeSkillNames}
@@ -718,8 +750,8 @@ export default function NewPlayerCharacterPage() {
                 attributes.map((key) => [key, t(`attribute.${key}`)]),
               ) as Record<keyof CharacterAttributes, string>
             }
-            skills={skills}
-            powers={powers}
+            skills={effectiveSkills}
+            powers={effectivePowers}
             skillNames={Object.fromEntries(
               (rules?.skills ?? []).map((skill) => [skill.slug, skill.name]),
             )}
@@ -731,7 +763,10 @@ export default function NewPlayerCharacterPage() {
         )}
       </section>
       {error && (
-        <p className="rounded-md border border-red-900 bg-red-950/30 p-3 text-sm text-red-200">
+        <p
+          role="alert"
+          className="rounded-sm border border-blood bg-ink p-3 text-sm text-blood"
+        >
           {error}
         </p>
       )}
@@ -740,7 +775,7 @@ export default function NewPlayerCharacterPage() {
           type="button"
           onClick={() => setStep(Math.max(0, step - 1))}
           disabled={step === 0}
-          className="rounded-md px-4 py-2 text-sm text-zinc-400 disabled:opacity-30"
+          className="rounded-sm px-4 py-2 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:opacity-30"
         >
           {t("back")}
         </button>
@@ -748,14 +783,14 @@ export default function NewPlayerCharacterPage() {
           <button
             type="button"
             onClick={() => setStep(step + 1)}
-            className="rounded-md bg-zinc-800 px-4 py-2 text-sm text-white"
+            className="inline-flex min-h-10 items-center justify-center rounded-sm border border-rule bg-dossier px-4 py-2 text-sm font-semibold text-paper transition hover:border-hazard hover:bg-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           >
             {t("continue")}
           </button>
         ) : (
           <button
             disabled={saving}
-            className="rounded-md bg-red-700 px-4 py-2 text-sm font-semibold text-white"
+            className="inline-flex min-h-10 items-center justify-center rounded-sm border border-[#5b1b25] bg-blood-deep px-4 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? t("saving") : t("finalize")}
           </button>
@@ -777,13 +812,13 @@ function Field({
   required?: boolean;
 }) {
   return (
-    <label className="grid gap-2 text-sm text-zinc-300">
+    <label className="grid gap-2 text-sm text-paper">
       {label}
       <input
         required={required}
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="rounded-md border border-zinc-700 bg-zinc-900 p-2"
+        className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
       />
     </label>
   );
@@ -839,11 +874,11 @@ function SkillAndPowerSelection({
   const degreeFor = (name: string) =>
     skills.find((skill) => skill.name === name)?.degree ?? "trained";
   return (
-    <div className="grid gap-6 border-t border-zinc-800 pt-6 text-sm text-zinc-300">
+    <div className="grid gap-6 border-t border-rule pt-6 text-sm text-paper">
       <section className="grid gap-3">
         <div>
-          <h2 className="font-semibold text-zinc-100">{t("skills")}</h2>
-          <p className="text-zinc-500">
+          <h2 className="font-semibold text-paper">{t("skills")}</h2>
+          <p className="text-muted">
             {t("skillsHelp", {
               selected: skills.length,
               required: requiredSkillCount,
@@ -852,13 +887,12 @@ function SkillAndPowerSelection({
         </div>
         {grantedSkillNames.length > 0 && (
           <div className="grid gap-2">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+            <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted">
               {t("grantedSkills")}
             </p>
             {grantedSkillNames.map((name) => (
               <SkillRow
                 key={name}
-                name={name}
                 label={skillNames[name] ?? name}
                 checked
                 degree={degreeFor(name)}
@@ -878,7 +912,7 @@ function SkillAndPowerSelection({
           ).length;
           return (
             <div key={group.slug} className="grid gap-2">
-              <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+              <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted">
                 {t("skillChoiceGroup", {
                   group: group.slug,
                   selected: count,
@@ -888,7 +922,6 @@ function SkillAndPowerSelection({
               {group.skills.map((name) => (
                 <SkillRow
                   key={name}
-                  name={name}
                   label={skillNames[name] ?? name}
                   checked={selectedSkillNames.has(name)}
                   degree={degreeFor(name)}
@@ -907,7 +940,7 @@ function SkillAndPowerSelection({
         })}
         {freeSkillNames.length > 0 && (
           <div className="grid gap-2">
-            <p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">
+            <p className="font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted">
               {t("freeSkills", {
                 selected: selectedFreeCount,
                 required: freeSkillCount,
@@ -916,7 +949,6 @@ function SkillAndPowerSelection({
             {freeSkillNames.map((name) => (
               <SkillRow
                 key={name}
-                name={name}
                 label={skillNames[name] ?? name}
                 checked={selectedSkillNames.has(name)}
                 degree={degreeFor(name)}
@@ -935,8 +967,8 @@ function SkillAndPowerSelection({
         <p
           className={
             trainingUpgradeCount > trainingUpgradeLimit
-              ? "text-red-300"
-              : "text-zinc-500"
+              ? "text-blood"
+              : "text-muted"
           }
         >
           {t("trainingUpgrades", {
@@ -947,8 +979,8 @@ function SkillAndPowerSelection({
       </section>
       <section className="grid gap-3">
         <div>
-          <h2 className="font-semibold text-zinc-100">{t("powers")}</h2>
-          <p className="text-zinc-500">
+          <h2 className="font-semibold text-paper">{t("powers")}</h2>
+          <p className="text-muted">
             {t("powersHelp", {
               selected: powers.length,
               limit: powerSelectionLimit,
@@ -956,9 +988,9 @@ function SkillAndPowerSelection({
           </p>
         </div>
         {powerSelectionLimit === 0 ? (
-          <p className="text-zinc-500">{t("noPowerSlots")}</p>
+          <p className="text-muted">{t("noPowerSlots")}</p>
         ) : availablePowers.length === 0 ? (
-          <p className="text-zinc-500">{t("noPowers")}</p>
+          <p className="text-muted">{t("noPowers")}</p>
         ) : (
           availablePowers.map((power) => {
             const selection = powers.find((item) => item.name === power.slug);
@@ -967,7 +999,7 @@ function SkillAndPowerSelection({
             return (
               <label
                 key={power.slug}
-                className="flex flex-wrap items-center gap-3 rounded border border-zinc-800 p-3"
+                className="flex flex-wrap items-center gap-3 rounded-sm border border-rule bg-ink/50 p-3"
               >
                 <input
                   type="checkbox"
@@ -983,7 +1015,7 @@ function SkillAndPowerSelection({
                     onChange={(event) =>
                       onUpdatePowerRank(power.slug, Number(event.target.value))
                     }
-                    className="rounded bg-zinc-900 p-1"
+                    className="rounded-sm border border-rule bg-dossier p-1 text-xs text-paper"
                   >
                     {Array.from(
                       { length: power.maxRank },
@@ -1005,7 +1037,6 @@ function SkillAndPowerSelection({
 }
 
 function SkillRow({
-  name,
   label,
   checked,
   degree,
@@ -1015,7 +1046,6 @@ function SkillRow({
   onDegreeChange,
   t,
 }: {
-  name: string;
   label: string;
   checked: boolean;
   degree: CharacterSkill["degree"];
@@ -1026,7 +1056,7 @@ function SkillRow({
   t: ReturnType<typeof useTranslations>;
 }) {
   return (
-    <label className="flex flex-wrap items-center gap-3 rounded border border-zinc-800 p-3">
+    <label className="flex flex-wrap items-center gap-3 rounded-sm border border-rule bg-ink/50 p-3 text-paper">
       <input
         type="checkbox"
         checked={checked}
@@ -1041,7 +1071,7 @@ function SkillRow({
           onChange={(event) =>
             onDegreeChange(event.target.value as CharacterSkill["degree"])
           }
-          className="rounded bg-zinc-900 p-1"
+          className="rounded-sm border border-rule bg-dossier p-1 text-xs text-paper"
         >
           <option value="trained">{t("degree.trained")}</option>
           <option value="veteran" disabled={nex < 35}>
@@ -1086,8 +1116,8 @@ function Review({
   t: ReturnType<typeof useTranslations>;
 }) {
   return (
-    <div className="grid gap-6 text-sm text-zinc-300">
-      <p className="text-zinc-400">
+    <div className="grid gap-6 text-sm text-paper">
+      <p className="text-muted">
         {derived ? t("derivedHelp") : t("calculatingDerived")}
       </p>
       <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
@@ -1095,7 +1125,7 @@ function Review({
           <img
             src={preview}
             alt={t("portrait")}
-            className="h-28 w-28 rounded-lg object-cover"
+            className="h-28 w-28 rounded-sm border border-rule object-cover"
           />
         ) : null}
         <dl className="grid gap-3 sm:grid-cols-2">
@@ -1180,8 +1210,8 @@ function ReviewGroup({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-zinc-800 p-4">
-      <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-zinc-500">
+    <section className="rounded-sm border border-rule bg-ink/50 p-4">
+      <h2 className="mb-3 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-muted">
         {title}
       </h2>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">{children}</dl>
@@ -1192,35 +1222,10 @@ function ReviewGroup({
 function ReviewValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <dt className="text-xs text-zinc-500">{label}</dt>
-      <dd className="mt-1 text-zinc-100">{value}</dd>
+      <dt className="font-mono text-xs uppercase tracking-[0.12em] text-muted">
+        {label}
+      </dt>
+      <dd className="mt-1 text-paper">{value}</dd>
     </div>
-  );
-}
-
-function sameSkills(
-  current: CharacterSkill[],
-  next: CharacterSkill[],
-): boolean {
-  return (
-    current.length === next.length &&
-    current.every(
-      (skill, index) =>
-        skill.name === next[index]?.name &&
-        skill.degree === next[index]?.degree,
-    )
-  );
-}
-
-function samePowers(
-  current: CharacterSelection[],
-  next: CharacterSelection[],
-): boolean {
-  return (
-    current.length === next.length &&
-    current.every(
-      (power, index) =>
-        power.name === next[index]?.name && power.rank === next[index]?.rank,
-    )
   );
 }

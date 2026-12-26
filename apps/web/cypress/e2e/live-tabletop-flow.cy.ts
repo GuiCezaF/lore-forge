@@ -1,0 +1,484 @@
+type BypassProfile = "gm" | "player";
+
+type ApiUser = {
+  id: string;
+  name: string;
+  shortCode: string;
+};
+
+type CreatedCharacter = {
+  id: string;
+  name: string;
+  status: string;
+};
+
+const BYPASS_PROFILE = {
+  GM: "gm" as const,
+  PLAYER: "player" as const,
+};
+
+function getApiUrl(): string {
+  const value: unknown = Cypress.env("apiUrl");
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error("Cypress apiUrl environment variable is not configured");
+  }
+  return value;
+}
+
+function getBaseUrl(): string {
+  const value: unknown = Cypress.config("baseUrl");
+  return typeof value === "string" && value.length > 0
+    ? value
+    : "http://localhost:3001";
+}
+
+function loginWithProfile(profile: BypassProfile): void {
+  cy.clearCookies();
+  cy.request({
+    url: `${getApiUrl()}/auth/bypass?profile=${encodeURIComponent(profile)}`,
+    followRedirect: false,
+  }).then((response) => {
+    expect(response.status, "bypass redirect status").to.eq(302);
+    const location: unknown = response.headers.location;
+    if (typeof location !== "string" || location.length === 0) {
+      throw new Error("Auth bypass did not return a redirect location");
+    }
+    const redirectUrl = new URL(location, getBaseUrl());
+    cy.visit(`${redirectUrl.pathname}${redirectUrl.search}`);
+  });
+  cy.location("pathname").should("eq", "/home");
+}
+
+describe("live tabletop flow", () => {
+  it("runs the complete GM and player investigation session", () => {
+    cy.viewport(1440, 900);
+    const runId = Date.now();
+    const campaignName = `Caso E2E ${runId}`;
+    const campaignDescription = `Caso de teste ponta a ponta ${runId}`;
+    const monsterName = `Ameaça E2E ${runId}`;
+    const monsterDescription = `Ameaça estruturada do caso ${runId}`;
+    const monsterFear = `Enigma do sino ${runId}`;
+    const attackName = `Garras E2E ${runId}`;
+    const pcName = `Agente E2E ${runId}`;
+    const chatMessage = `Mensagem de mesa ${runId}`;
+    const tableFormula = "2d20+5";
+    const secretModifier = 100 + (runId % 800);
+    const secretFormula = `1d20+${secretModifier}`;
+    const clueLabel = `Rascunho privado ${runId}`;
+    const clueTitle = `Pista do sino ${runId}`;
+    const clueBody = `O sino tocou antes do amanhecer ${runId}.`;
+    const cluePrivateNote = `Nota privada do Mestre ${runId}`;
+    const state = {
+      campaignId: "",
+      playerShortCode: "",
+    };
+
+    loginWithProfile(BYPASS_PROFILE.GM);
+
+    cy.get('section[aria-label="Arquivos do quadro de investigação"]').within(
+      () => {
+        cy.contains("Campanhas").should("be.visible");
+        cy.contains("Fichas").should("be.visible");
+        cy.contains("Ameaças").should("be.visible");
+        cy.contains("Equipamentos").should("be.visible");
+      },
+    );
+
+    cy.visit("/campaigns");
+    cy.contains("h1", "Campanhas").should("be.visible");
+    cy.contains("Carregando…").should("not.exist");
+    cy.get("body").then(($body) => {
+      const isComposerOpen = $body
+        .find("form")
+        .toArray()
+        .some((form) => form.textContent?.includes("Nova campanha"));
+      if (!isComposerOpen) {
+        cy.contains("button", "Nova campanha").click();
+      }
+    });
+    cy.contains("form", "Nova campanha").within(() => {
+      cy.contains("label", /^Nome$/)
+        .find("input")
+        .type(campaignName);
+      cy.contains("label", /^Descrição$/)
+        .find("textarea")
+        .type(campaignDescription);
+      cy.contains("button", "Salvar").click();
+    });
+
+    cy.location("pathname")
+      .should("match", /^\/campaigns\/[0-9a-f-]+$/i)
+      .then((pathname) => {
+        const campaignId = pathname.split("/")[2] ?? "";
+        expect(campaignId, "created campaign id").not.to.eq("");
+        state.campaignId = campaignId;
+        cy.contains("p", "Central da Campanha · Dossiê de Mesa").should(
+          "be.visible",
+        );
+        cy.contains("h1", campaignName).should("be.visible");
+        cy.get(`a[href="/campaigns/${campaignId}/play"]`).should("be.visible");
+      });
+
+    cy.visit("/monsters");
+    cy.contains("button", "Novo monstro").click();
+    cy.get('form[aria-labelledby="monster-editor-heading"]').should(($form) => {
+      const rawJsonFields = $form
+        .find("input, textarea, select")
+        .filter((_, element) => {
+          const descriptor = [
+            element.id,
+            element.getAttribute("name") ?? "",
+            element.getAttribute("placeholder") ?? "",
+            element.getAttribute("aria-label") ?? "",
+          ].join(" ");
+          return /json/i.test(descriptor);
+        });
+      expect(rawJsonFields.length, "raw JSON fields").to.eq(0);
+      const rawJsonLabels = $form
+        .find("label")
+        .filter((_, element) => /json/i.test(element.textContent ?? ""));
+      expect(rawJsonLabels.length, "raw JSON labels").to.eq(0);
+    });
+    cy.get("#monster-name").should("be.visible");
+    cy.get("#monster-description").should("be.visible");
+    cy.get("#monster-hp-max").should("be.visible");
+    cy.get("#monster-fear-enigma").should("be.visible");
+
+    cy.get("#monster-name").type(monsterName);
+    cy.get("#monster-description").type(monsterDescription);
+    cy.get("#monster-hp-max").clear().type("30");
+    cy.get("#monster-hp-bloodied").clear().type("15");
+    cy.get("#monster-fear-enigma").type(monsterFear);
+    cy.contains("button", "Adicionar ataque").click();
+    cy.get("#monster-attack-name-0").type(attackName);
+    cy.get("#monster-attack-bonus-0").clear().type("8");
+    cy.get("#monster-attack-damage-0").clear().type("2d6+4");
+    cy.contains("button", "Criar monstro").click();
+    cy.contains("button", "Salvar alterações").should("be.visible");
+    cy.contains("button", monsterName).should("be.visible");
+
+    loginWithProfile(BYPASS_PROFILE.PLAYER);
+    cy.request<ApiUser>({
+      method: "GET",
+      url: `${getApiUrl()}/auth/me`,
+    }).then((response) => {
+      expect(response.status).to.eq(200);
+      state.playerShortCode = response.body.shortCode;
+      expect(state.playerShortCode).to.match(/^lf-/);
+    });
+    cy.request<CreatedCharacter>({
+      method: "POST",
+      url: `${getApiUrl()}/characters`,
+      body: {
+        name: pcName,
+        origin: "academico",
+        characterClass: "combatente",
+        path: null,
+        nex: 5,
+        agility: 2,
+        strength: 2,
+        intellect: 1,
+        presence: 2,
+        vigor: 2,
+        skills: [
+          { name: "ciencia" },
+          { name: "investigacao" },
+          { name: "luta" },
+          { name: "fortitude" },
+          { name: "atletismo" },
+          { name: "percepcao" },
+        ],
+        selections: [],
+        status: "active",
+      },
+    }).then((response) => {
+      expect(response.status).to.be.oneOf([200, 201]);
+      expect(response.body.status).to.eq("active");
+      expect(response.body.name).to.eq(pcName);
+    });
+    cy.visit("/characters");
+    cy.contains(pcName).should("be.visible");
+
+    loginWithProfile(BYPASS_PROFILE.GM);
+    cy.then(() => {
+      cy.visit(`/campaigns/${state.campaignId}`);
+    });
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.then(() => {
+      cy.get('input[aria-label="Convidar jogador"]').type(
+        state.playerShortCode,
+      );
+    });
+    cy.contains("button", "Convidar").click();
+    cy.contains("Convite enviado.").should("be.visible");
+
+    loginWithProfile(BYPASS_PROFILE.PLAYER);
+    cy.visit("/campaigns");
+    cy.contains("h2", "Convites pendentes").should("be.visible");
+    cy.contains("article", campaignName).within(() => {
+      cy.contains("button", "Aceitar").click();
+    });
+    cy.contains("Entrou na campanha.").should("be.visible");
+    cy.contains("a", campaignName).should("be.visible");
+    cy.contains("a", campaignName).click();
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.contains("h2", "Sua ficha ativa").should("be.visible");
+    cy.contains("button", `Usar ${pcName}`).click();
+    cy.contains("Ficha ativa vinculada à campanha.").should("be.visible");
+    cy.contains("a", pcName).should("be.visible");
+
+    loginWithProfile(BYPASS_PROFILE.GM);
+    cy.then(() => {
+      cy.visit(`/campaigns/${state.campaignId}/play`);
+    });
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.contains("button", "Iniciar sessão").click();
+    cy.contains("Sessão ativa").should("be.visible");
+    cy.contains("button", "Encerrar sessão").should("be.visible");
+    cy.get('input[placeholder="Escreva ou use /r 2d8+4"]').should("be.enabled");
+
+    cy.get("#play-panel-feed").within(() => {
+      cy.get('input[placeholder="Escreva ou use /r 2d8+4"]')
+        .clear()
+        .type(chatMessage);
+      cy.contains("button", "Enviar").click();
+      cy.contains('article[data-entry-kind="chat"]', chatMessage).should(
+        "be.visible",
+      );
+    });
+
+    cy.get("#play-panel-feed").within(() => {
+      cy.get('input[placeholder="Escreva ou use /r 2d8+4"]')
+        .clear()
+        .type(`/r ${tableFormula}`);
+      cy.contains("button", "Enviar").click();
+      cy.contains('article[data-entry-kind="dice-roll"]', tableFormula)
+        .should("be.visible")
+        .within(() => {
+          cy.contains("Total").should("be.visible");
+          cy.contains("Termos").should("be.visible");
+          cy.contains("li", /2d20\s*=\s*\d+/).should("be.visible");
+          cy.contains("li", "5 = 5").should("be.visible");
+        });
+    });
+
+    cy.get("#play-panel-feed").within(() => {
+      cy.contains("label", "Rolagem secreta (GM)")
+        .find('input[type="checkbox"]')
+        .check();
+      cy.get('input[placeholder="Escreva ou use /r 2d8+4"]')
+        .clear()
+        .type(`/r ${secretFormula}`);
+      cy.contains("button", "Enviar").click();
+      cy.contains('article[data-entry-kind="dice-roll"]', secretFormula)
+        .should("be.visible")
+        .within(() => {
+          cy.contains("GM-ONLY · RESTRITO").should("be.visible");
+        });
+      cy.contains("label", "Rolagem secreta (GM)")
+        .find('input[type="checkbox"]')
+        .uncheck();
+    });
+
+    cy.get("#play-panel-encounter").within(() => {
+      cy.contains("button", "Iniciar encontro").click();
+      cy.contains("h3", "Adicionar combatente").should("be.visible");
+      cy.get('select[aria-label="Tipo de combatente"]').select("pc");
+      cy.get('select[aria-label="Selecionar personagem"]').select(pcName);
+      cy.contains("button", "Adicionar combatente").click();
+      cy.get("ol li.play-combatant")
+        .should("have.length", 1)
+        .and("contain", pcName);
+      cy.get('select[aria-label="Tipo de combatente"]').select(
+        "monster-instance",
+      );
+      cy.get('select[aria-label="Selecionar monstro"]').select(monsterName);
+      cy.contains("button", "Adicionar combatente").click();
+      cy.get("ol li.play-combatant")
+        .should("have.length", 2)
+        .and("contain", monsterName);
+      cy.contains("li.play-combatant", monsterName).within(() => {
+        cy.contains(`${monsterName} #1`).should("be.visible");
+        cy.contains("Monstro").should("be.visible");
+        cy.contains("label", "PV visível para jogadores")
+          .find('input[type="checkbox"]')
+          .should("not.be.checked");
+        cy.get('input[type="number"]').should("have.value", "30");
+        cy.contains("Enigma do Medo").should("be.visible");
+        cy.contains(monsterFear).should("be.visible");
+        cy.contains("Ataques").should("be.visible");
+        cy.contains("button", attackName).should("be.visible");
+      });
+      cy.contains("button", "Rolar iniciativa").click();
+      cy.get("li.play-combatant").should(($cards) => {
+        expect($cards).to.have.length(2);
+        $cards.each((_, card) => {
+          expect(card.textContent ?? "").to.match(/Iniciativa: -?\d+/);
+        });
+      });
+      cy.contains("button", "Próximo turno").click();
+      cy.get('li.play-combatant[data-active="true"]')
+        .should("have.length", 1)
+        .and("contain", "Turno ativo");
+    });
+
+    cy.get('li.play-combatant[data-active="true"]').then(($active) => {
+      const previousActiveText = $active.text();
+      cy.contains("button", "Próximo turno").click();
+      cy.get('li.play-combatant[data-active="true"]').should(($next) => {
+        expect($next).to.have.length(1);
+        expect($next.text()).not.to.eq(previousActiveText);
+      });
+    });
+
+    cy.contains("li.play-combatant", monsterName).within(() => {
+      cy.contains("button", attackName).click();
+    });
+    cy.get('#play-panel-feed [data-damage="true"]')
+      .scrollIntoView()
+      .should("be.visible")
+      .and("contain", "2d6+4")
+      .and("contain", "Cortante");
+
+    cy.contains("a", "Voltar à campanha").scrollIntoView().click();
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.then(() => {
+      cy.get(`a[href="/campaigns/${state.campaignId}/clues"]`).click();
+    });
+    cy.contains("h1", "Gerenciar pistas").should("be.visible");
+    cy.contains("button", "Nova pista").click();
+    cy.contains("button", "Texto")
+      .should("have.attr", "aria-pressed", "true")
+      .and("be.visible");
+    cy.contains("label", /^Label privada$/)
+      .find("input")
+      .type(clueLabel);
+    cy.contains("label", /^Título da pista$/)
+      .find("input")
+      .type(clueTitle);
+    cy.contains("label", /^Notas privadas$/)
+      .find("textarea")
+      .type(cluePrivateNote);
+    cy.get(".clue-editor-content").should("be.visible").type(clueBody);
+    cy.contains("button", "Salvar pista").click();
+    cy.contains("button", clueTitle).should("be.visible");
+    cy.contains(clueLabel).should("be.visible");
+    cy.reload();
+    cy.contains("button", clueTitle).should("be.visible");
+    cy.contains("Sob custódia do Mestre").should("be.visible");
+
+    cy.then(() => {
+      cy.visit(`/campaigns/${state.campaignId}/play`);
+    });
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.get("#play-panel-sheet").within(() => {
+      cy.contains("h4", "Entregar pista").should("be.visible");
+      cy.get('select[aria-label="Pista"]').should("contain.text", clueLabel);
+      cy.get('select[aria-label="Personagem"]').select(pcName);
+      cy.contains("button", "Entregar pista").click();
+      cy.contains("Pista entregue.").should("exist");
+    });
+    cy.get('#play-panel-clue-board select[aria-label="Pista para publicar"]')
+      .should("exist")
+      .select(clueTitle, { force: true });
+    cy.get("#play-panel-clue-board").within(() => {
+      cy.contains("button", "Publicar selecionada").click();
+      cy.contains("li", clueTitle)
+        .should("be.visible")
+        .within(() => {
+          cy.contains("Publicada pelo Mestre").should("be.visible");
+          cy.contains("Texto").should("be.visible");
+        });
+    });
+
+    loginWithProfile(BYPASS_PROFILE.PLAYER);
+    cy.then(() => {
+      cy.visit(`/campaigns/${state.campaignId}`);
+    });
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.then(() => {
+      cy.get(`a[href="/campaigns/${state.campaignId}/play"]`).click();
+    });
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.contains("Sessão ativa").should("be.visible");
+
+    cy.get("#play-panel-feed").within(() => {
+      cy.contains('article[data-entry-kind="chat"]', chatMessage)
+        .scrollIntoView()
+        .should("be.visible");
+      cy.contains('article[data-entry-kind="dice-roll"]', tableFormula)
+        .scrollIntoView()
+        .should("be.visible");
+      cy.contains(secretFormula).should("not.exist");
+      cy.contains("GM-ONLY · RESTRITO").should("not.exist");
+      cy.contains("label", "Rolagem secreta (GM)").should("not.exist");
+    });
+
+    cy.get("#play-panel-clue-board").within(() => {
+      cy.contains("h3", clueTitle).should("be.visible");
+      cy.contains("Publicada pelo Mestre").should("be.visible");
+      cy.contains(clueLabel).should("not.exist");
+      cy.contains("Notas privadas").should("not.exist");
+      cy.contains("button", "Publicar selecionada").should("not.exist");
+      cy.get('select[aria-label="Pista para publicar"]').should("not.exist");
+      cy.get(`button[aria-label="Ler pista ${clueTitle}"]`).click();
+    });
+    cy.get("dialog.play-clue-dialog")
+      .should("be.visible")
+      .within(() => {
+        cy.contains(clueTitle).should("be.visible");
+        cy.contains(clueBody).should("be.visible");
+        cy.contains(clueLabel).should("not.exist");
+        cy.contains(cluePrivateNote).should("not.exist");
+        cy.contains("button", "Fechar").click();
+      });
+    cy.get("dialog.play-clue-dialog").should("not.exist");
+
+    cy.get("#play-panel-encounter").within(() => {
+      cy.contains("li.play-combatant", monsterName).within(() => {
+        cy.contains("Oculto").should("be.visible");
+        cy.contains("Enigma do Medo").should("not.exist");
+        cy.contains(monsterFear).should("not.exist");
+        cy.contains("Notas do Mestre").should("not.exist");
+        cy.contains("Ataques").should("not.exist");
+        cy.contains(attackName).should("not.exist");
+        cy.get("button").should("not.exist");
+      });
+      cy.get('select[aria-label="Tipo de combatente"]').should("not.exist");
+      cy.get("input").should("not.exist");
+      cy.contains("PV visível para jogadores").should("not.exist");
+    });
+    cy.contains("h4", "Notas privadas do Mestre").should("not.exist");
+    cy.contains("button", "Encerrar sessão").should("not.exist");
+    cy.contains("button", "Iniciar encontro").should("not.exist");
+    cy.contains("button", "Encerrar encontro").should("not.exist");
+    cy.contains("button", "Rolar iniciativa").should("not.exist");
+    cy.contains("button", "Próximo turno").should("not.exist");
+    cy.contains("button", "Adicionar combatente").should("not.exist");
+    cy.contains("button", "Entregar pista").should("not.exist");
+    cy.contains("button", "Publicar selecionada").should("not.exist");
+
+    loginWithProfile(BYPASS_PROFILE.GM);
+    cy.then(() => {
+      cy.visit(`/campaigns/${state.campaignId}/play`);
+    });
+    cy.contains("h1", campaignName).should("be.visible");
+    cy.contains("button", "Encerrar sessão").click();
+    cy.get("dialog[open]")
+      .should("be.visible")
+      .within(() => {
+        cy.contains("h2", "Encerrar sessão?").should("be.visible");
+        cy.contains(
+          "A sessão será encerrada e o feed ficará preservado como histórico.",
+        ).should("be.visible");
+        cy.contains("button", "Confirmar encerramento").click();
+      });
+    cy.contains("Sessão encerrada").should("be.visible");
+    cy.get("dialog[open]").should("not.exist");
+    cy.contains("button", "Encerrar sessão").should("not.exist");
+    cy.contains("button", "Iniciar sessão").should("be.visible");
+    cy.contains('article[data-entry-kind="chat"]', chatMessage)
+      .scrollIntoView()
+      .should("be.visible");
+  });
+});

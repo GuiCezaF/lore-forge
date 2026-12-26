@@ -6,16 +6,20 @@ The API is authoritative for rules, permissions, persistence, and game calculati
 
 ## Delivered features
 
-- Google OAuth authentication and secure JWT sessions.
-- Guided player-character creation with server-side rules validation.
-- Staged Permanent Sheet Data edits and separate Campaign State.
-- A single-GM campaign model, player invitations, and campaign-character lifecycle.
-- Independently created NPC Sheets that a GM attaches once to a campaign.
+- The **Quadro de Investigação (Mesa de Evidências)** design system across public and authenticated screens, anchored by `/home`, with canonical navigation and redirects from legacy `/jogador` and `/mestre` routes.
+- Google OAuth authentication and secure JWT sessions, plus non-production test-profile bypasses for end-to-end verification.
+- Guided player-character creation with server-side rules validation, Character Edit Drafts with conflict feedback, and separate Campaign State.
+- A single-GM campaign model with a Campaign Hub for invitations, active Campaign Character lifecycle, campaign editing, NPC attachment, Clue management, spectator access, and Play Session entry.
+- A structured Monster and Threat bestiary editor with validated Ordem Paranormal RPG 1.3 data, rollable attacks, no raw JSON editing, and system, user, and campaign scopes with campaign cloning.
+- Independently created NPC Sheets that a GM attaches once to a campaign, supporting narrative sheets and threat NPCs.
 - Revocable anonymous spectator links exposing only published campaign details.
+- A live Play Session over REST and Socket.IO with real-time Campaign State, chronological chat and dice feed, `/r` formulas, one-click attribute, skill, and attack rolls, and GM-only secret rolls computed by the authoritative Ordem Paranormal RPG 1.3 dice engine.
+- An Encounter tracker for PCs, threat NPCs, and independent monster instances with initiative, turn advancement, attack rolls, GM notes, and hidden-by-default HP with a safe Player projection.
 - Private image storage served through authenticated API routes.
-- Text and Image Campaign Clues with private, authorized image delivery.
+- Text and Image Campaign Clues with private labels and notes, authorized image delivery, Clue Board publishing, real-time clue alerts, and transactional custody and revocation cascades.
+- A Cypress end-to-end suite covering the public spectator boundary and the complete GM/Player live tabletop flow.
 
-Planned maps, dice rolling, and other future tabletop features are intentionally not described as delivered functionality.
+2D tactical maps (PixiJS), visual node-graph clue boards (React Flow), and other future tabletop features are not part of the delivered scope.
 
 ## Local setup
 

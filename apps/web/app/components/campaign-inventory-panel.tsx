@@ -125,30 +125,31 @@ export function CampaignInventoryPanel({
     await onChanged();
   }
   return (
-    <section className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-950 p-5">
-      <div>
-        <h2 className="font-serif text-xl text-zinc-100">Itens</h2>
-        <p className="mt-1 text-sm text-zinc-400">
+    <section className="evidence-dossier-surface space-y-4 rounded-sm p-5">
+      <header className="evidence-dossier-header border-b border-rule px-4 py-3">
+        <h2 className="font-display text-xl font-semibold text-paper">Itens</h2>
+        <p className="mt-1 text-sm text-muted">
           Carga: {inventory.load.used} / {inventory.load.capacity}
         </p>
         {inventory.load.isOverloaded && (
-          <p className="mt-2 rounded border border-amber-700 bg-amber-950/30 p-2 text-sm text-amber-200">
+          <p className="mt-2 rounded-sm border border-hazard bg-hazard-deep p-2 text-sm text-hazard">
             Sobrecarga: excesso de {inventory.load.excess}
           </p>
         )}
-      </div>
+      </header>
       <div className="grid gap-3 sm:grid-cols-2">
         {inventory.items.map((entry) => (
           <article
             key={entry.id}
-            className="rounded border border-zinc-800 p-3 text-sm text-zinc-300"
+            className="rounded-sm border border-rule bg-ink/50 p-3 text-sm text-paper"
           >
             <div className="flex justify-between gap-2">
-              <strong className="text-zinc-100">{entry.name}</strong>
+              <strong className="text-paper">{entry.name}</strong>
               {canManage && !isHistorical && (
                 <button
+                  type="button"
                   onClick={() => void remove(entry.id)}
-                  className="text-xs text-red-300"
+                  className="text-xs font-semibold text-blood transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                 >
                   Remover
                 </button>
@@ -163,7 +164,7 @@ export function CampaignInventoryPanel({
               <p className="mt-2 whitespace-pre-wrap">{entry.visibleNotes}</p>
             )}
             {entry.gmNotes !== undefined && (
-              <p className="mt-2 border-t border-zinc-800 pt-2 text-amber-200">
+              <p className="mt-2 border-t border-rule pt-2 text-hazard">
                 Somente Mestre: {entry.gmNotes || "—"}
               </p>
             )}
@@ -171,27 +172,25 @@ export function CampaignInventoryPanel({
         ))}
       </div>
       {inventory.items.length === 0 && (
-        <p className="text-sm text-zinc-500">Nenhum item no inventário.</p>
+        <p className="text-sm text-muted">Nenhum item no inventário.</p>
       )}
-      <div className="border-t border-zinc-800 pt-4">
-        <h3 className="font-serif text-lg text-zinc-100">Pistas</h3>
-        <p className="mt-1 text-sm text-zinc-500">
-          Não ocupam espaço de carga.
-        </p>
+      <div className="border-t border-rule pt-4">
+        <h3 className="font-display text-lg font-semibold text-paper">
+          Pistas
+        </h3>
+        <p className="mt-1 text-sm text-muted">Não ocupam espaço de carga.</p>
         {inventory.clues.length === 0 ? (
-          <p className="mt-3 text-sm text-zinc-500">
-            Nenhuma pista disponível.
-          </p>
+          <p className="mt-3 text-sm text-muted">Nenhuma pista disponível.</p>
         ) : (
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {inventory.clues.map((clue) => (
               <li key={clue.id}>
                 <Link
                   href={`/characters/${characterId}/clues/${clue.id}`}
-                  className="block rounded border border-zinc-800 p-3 text-sm text-zinc-200 hover:border-red-900"
+                  className="block rounded-sm border border-rule bg-ink/50 p-3 text-sm text-paper transition hover:border-blood focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                 >
                   <strong>{clue.title}</strong>
-                  <span className="mt-1 block text-xs text-zinc-500">
+                  <span className="mt-1 block text-xs text-muted">
                     {clue.style}
                   </span>
                 </Link>
@@ -201,14 +200,14 @@ export function CampaignInventoryPanel({
         )}
       </div>
       {isHistorical && canManage && (
-        <p className="text-sm text-zinc-500">Inventário somente leitura.</p>
+        <p className="text-sm text-muted">Inventário somente leitura.</p>
       )}
       {canManage && !isHistorical && (
         <form
           onSubmit={(event) => void submit(event)}
-          className="grid gap-2 rounded border border-zinc-800 p-3"
+          className="grid gap-2 rounded-sm border border-rule bg-ink/50 p-3"
         >
-          <div className="flex gap-3 text-sm">
+          <div className="flex gap-3 text-sm text-paper">
             <label>
               <input
                 type="radio"
@@ -233,7 +232,7 @@ export function CampaignInventoryPanel({
               onChange={(event) =>
                 setForm({ ...form, sourceItemId: event.target.value })
               }
-              className="rounded border border-zinc-700 bg-zinc-900 p-2 text-sm text-white"
+              className="w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
             >
               <option value="">Selecione um item</option>
               {catalog.map((item) => (
@@ -252,7 +251,7 @@ export function CampaignInventoryPanel({
                 onChange={(event) =>
                   setForm({ ...form, name: event.target.value })
                 }
-                className="rounded border border-zinc-700 bg-zinc-900 p-2 text-sm text-white"
+                className="w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
               />
               <input
                 required
@@ -264,7 +263,7 @@ export function CampaignInventoryPanel({
                 onChange={(event) =>
                   setForm({ ...form, spacePerUnit: Number(event.target.value) })
                 }
-                className="rounded border border-zinc-700 bg-zinc-900 p-2 text-sm text-white"
+                className="w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
               />
             </>
           )}
@@ -278,9 +277,9 @@ export function CampaignInventoryPanel({
             onChange={(event) =>
               setForm({ ...form, quantity: Number(event.target.value) })
             }
-            className="rounded border border-zinc-700 bg-zinc-900 p-2 text-sm text-white"
+            className="w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           />
-          <label className="text-sm">
+          <label className="text-sm text-paper">
             <input
               type="checkbox"
               checked={form.isEquipped}
@@ -297,7 +296,7 @@ export function CampaignInventoryPanel({
             onChange={(event) =>
               setForm({ ...form, visibleNotes: event.target.value })
             }
-            className="rounded border border-zinc-700 bg-zinc-900 p-2 text-sm text-white"
+            className="w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           />
           <textarea
             maxLength={10000}
@@ -306,10 +305,10 @@ export function CampaignInventoryPanel({
             onChange={(event) =>
               setForm({ ...form, gmNotes: event.target.value })
             }
-            className="rounded border border-zinc-700 bg-zinc-900 p-2 text-sm text-white"
+            className="min-h-24 w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           />
-          {error && <p className="text-sm text-red-300">{error}</p>}
-          <button className="rounded bg-red-700 px-3 py-2 text-sm text-white">
+          {error && <p className="text-sm text-blood">{error}</p>}
+          <button className="inline-flex min-h-10 items-center justify-center rounded-sm border border-[#5b1b25] bg-blood-deep px-3 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]">
             Adicionar item
           </button>
         </form>

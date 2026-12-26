@@ -89,7 +89,7 @@ export default function ProfilePage() {
     <div className={pageClassName}>
       <Link
         href="/home"
-        className="inline-flex items-center gap-1 text-xs uppercase tracking-[0.2em] text-zinc-500 hover:text-zinc-300"
+        className="inline-flex min-h-8 items-center gap-1 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
       >
         <ArrowLeft className="h-3 w-3" />
         Voltar
@@ -100,44 +100,42 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => setEditing(true)}
-            className="flex w-full items-center gap-4 rounded-2xl border border-zinc-900 bg-zinc-950/60 p-4 text-left transition hover:border-zinc-800"
+            className="flex w-full items-center gap-4 rounded-sm border border-rule bg-ink p-4 text-left transition hover:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           >
             {profile?.picture ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={profile.picture}
                 alt={profile.name}
-                className="h-14 w-14 rounded-2xl border border-zinc-800 object-cover"
+                className="h-14 w-14 rounded-sm border border-rule object-cover"
               />
             ) : (
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900 text-zinc-300">
+              <div className="flex h-14 w-14 items-center justify-center rounded-sm border border-rule bg-dossier text-muted">
                 <UserRound className="h-7 w-7" />
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <div className="text-lg font-semibold text-zinc-100">
+              <div className="text-lg font-semibold text-paper">
                 {profile?.name ?? "Carregando..."}
               </div>
-              <div className="truncate text-sm text-zinc-500">
+              <div className="truncate text-sm text-muted">
                 {profile?.email}
               </div>
             </div>
-            <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-zinc-500">
+            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.16em] text-muted">
               <Pencil className="h-3.5 w-3.5" />
               Editar
             </div>
           </button>
 
           <dl className="mt-6 space-y-4 text-sm">
-            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-              <dt className="text-zinc-500">Short code</dt>
-              <dd className="font-medium text-zinc-200">
-                {profile?.shortCode}
-              </dd>
+            <div className="flex items-center justify-between border-b border-rule/70 pb-3">
+              <dt className="text-muted">Short code</dt>
+              <dd className="font-medium text-paper">{profile?.shortCode}</dd>
             </div>
-            <div className="flex items-center justify-between border-b border-zinc-900 pb-3">
-              <dt className="text-zinc-500">Login</dt>
-              <dd className="font-medium text-zinc-200">{profile?.provider}</dd>
+            <div className="flex items-center justify-between border-b border-rule/70 pb-3">
+              <dt className="text-muted">Login</dt>
+              <dd className="font-medium text-paper">{profile?.provider}</dd>
             </div>
           </dl>
 
@@ -154,9 +152,7 @@ export default function ProfilePage() {
         <div className={`${surfaceClassName} p-6`}>
           {editing ? (
             <>
-              <h2 className="text-xl font-medium text-zinc-100">
-                Editar perfil
-              </h2>
+              <h2 className="text-xl font-medium text-paper">Editar perfil</h2>
               <form className="mt-6 space-y-4" onSubmit={saveProfile}>
                 <label className={fieldLabelClassName}>
                   <span className={fieldCaptionClassName}>Nome</span>
@@ -183,7 +179,7 @@ export default function ProfilePage() {
                       setPicture(profile?.picture ?? "");
                       setEditing(false);
                     }}
-                    className="text-xs uppercase tracking-[0.2em] text-zinc-500 hover:text-zinc-300"
+                    className="font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                   >
                     Cancelar
                   </button>
@@ -194,14 +190,14 @@ export default function ProfilePage() {
               </form>
             </>
           ) : (
-            <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-400">
+            <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-sm border border-dashed border-rule bg-ink/60 p-6 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rule bg-dossier text-muted">
                 <User className="h-5 w-5" />
               </div>
-              <h2 className="mt-4 text-xl font-medium text-zinc-100">
+              <h2 className="mt-4 text-xl font-medium text-paper">
                 Clique no nome ou na foto
               </h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-zinc-500">
+              <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
                 O perfil abre em modo de edição quando você usa o bloco superior
                 ou o atalho no cabeçalho.
               </p>

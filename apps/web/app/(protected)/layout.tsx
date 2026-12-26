@@ -8,6 +8,7 @@ import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
 import { LicenseDisclaimerFooter } from "@/app/components/app-ui";
+import { EvidenceBoardShell } from "@/app/components/evidence-board-shell";
 
 type AuthUser = {
   id: string;
@@ -31,6 +32,8 @@ export default function ProtectedLayout({
   const [loading, setLoading] = useState(true);
   const apiUrl = getBrowserApiUrl();
   const isEvidenceBoardHome = pathname === "/home";
+  const isPlayWorkspace = /^\/campaigns\/[^/]+\/play\/?$/.test(pathname);
+  const isFullBleedRoute = isEvidenceBoardHome || isPlayWorkspace;
 
   useEffect(() => {
     async function fetchUser() {
@@ -90,7 +93,7 @@ export default function ProtectedLayout({
   return (
     <div
       className={`flex min-h-screen flex-col font-sans text-paper ${
-        isEvidenceBoardHome ? "bg-[#050506]" : "bg-void"
+        isFullBleedRoute ? "bg-[#050506]" : "bg-void"
       }`}
     >
       <a
@@ -100,13 +103,7 @@ export default function ProtectedLayout({
         {t("skipToContent")}
       </a>
 
-      <header
-        className={`sticky top-0 z-50 border-b-2 border-double px-4 py-3 backdrop-blur-sm sm:px-6 ${
-          isEvidenceBoardHome
-            ? "border-[#5b1b25] bg-[#050506]/95"
-            : "border-rule bg-ink/95"
-        }`}
-      >
+      <header className="sticky top-0 z-50 border-b-2 border-double border-[#5b1b25] bg-[#050506]/95 px-4 py-3 backdrop-blur-sm sm:px-6">
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {!isEvidenceBoardHome ? (
             <>
@@ -195,10 +192,18 @@ export default function ProtectedLayout({
         className={`flex w-full flex-1 flex-col ${
           isEvidenceBoardHome
             ? "max-w-none bg-[#080708] p-0"
-            : "mx-auto max-w-7xl p-6 sm:p-8"
+            : "max-w-none bg-[#050506] p-0"
         }`}
       >
-        {children}
+        {isFullBleedRoute ? (
+          children
+        ) : (
+          <EvidenceBoardShell className="flex-1">
+            <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-1 flex-col p-4 sm:p-8">
+              {children}
+            </div>
+          </EvidenceBoardShell>
+        )}
       </main>
 
       {isEvidenceBoardHome ? null : (

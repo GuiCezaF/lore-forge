@@ -45,7 +45,7 @@ function ToolbarButton({
       aria-label={label}
       aria-pressed={isActive}
       onClick={onClick}
-      className={`rounded px-2 py-1 text-xs font-medium ${isActive ? "bg-red-700 text-white" : "text-zinc-300 hover:bg-zinc-800"}`}
+      className={`rounded-sm px-2 py-1 text-xs font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] ${isActive ? "bg-blood-deep text-paper" : "text-muted hover:bg-dossier hover:text-paper"}`}
     >
       {children}
     </button>
@@ -59,7 +59,7 @@ export function ClueEditor({ content, onChange }: ClueEditorProps) {
     content,
     editorProps: {
       attributes: {
-        class: "clue-editor-content min-h-80 p-4 text-zinc-100 outline-none",
+        class: "clue-editor-content min-h-80 p-4 text-paper outline-none",
       },
     },
     onUpdate: ({ editor: currentEditor }) => onChange(currentEditor.getJSON()),
@@ -67,16 +67,16 @@ export function ClueEditor({ content, onChange }: ClueEditorProps) {
 
   if (!editor)
     return (
-      <div className="min-h-80 animate-pulse rounded border border-zinc-800 bg-zinc-950" />
+      <div className="min-h-80 animate-pulse rounded-sm border border-rule bg-ink" />
     );
 
   const setHeading = (level: 1 | 2 | 3) =>
     editor.chain().focus().toggleHeading({ level }).run();
 
   return (
-    <div className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+    <div className="overflow-hidden rounded-sm border border-rule bg-ink">
       <div
-        className="flex flex-wrap gap-1 border-b border-zinc-800 p-2"
+        className="evidence-dossier-header flex flex-wrap gap-1 border-b border-rule p-2"
         role="toolbar"
         aria-label="Formatação da pista"
       >
@@ -151,7 +151,7 @@ export function ClueEditor({ content, onChange }: ClueEditorProps) {
           onChange={(event) =>
             editor.chain().focus().setTextAlign(event.target.value).run()
           }
-          className="rounded bg-zinc-900 px-2 py-1 text-xs text-zinc-300"
+          className="rounded-sm border border-rule bg-dossier px-2 py-1 text-xs text-paper"
         >
           <option value="left">À esquerda</option>
           <option value="center">Centralizado</option>

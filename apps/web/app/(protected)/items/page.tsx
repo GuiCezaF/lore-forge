@@ -27,10 +27,10 @@ export default function ItemsPage() {
   }, [apiUrl]);
 
   return (
-    <div className="flex flex-1 flex-col gap-6 py-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 py-4">
       <Link
         href="/home"
-        className="inline-flex items-center gap-1 text-xs uppercase tracking-[0.2em] text-zinc-500 hover:text-zinc-300"
+        className="inline-flex min-h-8 items-center gap-1 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
       >
         <ArrowLeft className="h-3 w-3" />
         Voltar
