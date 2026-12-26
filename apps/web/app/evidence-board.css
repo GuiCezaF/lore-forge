@@ -864,3 +864,51 @@ dialog.play-clue-dialog {
     scroll-behavior: auto !important;
   }
 }
+
+@media (min-width: 1024px) and (min-height: 700px) {
+  .evidence-home-viewport {
+    height: 100svh;
+    max-height: 100svh;
+    overflow: hidden;
+  }
+
+  .evidence-home-header {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .evidence-home-main {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .evidence-desk-shell {
+    height: 100%;
+    min-height: 0;
+    padding: 0.5rem 1rem 0.625rem;
+  }
+
+  .evidence-desk-board {
+    padding: 1rem 1.5rem;
+  }
+
+  .evidence-desk-header {
+    margin-bottom: 0.75rem;
+  }
+
+  .evidence-desk-grid {
+    gap: 1rem 3rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .evidence-desk-card {
+    min-height: 9.5rem;
+  }
+
+  .evidence-desk-license {
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+  }
+}

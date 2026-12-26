@@ -94,7 +94,7 @@ export default function ProtectedLayout({
     <div
       className={`flex min-h-screen flex-col font-sans text-paper ${
         isFullBleedRoute ? "bg-[#050506]" : "bg-void"
-      }`}
+      }${isEvidenceBoardHome ? " evidence-home-viewport" : ""}`}
     >
       <a
         href="#main-content"
@@ -103,7 +103,11 @@ export default function ProtectedLayout({
         {t("skipToContent")}
       </a>
 
-      <header className="sticky top-0 z-50 border-b-2 border-double border-[#5b1b25] bg-[#050506]/95 px-4 py-3 backdrop-blur-sm sm:px-6">
+      <header
+        className={`sticky top-0 z-50 border-b-2 border-double border-[#5b1b25] bg-[#050506]/95 px-4 py-3 backdrop-blur-sm sm:px-6${
+          isEvidenceBoardHome ? " evidence-home-header" : ""
+        }`}
+      >
         <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {!isEvidenceBoardHome ? (
             <>
@@ -191,7 +195,7 @@ export default function ProtectedLayout({
         id="main-content"
         className={`flex w-full flex-1 flex-col ${
           isEvidenceBoardHome
-            ? "max-w-none bg-[#080708] p-0"
+            ? "evidence-home-main max-w-none bg-[#080708] p-0"
             : "max-w-none bg-[#050506] p-0"
         }`}
       >

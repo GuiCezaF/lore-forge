@@ -17,7 +17,7 @@ export default async function Home({ searchParams }: HomeProps) {
 
   return (
     <EvidenceBoardShell className="min-h-screen">
-      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-10 sm:px-10">
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-6 sm:px-10 sm:py-8">
         <LandingHero
           authUrl={authUrl}
           bypassUrl={bypassUrl}

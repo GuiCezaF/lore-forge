@@ -74,6 +74,11 @@ describe("live tabletop flow", () => {
     };
 
     loginWithProfile(BYPASS_PROFILE.GM);
+    cy.window().then((win) => {
+      expect(win.document.documentElement.scrollHeight).to.be.lte(
+        win.innerHeight,
+      );
+    });
 
     cy.get('section[aria-label="Arquivos do quadro de investigação"]').within(
       () => {
@@ -85,6 +90,15 @@ describe("live tabletop flow", () => {
     );
 
     cy.visit("/campaigns");
+    cy.get("footer")
+      .should("be.visible")
+      .then(($footer) => {
+        const footer = $footer.get(0);
+        if (!footer) {
+          throw new Error("Expected the license footer to render");
+        }
+        expect(footer.getBoundingClientRect().height).to.be.lte(64);
+      });
     cy.contains("h1", "Campanhas").should("be.visible");
     cy.contains("Carregando…").should("not.exist");
     cy.get("body").then(($body) => {

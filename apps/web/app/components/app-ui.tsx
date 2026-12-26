@@ -286,26 +286,23 @@ export function LicenseDisclaimerFooter({
   return (
     <footer
       className={cx(
-        "border-t border-rule bg-ink px-6 py-6 text-xs text-muted",
+        "border-t border-[#2c1d21] bg-[#050506] px-4 py-1.5 text-center text-[11px] leading-snug text-muted",
         className,
       )}
     >
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-2 text-center sm:text-left">
-        <p className="font-semibold text-paper">{unofficialNotice}</p>
-        <p className="leading-relaxed">
-          {licenseNotice}{" "}
-          <a
-            href={licenseUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-paper underline decoration-rule underline-offset-4 transition hover:text-hazard hover:decoration-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-          >
-            {licenseLinkLabel}
-          </a>
-          .
-        </p>
-        <p className="leading-relaxed">{rightsNotice}</p>
-      </div>
+      <p className="mx-auto max-w-7xl">
+        <span className="font-semibold text-paper">{unofficialNotice}</span>{" "}
+        {licenseNotice}{" "}
+        <a
+          href={licenseUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-medium text-paper underline decoration-rule underline-offset-2 transition hover:text-hazard hover:decoration-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+        >
+          {licenseLinkLabel}
+        </a>
+        . {rightsNotice}
+      </p>
     </footer>
   );
 }

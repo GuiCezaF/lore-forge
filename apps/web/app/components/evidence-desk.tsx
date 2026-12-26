@@ -57,7 +57,7 @@ const EVIDENCE_PAPERS: EvidencePaper[] = [
     href: "/characters",
     icon: Fingerprint,
     paperClass: "border border-[#6d686b] bg-[#c2c0bf] text-[#1a191c]",
-    placementClass: "sm:mt-10 lg:mt-12",
+    placementClass: "sm:mt-10 lg:mt-4",
   },
   {
     id: "monsters",
@@ -70,7 +70,7 @@ const EVIDENCE_PAPERS: EvidencePaper[] = [
     icon: Skull,
     paperClass:
       "border border-[#7e3842] border-l-4 border-l-[#a51c2d] bg-[#bda9ab] text-[#241417]",
-    placementClass: "lg:-mt-2",
+    placementClass: "lg:mt-0",
   },
   {
     id: "items",
@@ -82,7 +82,7 @@ const EVIDENCE_PAPERS: EvidencePaper[] = [
     href: "/items",
     icon: Package,
     paperClass: "border border-[#5c6367] bg-[#aeb3b5] text-[#15191b]",
-    placementClass: "sm:mt-6 lg:mt-8",
+    placementClass: "sm:mt-6 lg:mt-3",
     hasTape: true,
   },
 ];
@@ -129,8 +129,8 @@ function LicenseLine({ compact = false }: { compact?: boolean }) {
   const t = useTranslations("license");
   return (
     <p
-      className={`border-t border-rule/40 text-center text-[11px] leading-relaxed text-muted/80 ${
-        compact ? "mt-3 pt-2" : "mt-8 pt-3"
+      className={`evidence-desk-license border-t border-rule/40 text-center text-[11px] leading-snug text-muted ${
+        compact ? "mt-4 pt-2" : "mt-8 pt-3"
       }`}
     >
       <span className="font-semibold text-paper">{t("unofficial")}</span>{" "}
@@ -252,8 +252,8 @@ export function EvidenceDesk() {
   }
 
   return (
-    <div className="prototype-board-shell relative flex min-h-[calc(100svh-4.5rem)] w-full flex-1 flex-col overflow-hidden bg-[#040405] px-3 pb-14 pt-3 sm:px-6 sm:pb-12 sm:pt-4 lg:px-8">
-      <div className="evidence-board-surface relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden border-[10px] border-[#1d1718] p-4 sm:p-6 lg:p-8">
+    <div className="prototype-board-shell evidence-desk-shell relative flex min-h-[calc(100svh-4.5rem)] w-full flex-1 flex-col overflow-hidden bg-[#040405] px-3 pb-14 pt-3 sm:px-6 sm:pb-12 sm:pt-4 lg:px-8">
+      <div className="evidence-board-surface evidence-desk-board relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden border-[10px] border-[#1d1718] p-4 sm:p-6 lg:p-8">
         {/* Corner metal frame brackets */}
         <span
           aria-hidden="true"
@@ -365,7 +365,7 @@ export function EvidenceDesk() {
         </svg>
 
         {/* Pinned case header strip */}
-        <header className="relative z-10 mb-6 flex flex-wrap items-start justify-between gap-4">
+        <header className="evidence-desk-header relative z-10 mb-6 flex flex-wrap items-start justify-between gap-4">
           <div className="relative max-w-xl rotate-[-0.8deg] border border-[#3d2b2e] bg-[#161113]/92 px-4 py-3 shadow-[0_10px_24px_rgba(0,0,0,0.75)]">
             <span
               aria-hidden="true"
@@ -409,7 +409,7 @@ export function EvidenceDesk() {
         {/* Pinned papers (the navigation buttons) */}
         <section
           aria-label="Arquivos do quadro de investigação"
-          className={`relative z-10 mx-auto grid w-full max-w-5xl flex-1 content-center gap-6 py-2 transition-opacity duration-300 sm:grid-cols-2 sm:gap-x-12 sm:gap-y-8 lg:gap-x-16 ${
+          className={`evidence-desk-grid relative z-10 mx-auto grid w-full max-w-5xl flex-1 content-center gap-6 py-2 transition-opacity duration-300 sm:grid-cols-2 sm:gap-x-12 sm:gap-y-8 lg:gap-x-16 ${
             tearingId !== null ? "opacity-75" : "opacity-100"
           }`}
         >
@@ -438,7 +438,7 @@ export function EvidenceDesk() {
                     )
                   }
                   onClick={(event) => handlePaperClick(event, item)}
-                  className={`prototype-evidence prototype-evidence--reveal group relative z-10 flex min-h-48 flex-col justify-between p-4 shadow-2xl shadow-black/80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ef5c69] ${
+                  className={`prototype-evidence prototype-evidence--reveal evidence-desk-card group relative z-10 flex min-h-48 flex-col justify-between p-4 shadow-2xl shadow-black/80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ef5c69] ${
                     item.paperClass
                   } ${isTearing ? "pointer-events-none invisible" : ""}`}
                 >
@@ -467,7 +467,7 @@ export function EvidenceDesk() {
           })}
         </section>
 
-        <div className="relative z-10 mt-4">
+        <div className="relative z-10">
           <LicenseLine compact />
         </div>
       </div>
