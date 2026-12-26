@@ -2,7 +2,7 @@ import path from 'node:path';
 import { config as loadDotEnvFile } from 'dotenv';
 import { z } from 'zod';
 
-const DEFAULT_NODE_ENV = 'development';
+const DEFAULT_NODE_ENV = 'production';
 const DEFAULT_PORT = 3000;
 const DEFAULT_API_BASE_URL = 'http://localhost:3000';
 const DEFAULT_FRONTEND_BASE_URL = 'http://localhost:3001';

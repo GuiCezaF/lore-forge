@@ -32,7 +32,7 @@ import { UsersService } from '../users/users.service';
 import type { IAuthSessionRepository } from './auth-session.repository.interface';
 import type { AuthSessionRecord } from './auth-session.types';
 import { InMemoryAuthSessionRepository } from './infrastructure/in-memory-auth-session.repository';
-import { buildHandoffToken, verifyHandoffToken } from './auth-handoff';
+import { buildHandoffToken, consumeHandoffToken } from './auth-handoff';
 import { buildSessionCookieOptions, hasSplitOrigins } from './auth-cookies';
 import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
@@ -128,7 +128,7 @@ export class AuthService {
     accessToken: string;
     refreshToken: string;
   }): string {
-    const handoffToken = buildHandoffToken(session, this.getJwtSecret());
+    const handoffToken = buildHandoffToken(session);
     const redirectUrl = new URL(
       '/auth/callback',
       this.getPrimaryFrontendBaseUrl(),
@@ -142,19 +142,21 @@ export class AuthService {
     accessToken: string;
     refreshToken: string;
   }> {
-    let claims;
-    try {
-      claims = verifyHandoffToken(handoffToken, this.getJwtSecret());
-    } catch {
+    const session = consumeHandoffToken(handoffToken);
+    if (!session) {
       throw new UnauthorizedException('Invalid handoff token');
     }
 
-    const user = await this.verifyAccessToken(claims.accessToken);
-    return {
-      user,
-      accessToken: claims.accessToken,
-      refreshToken: claims.refreshToken,
-    };
+    try {
+      const user = await this.verifyAccessToken(session.accessToken);
+      return {
+        user,
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+      };
+    } catch {
+      throw new UnauthorizedException('Invalid handoff token');
+    }
   }
 
   buildGoogleLogin(): { authorizationUrl: string; oauthStateCookie: string } {
@@ -175,7 +177,7 @@ export class AuthService {
       throw new UnauthorizedException('Missing OAuth state cookie');
     }
 
-    let parsedState;
+    let parsedState: ReturnType<typeof verifyOAuthState>;
     try {
       parsedState = verifyOAuthState(oauthStateValue, this.getJwtSecret());
     } catch {
@@ -186,7 +188,9 @@ export class AuthService {
       throw new UnauthorizedException('OAuth state mismatch');
     }
 
-    let profilePayload;
+    let profilePayload: Awaited<
+      ReturnType<typeof exchangeGoogleCodeForProfile>
+    >;
     try {
       profilePayload = await exchangeGoogleCodeForProfile({
         clientId: this.getGoogleClientId(),
@@ -226,8 +230,8 @@ export class AuthService {
       default: {
         sub: 'mock-dev-id-123',
         email: 'investigator@loreforge.local',
-        name: 'Arthur Cervero',
-        picture: 'https://avatar.vercel.sh/arthur',
+        name: 'Investigador Local',
+        picture: 'https://avatar.vercel.sh/investigador',
       },
     } as const;
     const mockProfile = profiles[profile ?? 'default'];
@@ -314,10 +318,13 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token version mismatch');
     }
 
-    await this.getSessionRepository().revokeByRefreshTokenHash(
+    const revoked = await this.getSessionRepository().revokeByRefreshTokenHash(
       session.refreshTokenHash,
       new Date().toISOString(),
     );
+    if (!revoked) {
+      throw new UnauthorizedException('Refresh token revoked');
+    }
 
     return this.createSession(user);
   }
@@ -359,14 +366,24 @@ export class AuthService {
     }
   }
 
-  async verifyAccessToken(token: string): Promise<AuthUser> {
-    let claims: AccessTokenClaims;
+  async verifyAccessTokenClaims(token: string): Promise<{
+    user: AuthUser;
+    exp: number;
+    tokenVersion: number;
+  }> {
+    let claims: AccessTokenClaims & { exp: number };
     try {
-      claims = verifyJwt<AccessTokenClaims>(token, this.getJwtSecret());
+      claims = verifyJwt<AccessTokenClaims & { exp: number }>(
+        token,
+        this.getJwtSecret(),
+      );
     } catch {
       throw new UnauthorizedException('Invalid access token');
     }
     if (claims.tokenType !== 'access') {
+      throw new UnauthorizedException('Invalid access token');
+    }
+    if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) {
       throw new UnauthorizedException('Invalid access token');
     }
 
@@ -376,6 +393,15 @@ export class AuthService {
       throw new UnauthorizedException('Token version mismatch');
     }
 
+    return {
+      user,
+      exp: claims.exp,
+      tokenVersion: claims.tokenVersion,
+    };
+  }
+
+  async verifyAccessToken(token: string): Promise<AuthUser> {
+    const { user } = await this.verifyAccessTokenClaims(token);
     return user;
   }
 
@@ -393,7 +419,10 @@ export class AuthService {
       session.refreshToken,
       buildSessionCookieOptions(REFRESH_TOKEN_LIFETIME_SECONDS),
     );
-    res.clearCookie(OAUTH_STATE_COOKIE, { path: '/' });
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: '/',
+      domain: this.getEnvironment().COOKIE_DOMAIN || undefined,
+    });
   }
 
   clearAuthCookies(res: Response): void {

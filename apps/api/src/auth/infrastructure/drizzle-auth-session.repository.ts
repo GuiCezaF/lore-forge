@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { DATABASE } from '../../database/database.constants';
 import type { Database } from '../../database/database.types';
 import { authSessions } from '../../database/schema';
@@ -51,11 +51,18 @@ export class DrizzleAuthSessionRepository implements IAuthSessionRepository {
   async revokeByRefreshTokenHash(
     refreshTokenHash: string,
     revokedAt: string,
-  ): Promise<void> {
-    await this.db
+  ): Promise<boolean> {
+    const [revoked] = await this.db
       .update(authSessions)
       .set({ revokedAt })
-      .where(eq(authSessions.refreshTokenHash, refreshTokenHash));
+      .where(
+        and(
+          eq(authSessions.refreshTokenHash, refreshTokenHash),
+          isNull(authSessions.revokedAt),
+        ),
+      )
+      .returning({ id: authSessions.id });
+    return Boolean(revoked);
   }
 
   async revokeByUserId(userId: string, revokedAt: string): Promise<void> {

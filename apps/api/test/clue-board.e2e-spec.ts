@@ -15,6 +15,7 @@ import {
   campaignMembers,
   characters,
   clueBoardEntries,
+  sessionFeedEntries,
 } from '../src/database/schema';
 import { R2_OBJECT_STORAGE } from '../src/r2/r2.constants';
 import type { R2ObjectStorage } from '../src/r2/r2-object-storage';
@@ -502,6 +503,123 @@ describe('Clue Board & Archive (e2e)', () => {
     const receivedImage = await p1ImageGranted;
     expect(isRecord(receivedImage)).toBe(true);
     expect('gmLabel' in (receivedImage as Record<string, unknown>)).toBe(false);
+  });
+
+  it('persists safe clue-event feed entries during active play sessions', async () => {
+    const clueId = await createTextClue(
+      campaignId,
+      'FEED_TOP_SECRET_LABEL',
+      'Pista do Feed',
+    );
+    const started = await request(app.getHttpServer())
+      .post(`/campaigns/${campaignId}/play-sessions`)
+      .set('Authorization', `Bearer ${gmToken}`)
+      .send({})
+      .expect(201);
+    const sessionId = getString(started.body, 'id');
+
+    try {
+      const deliverEvent = p1Socket.waitFor(
+        'session:feed-entry',
+        (payload) =>
+          isRecord(payload) &&
+          payload.sessionId === sessionId &&
+          payload.kind === 'clue-event' &&
+          payload.visibility === 'table',
+      );
+      await request(app.getHttpServer())
+        .put(`/campaigns/${campaignId}/clues/${clueId}/custody`)
+        .set('Authorization', `Bearer ${gmToken}`)
+        .send({ action: 'deliver', toCharacterId: p1CharId })
+        .expect(200);
+      const deliveredEvent = asRecord(await deliverEvent);
+      expect(deliveredEvent.message).toBe(
+        'Pista "Pista do Feed" entregue a Agente Um.',
+      );
+      expect(JSON.stringify(deliveredEvent)).not.toContain(
+        'FEED_TOP_SECRET_LABEL',
+      );
+      expect(JSON.stringify(deliveredEvent)).not.toContain(
+        'Nota privada secreta',
+      );
+
+      const deliveredRows = await database
+        .select()
+        .from(sessionFeedEntries)
+        .where(eq(sessionFeedEntries.sessionId, sessionId));
+      const clueDeliverRows = deliveredRows.filter(
+        (row) => row.kind === 'clue-event',
+      );
+      expect(clueDeliverRows).toHaveLength(1);
+      expect(clueDeliverRows[0]?.message).toBe(
+        'Pista "Pista do Feed" entregue a Agente Um.',
+      );
+      const deliverPayload = asRecord(clueDeliverRows[0]?.payload);
+      expect(deliverPayload).toEqual({
+        action: 'deliver',
+        clueId,
+        clueKind: 'text',
+        title: 'Pista do Feed',
+        toCharacterId: p1CharId,
+      });
+      expect(Object.keys(deliverPayload).sort()).toEqual([
+        'action',
+        'clueId',
+        'clueKind',
+        'title',
+        'toCharacterId',
+      ]);
+      expect('gmLabel' in deliverPayload).toBe(false);
+      expect('privateNotes' in deliverPayload).toBe(false);
+
+      const transferEvent = p2Socket.waitFor(
+        'session:feed-entry',
+        (payload) =>
+          isRecord(payload) &&
+          payload.sessionId === sessionId &&
+          payload.kind === 'clue-event',
+      );
+      await request(app.getHttpServer())
+        .put(`/campaigns/${campaignId}/clues/${clueId}/custody`)
+        .set('Authorization', `Bearer ${gmToken}`)
+        .send({
+          action: 'transfer',
+          fromCharacterId: p1CharId,
+          toCharacterId: p2CharId,
+        })
+        .expect(200);
+      await transferEvent;
+
+      const transferredRows = await database
+        .select()
+        .from(sessionFeedEntries)
+        .where(eq(sessionFeedEntries.sessionId, sessionId));
+      const clueTransferRows = transferredRows.filter(
+        (row) => row.kind === 'clue-event',
+      );
+      expect(clueTransferRows).toHaveLength(2);
+      const transferRow = clueTransferRows.find(
+        (row) => asRecord(row.payload).action === 'transfer',
+      );
+      expect(transferRow).toBeDefined();
+      expect(transferRow?.message).toBe(
+        'Pista "Pista do Feed" transferida para Agente Dois.',
+      );
+      expect(transferRow?.payload).toEqual({
+        action: 'transfer',
+        clueId,
+        clueKind: 'text',
+        title: 'Pista do Feed',
+        toCharacterId: p2CharId,
+      });
+      expect(transferRow?.payload).not.toHaveProperty('gmLabel');
+      expect(transferRow?.payload).not.toHaveProperty('privateNotes');
+    } finally {
+      await request(app.getHttpServer())
+        .post(`/campaigns/${campaignId}/play-sessions/${sessionId}/end`)
+        .set('Authorization', `Bearer ${gmToken}`)
+        .expect(200);
+    }
   });
 
   it('streams granted image clues privately through inventory', async () => {

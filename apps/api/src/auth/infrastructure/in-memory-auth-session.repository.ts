@@ -4,31 +4,33 @@ import type { IAuthSessionRepository } from '../auth-session.repository.interfac
 export class InMemoryAuthSessionRepository implements IAuthSessionRepository {
   private readonly sessions = new Map<string, AuthSessionRecord>();
 
-  async create(session: AuthSessionRecord): Promise<void> {
+  create(session: AuthSessionRecord): Promise<void> {
     this.sessions.set(session.refreshTokenHash, session);
+    return Promise.resolve();
   }
 
-  async findByRefreshTokenHash(
+  findByRefreshTokenHash(
     refreshTokenHash: string,
   ): Promise<AuthSessionRecord | null> {
-    return this.sessions.get(refreshTokenHash) ?? null;
+    return Promise.resolve(this.sessions.get(refreshTokenHash) ?? null);
   }
 
-  async revokeByRefreshTokenHash(
+  revokeByRefreshTokenHash(
     refreshTokenHash: string,
     revokedAt: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const session = this.sessions.get(refreshTokenHash);
-    if (!session) {
-      return;
+    if (!session || session.revokedAt) {
+      return Promise.resolve(false);
     }
     this.sessions.set(refreshTokenHash, {
       ...session,
       revokedAt,
     });
+    return Promise.resolve(true);
   }
 
-  async revokeByUserId(userId: string, revokedAt: string): Promise<void> {
+  revokeByUserId(userId: string, revokedAt: string): Promise<void> {
     for (const [hash, session] of this.sessions.entries()) {
       if (session.userId === userId) {
         this.sessions.set(hash, {
@@ -37,5 +39,6 @@ export class InMemoryAuthSessionRepository implements IAuthSessionRepository {
         });
       }
     }
+    return Promise.resolve();
   }
 }

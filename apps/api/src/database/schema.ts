@@ -15,6 +15,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { ItemEquipmentData } from '../items/item-equipment-data';
 import type { MonsterThreatData } from '../monsters/monster-threat-data';
 
 export type UserRole = 'user' | 'admin';
@@ -983,7 +984,10 @@ export const items = pgTable(
     name: text('name').notNull(),
     description: text('description'),
     space: integer('space').notNull().default(0),
-    data: jsonb('data').notNull().$type<Record<string, unknown>>().default({}),
+    data: jsonb('data')
+      .notNull()
+      .$type<ItemEquipmentData | Record<string, unknown>>()
+      .default({}),
     imageAssetId: uuid('image_asset_id').references(() => mediaAssets.id, {
       onDelete: 'set null',
     }),

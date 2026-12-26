@@ -11,7 +11,11 @@ import {
   userRoom,
 } from './play-session-rooms';
 
-export type SessionRevocationReason = 'removed' | 'campaign-deleted' | 'logout';
+export type SessionRevocationReason =
+  | 'removed'
+  | 'campaign-deleted'
+  | 'logout'
+  | 'account-deleted';
 
 const REVOKE_DISCONNECT_DELAY_MS = 25;
 

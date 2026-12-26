@@ -18,6 +18,7 @@ import {
   campaigns,
   campaignCharacterStates,
   characters,
+  mediaAssets,
   users,
   type CampaignMemberRole,
   npcAbilities,
@@ -38,6 +39,7 @@ import type {
   UpdateCampaignDto,
 } from './campaigns.dto';
 import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
+import { isUuid } from '../play-sessions/play-sessions.validation';
 
 @Injectable()
 export class CampaignsService {
@@ -303,18 +305,49 @@ export class CampaignsService {
       throw new ForbiddenException('Only the GM can edit the campaign');
     }
 
+    const payload = this.parseUpdateCampaignBody(body);
+    let coverImageAssetId = access.campaign.coverImageAssetId;
+    if (payload.coverImageAssetId !== undefined) {
+      if (payload.coverImageAssetId === null) {
+        coverImageAssetId = null;
+      } else {
+        const [asset] = await this.db
+          .select({
+            id: mediaAssets.id,
+            ownerUserId: mediaAssets.ownerUserId,
+            campaignId: mediaAssets.campaignId,
+          })
+          .from(mediaAssets)
+          .where(
+            and(
+              eq(mediaAssets.id, payload.coverImageAssetId),
+              isNull(mediaAssets.deletedAt),
+            ),
+          );
+        if (!asset) {
+          throw new NotFoundException('Cover image asset not found');
+        }
+        if (asset.ownerUserId !== userId && asset.campaignId !== campaignId) {
+          throw new ForbiddenException('Cover image asset is not accessible');
+        }
+        coverImageAssetId = payload.coverImageAssetId;
+      }
+    }
+
     const [updated] = await this.db
       .update(campaigns)
       .set({
-        name: body.name?.trim() ?? access.campaign.name,
+        name:
+          payload.name === undefined
+            ? access.campaign.name
+            : payload.name.trim(),
         description:
-          body.description === undefined
+          payload.description === undefined
             ? access.campaign.description
-            : body.description?.trim() || null,
-        coverImageAssetId:
-          body.coverImageAssetId === undefined
-            ? access.campaign.coverImageAssetId
-            : body.coverImageAssetId,
+            : payload.description === null
+              ? null
+              : payload.description.trim() || null,
+        coverImageAssetId,
         updatedAt: new Date().toISOString(),
       })
       .where(eq(campaigns.id, campaignId))
@@ -659,6 +692,39 @@ export class CampaignsService {
       campaignId,
       userId,
     );
+  }
+
+  private parseUpdateCampaignBody(body: UpdateCampaignDto): UpdateCampaignDto {
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      throw new BadRequestException('Corpo da campanha inválido');
+    }
+    const { name, description, coverImageAssetId } = body;
+    if (name !== undefined) {
+      if (
+        typeof name !== 'string' ||
+        name.trim().length < 1 ||
+        name.trim().length > 200
+      ) {
+        throw new BadRequestException(
+          'Campaign name must be between 1 and 200 characters',
+        );
+      }
+    }
+    if (
+      description !== undefined &&
+      description !== null &&
+      typeof description !== 'string'
+    ) {
+      throw new BadRequestException('Invalid campaign description');
+    }
+    if (
+      coverImageAssetId !== undefined &&
+      coverImageAssetId !== null &&
+      !isUuid(coverImageAssetId)
+    ) {
+      throw new BadRequestException('coverImageAssetId must be a UUID');
+    }
+    return { name, description, coverImageAssetId };
   }
 
   private async getCampaignAccess(

@@ -81,5 +81,20 @@ describe('UsersService', () => {
         service.findPublicByShortCode(created.shortCode),
       ).rejects.toThrow(NotFoundException);
     });
+
+    it('increments token version and revokes realtime sessions on delete', async () => {
+      const created = await service.upsertGoogleUser(googleProfile);
+      const revokeUser = jest.fn();
+      const serviceWithRealtime = new UsersService(repo, undefined, {
+        revokeUser,
+      } as never);
+
+      await serviceWithRealtime.deleteAccount(created.id);
+
+      const deleted = await repo.findById(created.id);
+      expect(deleted?.tokenVersion).toBe(created.tokenVersion + 1);
+      expect(deleted?.deletedAt).toEqual(expect.any(String));
+      expect(revokeUser).toHaveBeenCalledWith(created.id, 'account-deleted');
+    });
   });
 });
