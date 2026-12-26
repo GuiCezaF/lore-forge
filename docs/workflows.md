@@ -4,7 +4,7 @@ LoreForge uses a single Campaign GM and invitation-only Campaign Players. Anonym
 
 ## Interface and navigation
 
-Every public and authenticated screen follows the **Quadro de Investigação (Mesa de Evidências)** design system: framed dark board surfaces, dossier panels, editorial mastheads, stamp badges, accessible focus states, and mobile-first responsive layouts. `/home` is the canonical evidence board linking to Campaigns, Characters, Monsters, and Items; legacy `/jogador` and `/mestre` routes redirect to `/characters` and `/campaigns`.
+Every public and authenticated screen follows the **Quadro de Investigação (Mesa de Evidências)** design system: framed dark board surfaces, an investigation-board navbar (`Início`, `Campanhas`, `Fichas`, `Ameaças`, `Equipamentos`), multi-page physical dossier folders for Characters, NPCs, Monsters, and Equipment (zero raw JSON), a connected SVG-thread Campaign Creation Board, one-click **Jogar** buttons, accessible focus states, and mobile-first responsive layouts. `/home` is the canonical evidence board linking to Campaigns, Characters, Monsters, and Items; legacy `/jogador` and `/mestre` routes redirect to `/characters` and `/campaigns`.
 
 ## Guided Character Creation
 

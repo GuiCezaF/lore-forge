@@ -17,6 +17,55 @@ export type Character = {
   updatedAt: string;
 };
 
+export type ItemEquipmentType =
+  | "weapon"
+  | "protection"
+  | "general"
+  | "paranormal"
+  | "ammunition"
+  | "accessory";
+
+export type ItemCategory = 0 | 1 | 2 | 3 | 4;
+
+export type ItemWeaponStats = {
+  proficiency: string;
+  grip: string;
+  range: string;
+  damageFormula: string;
+  damageType: string;
+  criticalThreshold: number;
+  criticalMultiplier: number;
+};
+
+export type ItemProtectionStats = {
+  defenseBonus: number;
+  penalty: number;
+  notes: string;
+};
+
+export type ItemParanormalStats = {
+  element: ParanormalElement;
+  costPe: number;
+  activation: string;
+  sideEffect: string;
+};
+
+export type ItemEffectEntry = {
+  name: string;
+  summary: string;
+};
+
+export type ItemEquipmentData = {
+  schemaVersion: 1;
+  equipmentType: ItemEquipmentType;
+  category: ItemCategory;
+  weapon?: ItemWeaponStats;
+  protection?: ItemProtectionStats;
+  paranormal?: ItemParanormalStats;
+  effects: ItemEffectEntry[];
+  notes: string;
+};
+
 export type Item = {
   id: string;
   ownerUserId: string | null;
@@ -27,7 +76,7 @@ export type Item = {
   name: string;
   description?: string | null;
   space: number;
-  data: Record<string, unknown>;
+  data: ItemEquipmentData | Record<string, unknown>;
   imageAssetId?: string | null;
   locked: boolean;
   deletedAt?: string | null;

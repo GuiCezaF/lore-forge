@@ -247,14 +247,14 @@ describe("CharacterDetailPage", () => {
     });
     fireEvent.click(buildJumpButtons[0]);
     expect(
-      screen.getByRole("tab", { name: "Perícias e poderes" }),
+      screen.getByRole("tab", { name: /Perícias e poderes/i }),
     ).toHaveAttribute("aria-selected", "true");
 
     const sheetJumpButtons = screen.getAllByRole("button", {
       name: "Ir para Ficha",
     });
     fireEvent.click(sheetJumpButtons[0]);
-    expect(screen.getByRole("tab", { name: "Ficha" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /Ficha/i })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -270,18 +270,18 @@ describe("CharacterDetailPage", () => {
     expect(campaignLink).toHaveAttribute("href", "/campaigns/camp-1");
   });
 
-  it("preserves sheet tabs state rituals and inventory", async () => {
+  it("preserves sheet tabs state rituals and inventory inside the physical dossier", async () => {
     mockCharacterApis();
-    renderWithIntl(<CharacterDetailPage />);
+    const { container } = renderWithIntl(<CharacterDetailPage />);
 
-    expect(await screen.findByText("Helena Duarte")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Helena Duarte" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("PV máximos")).toBeInTheDocument();
     expect(screen.getByText("22")).toBeInTheDocument();
     expect(screen.getByText("18 / 22")).toBeInTheDocument();
-    expect(screen.getByText("Decadência")).toBeInTheDocument();
-    expect(screen.getByText("Lanterna Tática")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Perícias e poderes" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Perícias e poderes/i }));
     await waitFor(() =>
       expect(
         screen.getByRole("heading", { name: "Perícias" }),
@@ -290,9 +290,21 @@ describe("CharacterDetailPage", () => {
     expect(
       screen.getByRole("heading", { name: "Poderes" }),
     ).toBeInTheDocument();
+    expect(container.querySelector(".dossier-turn-leaf")).toHaveAttribute(
+      "data-turn-direction",
+      "forward",
+    );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Descrição e histórico" }));
+    fireEvent.click(
+      screen.getByRole("tab", { name: /Descrição e histórico/i }),
+    );
     expect(screen.getByDisplayValue("Pesquisadora")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Ex-docente")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Virar canto para próxima página" }),
+    );
+    expect(screen.getByText("Decadência")).toBeInTheDocument();
+    expect(screen.getByText("Lanterna Tática")).toBeInTheDocument();
   });
 });

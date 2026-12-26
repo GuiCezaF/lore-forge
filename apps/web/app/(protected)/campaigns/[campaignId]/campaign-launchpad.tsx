@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { PlayCampaignButton } from "@/app/components/play-campaign-button";
 import {
   StampBadge,
   primaryButtonClassName,
@@ -40,16 +41,13 @@ export function CampaignLaunchpad({
             {isSessionActive ? t("sessionHintActive") : t("sessionHintIdle")}
           </p>
         </div>
-        <Link
-          href={`/campaigns/${campaign.id}/play`}
-          className={primaryButtonClassName}
-        >
-          {isSessionActive
-            ? t("enterSession")
-            : isGm
-              ? t("startSession")
-              : t("openTable")}
-        </Link>
+        <PlayCampaignButton
+          campaignId={campaign.id}
+          isGm={isGm}
+          isSessionActive={isSessionActive}
+          label={isGm ? t("startSession") : t("openTable")}
+          activeLabel={t("enterSession")}
+        />
       </article>
 
       <article

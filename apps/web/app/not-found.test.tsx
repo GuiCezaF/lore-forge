@@ -26,5 +26,11 @@ describe("NotFound page", () => {
     expect(container.innerHTML).toContain("#080709");
     expect(container.innerHTML).toContain("#1d1718");
     expect(container.innerHTML).not.toContain("zinc-");
+
+    const footer = screen.getByRole("contentinfo");
+    expect(footer.querySelector("a")).toHaveAttribute(
+      "href",
+      "https://ordemparanormal.com.br/licenca",
+    );
   });
 });

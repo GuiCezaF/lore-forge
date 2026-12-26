@@ -111,13 +111,12 @@ describe("live tabletop flow", () => {
       }
     });
     cy.contains("form", "Nova campanha").within(() => {
-      cy.contains("label", /^Nome$/)
-        .find("input")
-        .type(campaignName);
-      cy.contains("label", /^Descrição$/)
-        .find("textarea")
-        .type(campaignDescription);
-      cy.contains("button", "Salvar").click();
+      cy.contains("Nó 01").should("be.visible");
+      cy.contains("Nó 02").should("be.visible");
+      cy.contains("Nó 03").should("be.visible");
+      cy.get("#campaign-board-name").type(campaignName);
+      cy.get("#campaign-board-description").type(campaignDescription);
+      cy.contains("button", "Criar Campanha").click();
     });
 
     cy.location("pathname")
@@ -130,8 +129,26 @@ describe("live tabletop flow", () => {
           "be.visible",
         );
         cy.contains("h1", campaignName).should("be.visible");
-        cy.get(`a[href="/campaigns/${campaignId}/play"]`).should("be.visible");
+        cy.contains("button", "Jogar").should("be.visible");
       });
+
+    cy.visit("/items");
+    cy.contains(
+      "nav[aria-label='Navegação principal'] a",
+      "Equipamentos",
+    ).should("have.attr", "aria-current", "page");
+    cy.contains("button", "Novo dossiê").click();
+    cy.contains("Pág. 01 / 03").should("be.visible");
+    cy.contains("JSON").should("not.exist");
+    cy.get("#item-name").type(`Kit E2E ${runId}`);
+    cy.contains("button", "Próxima página").click();
+    cy.contains("Pág. 02 / 03").should("be.visible");
+    cy.contains("button", "Próxima página").click();
+    cy.contains("Pág. 03 / 03").should("be.visible");
+    cy.contains("button", "Criar Equipamento").click();
+    cy.contains("h2", "Editar Equipamento").should("be.visible");
+    cy.contains("button", /Pág\. 03/i).click();
+    cy.contains("button", "Salvar Dossiê").should("be.visible");
 
     cy.visit("/monsters");
     cy.contains("button", "Novo monstro").click();
@@ -153,21 +170,23 @@ describe("live tabletop flow", () => {
         .filter((_, element) => /json/i.test(element.textContent ?? ""));
       expect(rawJsonLabels.length, "raw JSON labels").to.eq(0);
     });
-    cy.get("#monster-name").should("be.visible");
-    cy.get("#monster-description").should("be.visible");
-    cy.get("#monster-hp-max").should("be.visible");
-    cy.get("#monster-fear-enigma").should("be.visible");
-
-    cy.get("#monster-name").type(monsterName);
-    cy.get("#monster-description").type(monsterDescription);
-    cy.get("#monster-hp-max").clear().type("30");
+    cy.get("#monster-name").should("be.visible").type(monsterName);
+    cy.get("#monster-description")
+      .should("be.visible")
+      .type(monsterDescription);
+    cy.contains("button", /Pág\. 02/i).click();
+    cy.get("#monster-hp-max").should("be.visible").clear().type("30");
     cy.get("#monster-hp-bloodied").clear().type("15");
-    cy.get("#monster-fear-enigma").type(monsterFear);
+    cy.get("#monster-fear-enigma").should("be.visible").type(monsterFear);
+    cy.contains("button", /Pág\. 03/i).click();
     cy.contains("button", "Adicionar ataque").click();
     cy.get("#monster-attack-name-0").type(attackName);
     cy.get("#monster-attack-bonus-0").clear().type("8");
     cy.get("#monster-attack-damage-0").clear().type("2d6+4");
+    cy.contains("button", /Pág\. 04/i).click();
     cy.contains("button", "Criar monstro").click();
+    cy.contains("h2", "Editar monstro").should("be.visible");
+    cy.contains("button", /Pág\. 04/i).click();
     cy.contains("button", "Salvar alterações").should("be.visible");
     cy.contains("button", monsterName).should("be.visible");
 
@@ -233,8 +252,10 @@ describe("live tabletop flow", () => {
       cy.contains("button", "Aceitar").click();
     });
     cy.contains("Entrou na campanha.").should("be.visible");
-    cy.contains("a", campaignName).should("be.visible");
-    cy.contains("a", campaignName).click();
+    cy.contains("Carregando…").should("not.exist");
+    cy.contains("article", campaignName).within(() => {
+      cy.contains("a", "Abrir dossiê").click();
+    });
     cy.contains("h1", campaignName).should("be.visible");
     cy.contains("h2", "Sua ficha ativa").should("be.visible");
     cy.contains("button", `Usar ${pcName}`).click();
@@ -411,7 +432,7 @@ describe("live tabletop flow", () => {
     });
     cy.contains("h1", campaignName).should("be.visible");
     cy.then(() => {
-      cy.get(`a[href="/campaigns/${state.campaignId}/play"]`).click();
+      cy.get(`a[href="/campaigns/${state.campaignId}/play"]`).first().click();
     });
     cy.contains("h1", campaignName).should("be.visible");
     cy.contains("Sessão ativa").should("be.visible");

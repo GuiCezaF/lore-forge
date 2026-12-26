@@ -15,6 +15,7 @@ import {
   type PlaySessionSummary,
   type PlayState,
   type PresenceEvent,
+  type SessionRevokedEvent,
 } from "@/lib/play-session-socket";
 import {
   collectSheetCandidates,
@@ -573,12 +574,51 @@ export function usePlaySession(campaignId: string) {
       void loadBoard();
     };
 
-    const handleRevoked = (): void => {
+    let isDisposed = false;
+    let isRefreshingToken = false;
+
+    const lockRevoked = (): void => {
       isRevokedRef.current = true;
       setConnectionStatus("revoked");
       setIsRevoked(true);
       socket.disableReconnect();
       socket.disconnect();
+    };
+
+    const handleRevoked = (event: SessionRevokedEvent): void => {
+      if (event.reason !== "token-expired") {
+        lockRevoked();
+        return;
+      }
+      if (isRefreshingToken || isRevokedRef.current) {
+        return;
+      }
+      isRefreshingToken = true;
+      setConnectionStatus("reconnecting");
+      socket.disconnect();
+
+      void fetch(`${apiUrl}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      })
+        .then((response) => {
+          if (isDisposed || isRevokedRef.current) {
+            return;
+          }
+          if (!response.ok) {
+            lockRevoked();
+            return;
+          }
+          socket.connect();
+        })
+        .catch(() => {
+          if (!isDisposed && !isRevokedRef.current) {
+            lockRevoked();
+          }
+        })
+        .finally(() => {
+          isRefreshingToken = false;
+        });
     };
 
     const handleError = (event: PlaySessionErrorEvent): void => {
@@ -604,6 +644,7 @@ export function usePlaySession(campaignId: string) {
     socket.connect();
 
     return () => {
+      isDisposed = true;
       if (!isRevokedRef.current) {
         socket.emitLeave(campaignId);
       }
@@ -611,6 +652,7 @@ export function usePlaySession(campaignId: string) {
       socket.disconnect();
     };
   }, [
+    apiUrl,
     campaignId,
     loadBoard,
     loadEncounter,

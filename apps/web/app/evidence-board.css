@@ -912,3 +912,85 @@ dialog.play-clue-dialog {
     padding-top: 0.5rem;
   }
 }
+
+/* ===== AD-007 Navbar Rail ===== */
+.evidence-nav-rail {
+  border-bottom: 2px solid #5b1b25;
+  background-color: #0e0b0d;
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 2.5%), transparent 60%),
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 24%) 0 1px,
+      transparent 1px 16px
+    );
+  box-shadow:
+    0 10px 24px rgb(0 0 0 / 72%),
+    inset 0 -1px 0 rgb(255 255 255 / 6%);
+}
+
+.evidence-nav-brand {
+  border: 1px solid #5b1b25;
+  background: #14100e;
+  box-shadow: 2px 2px 0 #040405;
+}
+
+.evidence-nav-tab {
+  position: relative;
+}
+
+.evidence-nav-tab--active {
+  background: rgb(157 29 43 / 22%);
+  font-weight: 700;
+}
+
+.evidence-nav-tab--active::before {
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 9999px;
+  background: #e55c4f;
+  transform: translateX(-50%);
+  content: "";
+  pointer-events: none;
+}
+
+.evidence-stamp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  border: 1px solid #5b1b25;
+  border-radius: 2px;
+  background: #9d1d2b;
+  color: #ffffff;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 #040405;
+  transition:
+    background-color 160ms ease,
+    transform 120ms ease;
+}
+
+.evidence-stamp-button:hover:not(:disabled) {
+  background: #7f1522;
+}
+
+.evidence-stamp-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.evidence-stamp-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .evidence-nav-rail *,
+  .evidence-stamp-button {
+    animation: none !important;
+    transition: none !important;
+  }
+}

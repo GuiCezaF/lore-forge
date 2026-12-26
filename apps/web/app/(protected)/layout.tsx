@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Compass, Home as HomeIcon, LogOut, User } from "lucide-react";
+import {
+  Compass,
+  FolderOpen,
+  Home as HomeIcon,
+  LogOut,
+  Package,
+  Skull,
+  User,
+  Users,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Toaster } from "sonner";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
@@ -19,6 +28,12 @@ type AuthUser = {
   plan: string;
 };
 
+function isActiveNavigationPath(pathname: string, href: string): boolean {
+  return (
+    pathname === href || (href !== "/home" && pathname.startsWith(`${href}/`))
+  );
+}
+
 export default function ProtectedLayout({
   children,
 }: {
@@ -34,6 +49,13 @@ export default function ProtectedLayout({
   const isEvidenceBoardHome = pathname === "/home";
   const isPlayWorkspace = /^\/campaigns\/[^/]+\/play\/?$/.test(pathname);
   const isFullBleedRoute = isEvidenceBoardHome || isPlayWorkspace;
+  const navigationItems = [
+    { href: "/home", label: t("home"), Icon: HomeIcon },
+    { href: "/campaigns", label: t("campaigns"), Icon: FolderOpen },
+    { href: "/characters", label: t("characters"), Icon: Users },
+    { href: "/monsters", label: t("monsters"), Icon: Skull },
+    { href: "/items", label: t("items"), Icon: Package },
+  ];
 
   useEffect(() => {
     async function fetchUser() {
@@ -104,55 +126,64 @@ export default function ProtectedLayout({
       </a>
 
       <header
-        className={`sticky top-0 z-50 border-b-2 border-double border-[#5b1b25] bg-[#050506]/95 px-4 py-3 backdrop-blur-sm sm:px-6${
+        className={`evidence-nav-rail sticky top-0 z-50 px-4 py-3 sm:px-6${
           isEvidenceBoardHome ? " evidence-home-header" : ""
         }`}
       >
-        <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-nowrap items-center gap-2 sm:gap-4">
           {!isEvidenceBoardHome ? (
             <>
-              <div className="flex items-center gap-4 sm:gap-6">
-                <Link
-                  href="/home"
-                  className="flex min-h-10 items-center gap-2 transition-opacity hover:opacity-90"
-                >
-                  <Compass
-                    className="h-5 w-5 shrink-0 text-blood"
-                    aria-hidden="true"
-                  />
-                  <span className="font-display text-xl font-bold tracking-tight text-paper">
-                    Lore<span className="text-blood">Forge</span>
-                  </span>
-                </Link>
-              </div>
+              <Link
+                href="/home"
+                className="evidence-nav-brand flex min-h-10 shrink-0 items-center gap-2 rounded-sm px-2 transition-opacity hover:opacity-95"
+              >
+                <Compass
+                  className="h-5 w-5 shrink-0 text-[#e7b9bd]"
+                  aria-hidden="true"
+                />
+                <span className="font-display text-xl font-bold tracking-tight text-[#f2e9e8]">
+                  Lore<span className="text-[#e7b9bd]">Forge</span>
+                </span>
+              </Link>
 
               <nav
                 aria-label={t("primaryNav")}
-                className="order-3 flex w-full items-center gap-2 overflow-x-auto border-t border-rule/60 pt-1 font-mono text-xs uppercase tracking-wider text-muted sm:order-none sm:mr-auto sm:ml-4 sm:w-auto sm:border-t-0 sm:pt-0"
+                className="evidence-nav-tabs flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto whitespace-nowrap border-0 p-0 font-mono text-xs uppercase tracking-wider"
               >
-                <Link
-                  href="/home"
-                  className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-sm border border-transparent px-3 text-muted transition hover:border-rule hover:bg-dossier hover:text-paper"
-                >
-                  <HomeIcon
-                    className="h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>{t("home")}</span>
-                </Link>
+                {navigationItems.map(({ href, label, Icon }) => {
+                  const isActive = isActiveNavigationPath(pathname, href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`evidence-nav-tab inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-sm border-b-2 px-3 py-2 transition-colors ${
+                        isActive
+                          ? "evidence-nav-tab--active border-[#9d1d2b] text-white"
+                          : "border-transparent text-[#c7bcb5] hover:bg-[#9d1d2b]/15 hover:text-white"
+                      }`}
+                    >
+                      <Icon
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span>{label}</span>
+                    </Link>
+                  );
+                })}
               </nav>
             </>
           ) : null}
 
           <div
-            className={`flex items-center gap-3 ${
+            className={`evidence-nav-account flex shrink-0 items-center gap-2 sm:gap-3 ${
               isEvidenceBoardHome ? "ml-auto" : ""
             }`}
           >
             {user ? (
               <Link
                 href="/profile?edit=1"
-                className="flex min-h-10 items-center gap-3 rounded-sm border border-transparent px-2 py-1 transition hover:border-rule hover:bg-dossier"
+                className="evidence-nav-badge flex min-h-10 items-center gap-2 rounded-sm border border-transparent px-2 py-1 transition hover:border-[#5b1b25] hover:bg-[#14100e]"
               >
                 {user.picture ? (
                   // External OAuth avatar URLs come from arbitrary provider hosts.
@@ -160,18 +191,21 @@ export default function ProtectedLayout({
                   <img
                     src={user.picture}
                     alt={user.name}
-                    className="h-8 w-8 rounded-sm border border-rule object-cover"
+                    className="h-8 w-8 rounded-sm border border-[#5b1b25] object-cover"
                   />
                 ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-sm border border-rule bg-dossier text-muted">
-                    <User className="h-4 w-4" aria-hidden="true" />
+                  <div
+                    className="flex h-8 w-8 items-center justify-center rounded-sm border border-[#5b1b25] bg-[#14100e] text-[#c7bcb5]"
+                    aria-hidden="true"
+                  >
+                    <User className="h-4 w-4" />
                   </div>
                 )}
-                <div className="hidden flex-col border-l border-rule/60 pl-3 text-left md:flex">
-                  <span className="text-sm font-semibold text-paper">
+                <div className="hidden flex-col border-l border-[#5b1b25] pl-2 text-left md:flex">
+                  <span className="text-sm font-semibold text-[#f2e9e8]">
                     {user.name}
                   </span>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-muted">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#c7bcb5]">
                     {t("investigator")}
                   </span>
                 </div>
@@ -182,7 +216,7 @@ export default function ProtectedLayout({
               type="button"
               onClick={handleLogout}
               aria-label={t("logout")}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-rule bg-dossier px-3 text-xs font-semibold text-paper transition hover:border-blood hover:bg-ink hover:text-blood"
+              className="evidence-stamp-button inline-flex min-h-10 items-center gap-1.5 rounded-sm border border-[#5b1b25] bg-[#9d1d2b] px-3 text-xs font-semibold text-white transition hover:bg-[#7f1522]"
             >
               <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">{t("logout")}</span>

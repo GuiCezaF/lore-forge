@@ -515,9 +515,13 @@ describe("CampaignHubPage", () => {
 
     expect(await screen.findByText("Sinos da Serra")).toBeInTheDocument();
     expect(screen.getByText("Sessão ativa")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Entrar na sessão" }),
-    ).toHaveAttribute("href", "/campaigns/camp-1/play");
+    const enterLinks = screen.getAllByRole("link", {
+      name: "Entrar na sessão",
+    });
+    expect(enterLinks.length).toBeGreaterThanOrEqual(1);
+    for (const link of enterLinks) {
+      expect(link).toHaveAttribute("href", "/campaigns/camp-1/play");
+    }
     expect(screen.getByText("Quadro disponível")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Abrir quadro de pistas" }),

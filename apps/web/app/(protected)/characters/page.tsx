@@ -107,7 +107,7 @@ export default function CharactersPage() {
   const renderCharacter = (character: Character) => (
     <article
       key={character.id}
-      className="evidence-dossier-surface p-5 transition hover:border-blood"
+      className="evidence-dossier-surface dossier-card-folder p-5 transition hover:border-blood"
     >
       <Link href={`/characters/${character.id}`}>
         <div className="flex items-center justify-between">

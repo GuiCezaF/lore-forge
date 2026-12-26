@@ -189,7 +189,13 @@ export type CampaignStateUpdatedEvent = {
 export type SessionRevokedEvent = {
   campaignId?: string;
   userId?: string;
-  reason: "removed" | "campaign-deleted" | "logout" | string;
+  reason:
+    | "removed"
+    | "campaign-deleted"
+    | "logout"
+    | "token-expired"
+    | "account-deleted"
+    | string;
 };
 
 export type PlaySessionErrorEvent = {

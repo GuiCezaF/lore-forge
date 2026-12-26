@@ -9,21 +9,17 @@ import {
 } from "react";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { PlayCampaignButton } from "@/app/components/play-campaign-button";
 import {
   EditorialMasthead,
   HazardBanner,
   PageBackLink,
   StampBadge,
   dangerButtonClassName,
-  fieldCaptionClassName,
-  fieldLabelClassName,
-  inputClassName,
   pageClassName,
-  primaryButtonClassName,
   secondaryButtonClassName,
-  surfaceClassName,
-  textareaClassName,
 } from "@/app/components/app-ui";
+import { CampaignEditForm } from "./campaign-edit-form";
 import { useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
@@ -260,7 +256,13 @@ export default function CampaignHubPage() {
     <main className={`${pageClassName} mx-auto w-full max-w-6xl`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageBackLink href="/campaigns">{tHub("backToDirectory")}</PageBackLink>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PlayCampaignButton
+            campaignId={campaign.id}
+            isGm={isGm}
+            isSessionActive={campaign.playSession.status === "active"}
+            variant="compact"
+          />
           {isGm ? (
             <>
               <button
@@ -363,53 +365,24 @@ export default function CampaignHubPage() {
       ) : null}
 
       {isGm && isEditing ? (
-        <form
+        <CampaignEditForm
+          name={editForm.name}
+          description={editForm.description}
+          labels={{
+            name: t("name"),
+            descriptionLabel: t("descriptionLabel"),
+            cancel: t("cancel"),
+            save: t("save"),
+          }}
+          onNameChange={(value) =>
+            setEditForm((current) => ({ ...current, name: value }))
+          }
+          onDescriptionChange={(value) =>
+            setEditForm((current) => ({ ...current, description: value }))
+          }
+          onCancel={() => setIsEditing(false)}
           onSubmit={(event) => void handleSaveEdit(event)}
-          className={`${surfaceClassName} space-y-4 p-6`}
-        >
-          <label className={fieldLabelClassName}>
-            <span className={fieldCaptionClassName}>{t("name")}</span>
-            <input
-              type="text"
-              required
-              value={editForm.name}
-              onChange={(event) =>
-                setEditForm((current) => ({
-                  ...current,
-                  name: event.target.value,
-                }))
-              }
-              className={inputClassName}
-            />
-          </label>
-          <label className={fieldLabelClassName}>
-            <span className={fieldCaptionClassName}>
-              {t("descriptionLabel")}
-            </span>
-            <textarea
-              value={editForm.description}
-              onChange={(event) =>
-                setEditForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-              className={textareaClassName}
-            />
-          </label>
-          <div className="flex flex-wrap justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setIsEditing(false)}
-              className={secondaryButtonClassName}
-            >
-              {t("cancel")}
-            </button>
-            <button type="submit" className={primaryButtonClassName}>
-              {t("save")}
-            </button>
-          </div>
-        </form>
+        />
       ) : null}
 
       <CampaignLaunchpad

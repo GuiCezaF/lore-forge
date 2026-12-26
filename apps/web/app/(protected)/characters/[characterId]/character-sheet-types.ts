@@ -42,7 +42,7 @@ export const resourceDefinitions = [
   },
 ] as const;
 
-export type CharacterTabKey = "sheet" | "build" | "description";
+export type CharacterTabKey = "sheet" | "build" | "description" | "campaign";
 export type Attributes = Record<(typeof attributeKeys)[number], number>;
 export type Skill = { name: string; degree: "trained" | "veteran" | "expert" };
 export type Power = { name: string; rank: number };

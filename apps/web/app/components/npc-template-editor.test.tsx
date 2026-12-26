@@ -266,6 +266,7 @@ describe("NpcSheetEditor and NPC edit routes", () => {
     expect(screen.getByDisplayValue("Grito Abissal")).toBeInTheDocument();
     expect(screen.getByLabelText("Tamanho")).toHaveValue("large");
 
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 03/i }));
     fireEvent.click(screen.getByRole("button", { name: /Adicionar ataque/i }));
     fireEvent.change(screen.getByLabelText("Nome do ataque 2"), {
       target: { value: "Mordida" },
@@ -343,6 +344,7 @@ describe("NpcSheetEditor and NPC edit routes", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 03/i }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     const alert = await screen.findByRole("alert");

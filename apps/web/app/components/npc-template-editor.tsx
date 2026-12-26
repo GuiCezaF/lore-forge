@@ -12,12 +12,11 @@ import {
   fieldLabelClassName,
   inputClassName,
   pageClassName,
-  primaryButtonClassName,
   secondaryButtonClassName,
   selectClassName,
-  surfaceClassName,
   textareaClassName,
 } from "@/app/components/app-ui";
+import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import { useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
@@ -54,6 +53,7 @@ export function NpcSheetEditor({
   const [saveError, setSaveError] = useState(false);
   const [isConfirmingArchive, setIsConfirmingArchive] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [activePageIndex, setActivePageIndex] = useState(0);
   const hasHydratedLocal = useRef(false);
   const hasUserEdited = useRef(false);
   const sequence = useRef(0);
@@ -221,9 +221,27 @@ export function NpcSheetEditor({
   }
 
   const isEditing = Boolean(npcId || templateId);
+  const npcPages = [
+    {
+      id: "npc-identity",
+      number: "01",
+      label: "Identificação & Papel",
+      errorCount: validationErrors.length > 0 && !values.name.trim() ? 1 : 0,
+    },
+    {
+      id: "npc-narrative",
+      number: "02",
+      label: "Narrativa & Relacionamentos",
+    },
+    {
+      id: "npc-threat",
+      number: "03",
+      label: "Ficha de Ameaça & Revisão",
+    },
+  ] as const;
 
   return (
-    <main className={`${pageClassName} mx-auto w-full max-w-4xl`}>
+    <main className={`${pageClassName} mx-auto w-full max-w-6xl`}>
       <PageBackLink href={npcId ? `/characters/${npcId}` : "/mestre/npcs"}>
         {npcId ? t("backToCampaign") : t("backToLibrary")}
       </PageBackLink>
@@ -251,8 +269,54 @@ export function NpcSheetEditor({
         </HazardBanner>
       ) : null}
 
-      <section className={`${surfaceClassName} space-y-6 p-6`}>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <DossierBookShell
+        code={isEditing ? "Dossiê · NPC" : "Dossiê · Novo NPC"}
+        title={
+          values.name.trim() || (isEditing ? t("editNpcTitle") : t("title"))
+        }
+        subtitle={
+          values.npcMode === "threat"
+            ? "Ficha configurada como ameaça"
+            : "Ficha narrativa de apoio"
+        }
+        pages={npcPages}
+        activePageIndex={activePageIndex}
+        onPageChange={setActivePageIndex}
+        navigationLabels={{
+          previous: "Página anterior",
+          next: "Próxima página",
+          pageListLabel: "Páginas do dossiê de NPC",
+        }}
+        secondaryActions={
+          npcId ? (
+            <button
+              type="button"
+              onClick={() => setIsConfirmingArchive(true)}
+              className={dangerButtonClassName}
+            >
+              {t("archive")}
+            </button>
+          ) : null
+        }
+        primaryAction={
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => void saveActive()}
+            className="evidence-stamp-button min-h-11 px-5 py-2 text-sm uppercase tracking-[0.08em]"
+          >
+            {isSaving
+              ? t("savingSave")
+              : isEditing
+                ? t("saveChanges")
+                : t("finalize")}
+          </button>
+        }
+      >
+        <div
+          hidden={activePageIndex !== 0}
+          className="grid gap-4 sm:grid-cols-2"
+        >
           <label className={`${fieldLabelClassName} sm:col-span-2`}>
             <span className={fieldCaptionClassName}>{t("name")}</span>
             <input
@@ -268,20 +332,6 @@ export function NpcSheetEditor({
               className={inputClassName}
             />
           </label>
-
-          {NPC_NARRATIVE_FIELDS.map((field) => (
-            <label
-              key={field}
-              className={`${fieldLabelClassName} sm:col-span-2`}
-            >
-              <span className={fieldCaptionClassName}>{t(field)}</span>
-              <textarea
-                value={values[field]}
-                onChange={(event) => updateField(field, event.target.value)}
-                className={textareaClassName}
-              />
-            </label>
-          ))}
 
           <label className={fieldLabelClassName}>
             <span className={fieldCaptionClassName}>{t("mode")}</span>
@@ -323,20 +373,49 @@ export function NpcSheetEditor({
           </label>
         </div>
 
-        {values.npcMode === "threat" ? (
-          <NpcEditorThreatSection
-            values={values}
-            onUpdateAttribute={(key, value) => updateField(key, value)}
-            onUpdateStatBlock={(updater) => {
-              hasUserEdited.current = true;
-              setValues((current) => ({
-                ...current,
-                npcStatBlock: updater(current.npcStatBlock),
-              }));
-            }}
-          />
-        ) : null}
-      </section>
+        <div
+          hidden={activePageIndex !== 1}
+          className="grid gap-4 sm:grid-cols-2"
+        >
+          {NPC_NARRATIVE_FIELDS.map((field) => (
+            <label
+              key={field}
+              className={`${fieldLabelClassName} sm:col-span-2`}
+            >
+              <span className={fieldCaptionClassName}>{t(field)}</span>
+              <textarea
+                value={values[field]}
+                onChange={(event) => updateField(field, event.target.value)}
+                className={textareaClassName}
+              />
+            </label>
+          ))}
+        </div>
+
+        <div hidden={activePageIndex !== 2} className="space-y-4">
+          {values.npcMode === "threat" ? (
+            <NpcEditorThreatSection
+              values={values}
+              onUpdateAttribute={(key, value) => updateField(key, value)}
+              onUpdateStatBlock={(updater) => {
+                hasUserEdited.current = true;
+                setValues((current) => ({
+                  ...current,
+                  npcStatBlock: updater(current.npcStatBlock),
+                }));
+              }}
+            />
+          ) : (
+            <section className="rounded-sm border border-[#766758] bg-[#e6dcd8] p-4 text-sm text-[#1f1719]">
+              <p className="font-bold">NPC Narrativo</p>
+              <p className="mt-1 text-[#4f4144]">
+                Este NPC não utiliza bloco de combate. Altere o modo para
+                “Ameaça” na página 01 se quiser configurar PV, defesa e ataques.
+              </p>
+            </section>
+          )}
+        </div>
+      </DossierBookShell>
 
       {npcId && isConfirmingArchive ? (
         <HazardBanner
@@ -363,30 +442,6 @@ export function NpcSheetEditor({
           </div>
         </HazardBanner>
       ) : null}
-
-      <div className="flex flex-wrap justify-end gap-3">
-        {npcId ? (
-          <button
-            type="button"
-            onClick={() => setIsConfirmingArchive(true)}
-            className={dangerButtonClassName}
-          >
-            {t("archive")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={() => void saveActive()}
-          className={primaryButtonClassName}
-        >
-          {isSaving
-            ? t("savingSave")
-            : isEditing
-              ? t("saveChanges")
-              : t("finalize")}
-        </button>
-      </div>
     </main>
   );
 }

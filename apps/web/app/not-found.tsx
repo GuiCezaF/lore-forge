@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { LicenseDisclaimerFooter } from "@/app/components/app-ui";
 import { EvidenceBoardShell } from "@/app/components/evidence-board-shell";
+import ptBRMessages from "../messages/pt-BR.json";
 
 export default function NotFound() {
+  const license = ptBRMessages.license;
+
   return (
     <EvidenceBoardShell className="min-h-screen">
       <main className="flex w-full flex-1 items-center justify-center px-4 py-12 sm:px-8">
@@ -24,6 +28,14 @@ export default function NotFound() {
           </Link>
         </section>
       </main>
+      <LicenseDisclaimerFooter
+        className="relative z-10 border-t-[#5b1b25] bg-[#0e0b0d]"
+        unofficialNotice={license.unofficial}
+        licenseNotice={license.community}
+        licenseLinkLabel={license.linkLabel}
+        licenseUrl={license.url}
+        rightsNotice={license.rights}
+      />
     </EvidenceBoardShell>
   );
 }

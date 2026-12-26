@@ -10,7 +10,9 @@ The API is authoritative for rules, permissions, persistence, and game calculati
 - Google OAuth authentication and secure JWT sessions, plus non-production test-profile bypasses for end-to-end verification.
 - Guided player-character creation with server-side rules validation, Character Edit Drafts with conflict feedback, and separate Campaign State.
 - A single-GM campaign model with a Campaign Hub for invitations, active Campaign Character lifecycle, campaign editing, NPC attachment, Clue management, spectator access, and Play Session entry.
-- A structured Monster and Threat bestiary editor with validated Ordem Paranormal RPG 1.3 data, rollable attacks, no raw JSON editing, and system, user, and campaign scopes with campaign cloning.
+- A structured Monster and Threat bestiary editor and a structured Equipment/Item dossier editor (weapons, protections, general items, paranormal artifacts, ammunition, and accessories) with validated Ordem Paranormal RPG 1.3 data, zero raw JSON editing, and system, user, and campaign scopes with campaign cloning.
+- Multi-page physical investigation dossiers (`DossierBookShell`) for Characters, NPCs, Monsters, and Equipment, plus a connected SVG-thread Campaign Creation Board with one-click **Jogar** session launch and an AD-007 navigation bar across protected routes.
+- An idempotent, license-compliant demo seed script (`pnpm run db:seed:demo` in `apps/api`) populating original sample campaigns, characters, NPCs, monsters, structured items, and clues.
 - Independently created NPC Sheets that a GM attaches once to a campaign, supporting narrative sheets and threat NPCs.
 - Revocable anonymous spectator links exposing only published campaign details.
 - A live Play Session over REST and Socket.IO with real-time Campaign State, chronological chat and dice feed, `/r` formulas, one-click attribute, skill, and attack rolls, and GM-only secret rolls computed by the authoritative Ordem Paranormal RPG 1.3 dice engine.
@@ -35,6 +37,7 @@ Then install and run each application in a separate terminal:
 cd apps/api
 pnpm install --frozen-lockfile
 pnpm db:migrate
+pnpm db:seed:demo
 pnpm start:dev
 ```
 

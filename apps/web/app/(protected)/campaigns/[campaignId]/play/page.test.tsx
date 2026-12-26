@@ -343,6 +343,41 @@ describe("PlaySessionPage", () => {
     expect(fake.emitJoinMock).toHaveBeenCalledTimes(joinsAfterRevocation);
   });
 
+  it("refreshes token and reconnects on token-expired revocation without locking out", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(null, { status: 200 }));
+    const harness = createHarness({ viewerRole: "player" });
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+
+    const initialConnects = fake.connectMock.mock.calls.length;
+    fake.trigger("revoked", { reason: "token-expired" });
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringMatching(/\/auth\/refresh$/),
+        expect.objectContaining({ method: "POST", credentials: "include" }),
+      );
+      expect(fake.connectMock).toHaveBeenCalledTimes(initialConnects + 1);
+    });
+    expect(fake.disableReconnectMock).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Seu acesso à mesa desta campanha foi encerrado."),
+    ).not.toBeInTheDocument();
+
+    fetchSpy.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    fake.trigger("revoked", { reason: "token-expired" });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "Seu acesso à mesa desta campanha foi encerrado.",
+    );
+    expect(fake.disableReconnectMock).toHaveBeenCalledTimes(1);
+    fetchSpy.mockRestore();
+  });
+
   it("submits formula roll command chat and surfaces errors", async () => {
     const harness = createHarness({ viewerRole: "player" });
     harness.install(apiFetch);

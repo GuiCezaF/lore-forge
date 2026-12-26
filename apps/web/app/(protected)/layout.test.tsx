@@ -22,12 +22,14 @@ vi.mock("@/i18n/navigation", () => ({
     href,
     children,
     className,
+    "aria-current": ariaCurrent,
   }: {
     href: string;
     children: ReactNode;
     className?: string;
+    "aria-current"?: "page" | "step" | "location" | "date" | "time" | boolean;
   }) => (
-    <a href={href} className={className}>
+    <a href={href} className={className} aria-current={ariaCurrent}>
       {children}
     </a>
   ),
@@ -42,7 +44,7 @@ vi.mock("sonner", () => ({
 const mockUser = {
   id: "user-1",
   email: "investigator@loreforge.local",
-  name: "Arthur Cervero",
+  name: "Investigador Local",
   picture: "https://example.com/avatar.png",
   role: "player",
   plan: "free",
@@ -158,6 +160,21 @@ describe("ProtectedLayout", () => {
     });
     expect(nav).toContainElement(homeLink);
     expect(homeLink.className).toMatch(/\bmin-h-10\b/);
+
+    const campaignsLink = screen.getByRole("link", {
+      name: ptBRMessages.layout.campaigns,
+    });
+    expect(nav).toContainElement(campaignsLink);
+    expect(campaignsLink).toHaveAttribute("aria-current", "page");
+    expect(
+      screen.getByRole("link", { name: ptBRMessages.layout.characters }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: ptBRMessages.layout.monsters }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: ptBRMessages.layout.items }),
+    ).toBeInTheDocument();
   });
 
   it("configures pressroom Sonner Toaster without richColors", async () => {

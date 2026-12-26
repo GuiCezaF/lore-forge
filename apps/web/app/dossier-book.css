@@ -1,0 +1,786 @@
+/* ===== AD-007 Physical Dossier Folder, 3D Page Turn & Connected Campaign Board ===== */
+
+.dossier-folder-wrap {
+  position: relative;
+  padding-top: 0.25rem;
+}
+
+.dossier-dividers {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 0.35rem;
+  overflow-x: auto;
+  padding: 0 0.75rem 0 0.75rem;
+  margin-bottom: -1px;
+  scrollbar-width: thin;
+}
+
+.dossier-divider {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.12rem;
+  flex-shrink: 0;
+  min-height: 3rem;
+  padding: 0.45rem 0.95rem 0.5rem;
+  border: 1px solid #6b5847;
+  border-bottom: 1px solid #5a493a;
+  border-radius: 6px 10px 0 0;
+  background-color: #d7c8b8;
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 38%),
+    rgb(138 113 88 / 24%)
+  );
+  color: #1f1719;
+  text-align: left;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 55%),
+    0 -2px 6px rgb(0 0 0 / 28%);
+  transform: translateY(4px);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.dossier-divider:hover {
+  transform: translateY(1px);
+  background-color: #e6dad0;
+  border-color: #4d3d2f;
+}
+
+.dossier-divider:focus-visible {
+  outline: 2px solid #eab308;
+  outline-offset: 2px;
+  z-index: 8;
+}
+
+.dossier-divider--active {
+  z-index: 6;
+  border-color: #8a7868;
+  border-top: 3px solid #9d1d2b;
+  border-bottom-color: #f2e9e8;
+  background-color: #f2e9e8;
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 72%),
+    #f2e9e8 68%
+  );
+  color: #1f1719;
+  font-weight: 700;
+  transform: translateY(0);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 80%),
+    0 -6px 14px rgb(0 0 0 / 42%);
+}
+
+.dossier-divider--error {
+  border-color: #9d1d2b;
+}
+
+.dossier-divider__index {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6a131e;
+}
+
+.dossier-divider__label {
+  white-space: nowrap;
+  font-size: 0.78rem;
+  line-height: 1.2;
+}
+
+/* Outer manila kraft folder jacket */
+.dossier-folder {
+  position: relative;
+  border: 2px solid #534436;
+  border-radius: 2px 4px 4px 4px;
+  background-color: #7d6a54;
+  background-image:
+    radial-gradient(
+      ellipse at 16% 12%,
+      rgb(255 245 225 / 16%),
+      transparent 48%
+    ),
+    radial-gradient(ellipse at 85% 92%, rgb(0 0 0 / 32%), transparent 56%),
+    repeating-linear-gradient(
+      90deg,
+      rgb(30 22 14 / 5%) 0 1px,
+      transparent 1px 22px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgb(255 245 228 / 3.5%) 0 1px,
+      transparent 1px 18px
+    );
+  padding: 0.75rem 0.9rem 1rem 0.65rem;
+  box-shadow:
+    0 24px 54px rgb(0 0 0 / 82%),
+    0 8px 18px rgb(0 0 0 / 60%),
+    inset 0 1px 0 rgb(255 245 226 / 26%),
+    inset 0 -2px 8px rgb(22 15 10 / 45%);
+}
+
+@media (min-width: 640px) {
+  .dossier-folder {
+    padding: 0.95rem 1.25rem 1.35rem 0.95rem;
+  }
+}
+
+/* Stacked sheet frame behind the open page */
+.dossier-stage {
+  position: relative;
+  perspective: 1800px;
+  perspective-origin: 48% 45%;
+  padding-right: 0.625rem;
+  padding-bottom: 0.625rem;
+}
+
+.dossier-stack {
+  position: relative;
+}
+
+.dossier-stack::before,
+.dossier-stack::after {
+  content: "";
+  position: absolute;
+  border: 1px solid #918075;
+  border-radius: 1px 2px 2px 1px;
+  pointer-events: none;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dossier-stack::before {
+  inset: 0.25rem -0.25rem -0.25rem 0.25rem;
+  z-index: 1;
+  background: linear-gradient(180deg, #e7ddd8, #d2c5bd);
+  box-shadow: 2px 3px 6px rgb(0 0 0 / 32%);
+}
+
+.dossier-stack::after {
+  inset: 0.5rem -0.5rem -0.5rem 0.5rem;
+  z-index: 0;
+  background: linear-gradient(180deg, #d8cbc3, #bdaea4);
+  box-shadow: 4px 6px 12px rgb(0 0 0 / 44%);
+}
+
+.dossier-stack[data-pages-ahead="0"]::before,
+.dossier-stack[data-pages-ahead="0"]::after {
+  opacity: 0.28;
+  transform: translate(-0.18rem, -0.18rem);
+}
+
+.dossier-stack[data-pages-ahead="1"]::after {
+  opacity: 0.45;
+  transform: translate(-0.14rem, -0.14rem);
+}
+
+/* Main open sheet with left binder gutter */
+.dossier-paper {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid #8a786d;
+  border-radius: 1px 2px 2px 1px;
+  background-color: #f2e9e8;
+  background-image:
+    linear-gradient(
+      90deg,
+      rgb(62 46 34 / 16%) 0,
+      rgb(62 46 34 / 4%) 1.25rem,
+      transparent 2.8rem
+    ),
+    linear-gradient(180deg, rgb(255 255 255 / 45%), rgb(199 188 181 / 26%)),
+    repeating-linear-gradient(
+      0deg,
+      rgb(31 23 25 / 3.5%) 0 1px,
+      transparent 1px 28px
+    );
+  color: #1f1719;
+  box-shadow:
+    0 12px 28px rgb(0 0 0 / 46%),
+    inset 0 0 0 1px rgb(255 255 255 / 48%);
+  overflow: visible;
+  transform-origin: left center;
+  backface-visibility: hidden;
+}
+
+@media (min-width: 640px) {
+  .dossier-paper {
+    grid-template-columns: 2.35rem minmax(0, 1fr);
+  }
+}
+
+.dossier-paper__content {
+  position: relative;
+  min-width: 0;
+  padding: 1rem 1rem 1.75rem;
+}
+
+@media (min-width: 640px) {
+  .dossier-paper__content {
+    padding: 1.35rem 1.65rem 2rem 1.35rem;
+  }
+}
+
+/* Metallic left spine + rings + punched holes */
+.dossier-spine {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-evenly;
+  min-height: 1.5rem;
+  border-bottom: 1px dashed #8a786d;
+  background: linear-gradient(
+    180deg,
+    rgb(66 52 40 / 18%),
+    rgb(255 255 255 / 14%)
+  );
+  pointer-events: none;
+}
+
+@media (min-width: 640px) {
+  .dossier-spine {
+    flex-direction: column;
+    min-height: 100%;
+    border-bottom: 0;
+    border-right: 1px dashed #8f7c70;
+    background: linear-gradient(
+      90deg,
+      #5d4e40 0,
+      #7c6a58 34%,
+      rgb(220 207 197 / 62%) 100%
+    );
+    padding: 2rem 0;
+  }
+}
+
+.dossier-ring {
+  position: relative;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid #4a4440;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 38% 36%,
+    #241c18 0 42%,
+    #6d6866 44%,
+    #d6cec5 68%,
+    #4a4440 100%
+  );
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 70%),
+    0 2px 4px rgb(0 0 0 / 45%);
+}
+
+@media (min-width: 640px) {
+  .dossier-ring::before {
+    content: "";
+    position: absolute;
+    left: -0.65rem;
+    top: 50%;
+    width: 1.35rem;
+    height: 0.42rem;
+    border: 1px solid #3f3834;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, #e5ddd5 0%, #9a938d 52%, #4a4440 100%);
+    box-shadow: 0 2px 3px rgb(0 0 0 / 55%);
+    transform: translateY(-50%);
+  }
+}
+
+/* Typewriter classification stamp & header */
+.dossier-stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 2px solid #9d1d2b;
+  border-radius: 2px;
+  padding: 0.2rem 0.55rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #821422;
+  background: rgb(157 29 43 / 8%);
+  transform: rotate(-2deg);
+  box-shadow: inset 0 0 0 1px rgb(157 29 43 / 24%);
+}
+
+/* 3D Page-Turn Animation Overlay & Sheet Entry */
+.dossier-turn-leaf {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  border: 1px solid #8a786d;
+  border-radius: 1px 2px 2px 1px;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  backface-visibility: visible;
+  will-change: transform, opacity;
+  background: linear-gradient(
+    90deg,
+    #d2c4ba 0%,
+    #f2e9e8 12%,
+    #f7f1f0 74%,
+    #d5c8c0 100%
+  );
+  box-shadow:
+    inset -12px 0 24px rgb(31 23 25 / 12%),
+    0 18px 34px rgb(0 0 0 / 42%);
+}
+
+.dossier-turn-leaf::before {
+  content: attr(data-turn-folio);
+  position: absolute;
+  top: 1.25rem;
+  right: 1.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(122 22 34 / 65%);
+}
+
+.dossier-turn-leaf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 26px,
+    rgb(31 23 25 / 5%) 26px 27px
+  );
+}
+
+.dossier-turn-leaf--forward {
+  animation: dossierTurnForward 520ms cubic-bezier(0.26, 0.74, 0.24, 1) forwards;
+}
+
+.dossier-turn-leaf--backward {
+  animation: dossierTurnBackward 520ms cubic-bezier(0.26, 0.74, 0.24, 1)
+    forwards;
+}
+
+.dossier-turn-shadow {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgb(18 12 10 / 42%) 0%,
+    rgb(18 12 10 / 16%) 32%,
+    transparent 65%
+  );
+  opacity: 0;
+}
+
+.dossier-turn-shadow--forward {
+  animation: dossierShadowSweepForward 520ms cubic-bezier(0.26, 0.74, 0.24, 1)
+    forwards;
+}
+
+.dossier-turn-shadow--backward {
+  animation: dossierShadowSweepBackward 520ms cubic-bezier(0.26, 0.74, 0.24, 1)
+    forwards;
+}
+
+.dossier-sheet--entering-forward {
+  animation: dossierRevealForward 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dossier-sheet--entering-backward {
+  animation: dossierRevealBackward 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes dossierTurnForward {
+  0% {
+    opacity: 0.96;
+    transform: rotateY(0deg) translateZ(2px);
+    box-shadow: 0 8px 20px rgb(0 0 0 / 28%);
+  }
+  42% {
+    opacity: 0.98;
+    transform: rotateY(-82deg) translateZ(14px) skewY(-1deg);
+    box-shadow: 18px 20px 38px rgb(0 0 0 / 48%);
+  }
+  80% {
+    opacity: 0.72;
+    transform: rotateY(-142deg) translateZ(4px);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(-160deg) translateZ(0);
+  }
+}
+
+@keyframes dossierTurnBackward {
+  0% {
+    opacity: 0.15;
+    transform: rotateY(-150deg) translateZ(0);
+  }
+  30% {
+    opacity: 0.95;
+    transform: rotateY(-95deg) translateZ(14px) skewY(1deg);
+    box-shadow: -12px 18px 34px rgb(0 0 0 / 46%);
+  }
+  88% {
+    opacity: 0.96;
+    transform: rotateY(-8deg) translateZ(3px);
+  }
+  100% {
+    opacity: 0;
+    transform: rotateY(0deg) translateZ(0);
+  }
+}
+
+@keyframes dossierShadowSweepForward {
+  0% {
+    opacity: 0.75;
+    transform: translateX(0);
+  }
+  55% {
+    opacity: 0.48;
+    transform: translateX(28%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(68%);
+  }
+}
+
+@keyframes dossierShadowSweepBackward {
+  0% {
+    opacity: 0;
+    transform: translateX(52%);
+  }
+  45% {
+    opacity: 0.56;
+    transform: translateX(16%);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+}
+
+@keyframes dossierRevealForward {
+  from {
+    opacity: 0.82;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes dossierRevealBackward {
+  from {
+    opacity: 0.82;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Interactive Dog-Ear Paper Corner Flippers */
+.dossier-dogear {
+  position: absolute;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: #1f1719;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dossier-dogear--next {
+  right: 0;
+  justify-content: flex-end;
+}
+
+.dossier-dogear--prev {
+  left: 0;
+  justify-content: flex-start;
+}
+
+.dossier-dogear__curl {
+  position: relative;
+  display: block;
+  width: 2.35rem;
+  height: 2.35rem;
+  transition:
+    width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 180ms ease;
+}
+
+.dossier-dogear--next .dossier-dogear__curl {
+  background: linear-gradient(
+    315deg,
+    #7d6a54 0 47%,
+    #b7a69b 48%,
+    #f8f2f1 53%,
+    #d2c3ba 100%
+  );
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  filter: drop-shadow(-3px -3px 4px rgb(31 23 25 / 32%));
+}
+
+.dossier-dogear--prev .dossier-dogear__curl {
+  background: linear-gradient(
+    45deg,
+    #7d6a54 0 47%,
+    #b7a69b 48%,
+    #f8f2f1 53%,
+    #d2c3ba 100%
+  );
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+  filter: drop-shadow(3px -3px 4px rgb(31 23 25 / 32%));
+}
+
+.dossier-dogear:hover .dossier-dogear__curl,
+.dossier-dogear:focus-visible .dossier-dogear__curl {
+  width: 2.85rem;
+  height: 2.85rem;
+  filter: drop-shadow(-4px -4px 7px rgb(157 29 43 / 36%));
+}
+
+.dossier-dogear:focus-visible {
+  outline: 2px solid #1f1719;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px #ffffff;
+}
+
+/* Paper Surface Text & Input Contrast Tokens */
+.dossier-paper :is(h1, h2, h3, h4, legend, strong) {
+  color: #1f1719;
+}
+
+.dossier-paper :is(p, span, label, li, dd, dt, small) {
+  color: inherit;
+}
+
+.dossier-paper .text-paper {
+  color: #1f1719;
+}
+
+.dossier-paper .text-muted {
+  color: #4f4144;
+}
+
+.dossier-paper .text-blood {
+  color: #7a1622;
+}
+
+.dossier-paper .border-rule {
+  border-color: #9e8f86;
+}
+
+.dossier-paper .bg-ink,
+.dossier-paper .bg-ink\/70,
+.dossier-paper .bg-dossier,
+.dossier-paper .bg-dossier\/40,
+.dossier-paper .bg-dossier\/50,
+.dossier-paper .bg-dossier\/60 {
+  background-color: #e6dcd8;
+}
+
+.dossier-paper .text-hazard {
+  color: #6b4300;
+}
+
+.dossier-paper .bg-hazard-deep {
+  background-color: #efe2c8;
+  border-color: #9e6a15;
+}
+
+.dossier-paper :is(input, select, textarea) {
+  border-color: #6b5d57;
+  background-color: #ffffff;
+  color: #1f1719;
+}
+
+.dossier-paper :is(input, select, textarea)::placeholder {
+  color: #5b4c4f;
+}
+
+.dossier-paper
+  :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #1f1719;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #ffffff;
+}
+
+.dossier-paper__nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  border: 1px solid #4f4144;
+  border-radius: 2px;
+  background: #dfd3ce;
+  color: #1f1719;
+  font-weight: 700;
+  transition: background-color 150ms ease;
+}
+
+.dossier-paper__nav-btn:hover:not(:disabled) {
+  background: #cfc0ba;
+}
+
+.dossier-paper__nav-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.dossier-summary-card {
+  position: relative;
+  border: 1px solid #5f5349;
+  border-top: 4px solid #4a4440;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #d7cbc2, #c7bcb5);
+  color: #1f1719;
+  box-shadow:
+    0 12px 24px rgb(0 0 0 / 42%),
+    inset 0 1px 0 rgb(255 255 255 / 45%);
+}
+
+/* Library folder ear cards */
+.dossier-card-folder {
+  position: relative;
+  border-top: 3px solid #8c7863;
+  box-shadow:
+    0 10px 24px rgb(0 0 0 / 50%),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
+}
+
+.dossier-card-folder::before {
+  content: "";
+  position: absolute;
+  top: -0.55rem;
+  left: 0.85rem;
+  width: 3.75rem;
+  height: 0.55rem;
+  border: 1px solid #6b5847;
+  border-bottom: 0;
+  border-radius: 4px 6px 0 0;
+  background: linear-gradient(180deg, #9e8a73, #7a6854);
+  pointer-events: none;
+}
+
+/* ===== AD-007 Connected Campaign Board ===== */
+.campaign-board {
+  position: relative;
+  border: 4px solid #1d1718;
+  border-radius: 2px;
+  background-color: #0b090a;
+  background-image:
+    radial-gradient(ellipse at 20% 25%, rgb(157 29 43 / 16%), transparent 45%),
+    radial-gradient(ellipse at 82% 72%, rgb(157 29 43 / 12%), transparent 48%),
+    linear-gradient(160deg, #120e10, #080709 65%, #110d0f);
+  box-shadow:
+    0 20px 44px rgb(0 0 0 / 82%),
+    inset 0 0 0 1px rgb(255 255 255 / 5%);
+}
+
+.campaign-board__thread {
+  stroke: #9d1d2b;
+  stroke-width: 2;
+  fill: none;
+  opacity: 0.72;
+  transition:
+    stroke 180ms ease,
+    stroke-width 180ms ease,
+    opacity 180ms ease;
+}
+
+.campaign-board__thread--active {
+  stroke: #e55c4f;
+  stroke-width: 3;
+  opacity: 1;
+}
+
+.campaign-board__node {
+  position: relative;
+  border: 1px solid #8a7b73;
+  border-radius: 2px;
+  background: #f2e9e8;
+  color: #1f1719;
+  box-shadow: 0 12px 24px rgb(0 0 0 / 55%);
+}
+
+.campaign-board__node--secondary {
+  background: #c7bcb5;
+}
+
+.campaign-board__node :is(input, textarea) {
+  border-color: #6b5d57;
+  background: #ffffff;
+  color: #1f1719;
+}
+
+.campaign-board__node :is(input, textarea, button, a):focus-visible {
+  outline: 2px solid #1f1719;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #ffffff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dossier-folder-wrap *,
+  .campaign-board * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .dossier-turn-leaf,
+  .dossier-turn-shadow {
+    display: none !important;
+  }
+
+  .dossier-sheet--entering-forward,
+  .dossier-sheet--entering-backward {
+    animation: dossierReducedFade 160ms ease both !important;
+  }
+}
+
+@keyframes dossierReducedFade {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}

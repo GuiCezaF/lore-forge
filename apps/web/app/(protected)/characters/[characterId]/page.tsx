@@ -10,8 +10,8 @@ import {
   pageClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
-  surfaceClassName,
 } from "@/app/components/app-ui";
+import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import { CampaignInventoryPanel } from "@/app/components/campaign-inventory-panel";
 import { Link } from "@/i18n/navigation";
 import {
@@ -20,7 +20,7 @@ import {
   RitualPanel,
 } from "./character-play-panels";
 import { BuildTab, DescriptionTab, SheetTab } from "./character-sheet-tabs";
-import { derivedLabels } from "./character-sheet-types";
+import { type CharacterTabKey, derivedLabels } from "./character-sheet-types";
 import { ConflictList } from "./conflict-list";
 import { useCharacterSheet } from "./use-character-sheet";
 
@@ -67,12 +67,114 @@ export default function CharacterDetailPage() {
     (entry) => entry.slug === draft?.characterClass,
   );
   const paths = selectedClass?.paths ?? [];
+  const pageKeys: readonly CharacterTabKey[] = [
+    "sheet",
+    "build",
+    "description",
+    "campaign",
+  ];
+  const activePageIndex = Math.max(0, pageKeys.indexOf(tab));
+  const pages = [
+    {
+      id: "sheet",
+      number: "01",
+      label: t("tabSheet"),
+      errorCount:
+        draft?.conflicts.filter(
+          (entry) => !["skills", "powers", "selections"].includes(entry.field),
+        ).length ?? 0,
+    },
+    {
+      id: "build",
+      number: "02",
+      label: t("tabBuild"),
+      errorCount:
+        draft?.conflicts.filter((entry) =>
+          ["skills", "powers", "selections"].includes(entry.field),
+        ).length ?? 0,
+    },
+    {
+      id: "description",
+      number: "03",
+      label: t("tabDescription"),
+      errorCount: 0,
+    },
+    {
+      id: "campaign",
+      number: "04",
+      label: "Campo e inventário",
+      errorCount: 0,
+    },
+  ] as const;
+
+  const summaryPanel = (
+    <div className="space-y-3">
+      <div className="border-b border-[#5f5349] pb-2">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7a1622]">
+          {character.kind === "pc" ? t("pc") : t("npc")}
+        </p>
+        <p className="font-display text-lg font-bold text-[#1f1719]">
+          {viewed.name}
+        </p>
+        <p className="text-xs text-[#4f4144]">
+          {viewed.characterClass ?? t("narrativeNpc")} ·{" "}
+          {t("nexValue", { value: viewed.nex })}
+        </p>
+      </div>
+      {playState ? (
+        <dl className="space-y-1.5 text-xs text-[#1f1719]">
+          <div className="flex justify-between gap-2">
+            <dt className="font-mono uppercase text-[#4f4144]">PV</dt>
+            <dd className="font-bold">
+              {playState.currentHp} / {playState.maxHp}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="font-mono uppercase text-[#4f4144]">SAN</dt>
+            <dd className="font-bold">
+              {playState.currentSan} / {playState.maxSan}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-2">
+            <dt className="font-mono uppercase text-[#4f4144]">PE</dt>
+            <dd className="font-bold">
+              {playState.currentEp} / {playState.maxEp}
+            </dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="text-xs text-[#4f4144]">{t("noCampaignState")}</p>
+      )}
+      {character.campaignId ? (
+        <div className="border-t border-[#8a786d] pt-2 text-xs text-[#4f4144]">
+          <p className="font-mono text-[10px] uppercase">
+            {t("campaignLabel")}
+          </p>
+          <Link
+            href={`/campaigns/${character.campaignId}`}
+            className="font-semibold text-[#1f1719] underline underline-offset-2"
+          >
+            {character.campaignName ?? character.campaignId}
+          </Link>
+        </div>
+      ) : null}
+      {playState && tab !== "campaign" ? (
+        <button
+          type="button"
+          onClick={() => sheet.setTab("campaign")}
+          className="dossier-paper__nav-btn w-full px-3 py-2 text-xs uppercase tracking-[0.08em]"
+        >
+          Abrir campo e inventário
+        </button>
+      ) : null}
+    </div>
+  );
 
   return (
-    <main className={`${pageClassName} mx-auto w-full max-w-5xl`}>
+    <main className={`${pageClassName} mx-auto w-full max-w-6xl`}>
       <PageBackLink href="/characters">{t("sheets")}</PageBackLink>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-y-4 border-double border-rule py-5">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-y-4 border-double border-rule py-4">
         <div className="space-y-1">
           <StampBadge variant="classified">
             {character.kind === "pc" ? t("pc") : t("npc")}
@@ -85,18 +187,6 @@ export default function CharacterDetailPage() {
             {viewed.path ?? t("noPath")} ·{" "}
             {t("nexValue", { value: viewed.nex })}
           </p>
-          {character.campaignId ? (
-            <p className="text-xs text-muted">
-              {t("campaignLabel")}:{" "}
-              <Link
-                href={`/campaigns/${character.campaignId}`}
-                className="font-semibold text-paper underline decoration-rule underline-offset-4 transition hover:text-hazard"
-              >
-                {character.campaignName ?? character.campaignId}
-              </Link>{" "}
-              · {character.status}
-            </p>
-          ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
           {canEdit && !isEditing ? (
@@ -202,132 +292,125 @@ export default function CharacterDetailPage() {
         <ConflictList conflicts={draft.conflicts} onJumpToTab={sheet.setTab} />
       ) : null}
 
-      <nav
-        aria-label={t("tabSheet")}
-        className="flex flex-wrap gap-2 border-b border-rule"
+      <DossierBookShell
+        code={isEditing ? "Dossiê · Edição" : "Dossiê · Ficha"}
+        title={pages[activePageIndex].label}
+        subtitle={`${viewed.name} · ${t("nexValue", { value: viewed.nex })}`}
+        stampLabel={
+          isArchived ? "Arquivado" : isEditing ? "Em Revisão" : "Ativo"
+        }
+        pages={pages}
+        activePageIndex={activePageIndex}
+        onPageChange={(index) => sheet.setTab(pageKeys[index] ?? "sheet")}
+        useTabListRole
+        summaryPanel={summaryPanel}
+        navigationLabels={{
+          previous: "Página anterior",
+          next: "Próxima página",
+          pageListLabel: t("tabSheet"),
+        }}
       >
-        <div
-          role="tablist"
-          aria-label={t("tabSheet")}
-          className="flex flex-wrap gap-2"
-        >
-          {(
-            [
-              ["sheet", t("tabSheet")],
-              ["build", t("tabBuild")],
-              ["description", t("tabDescription")],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              onClick={() => sheet.setTab(key)}
-              aria-selected={tab === key}
-              className={`border-b-2 px-3 py-2 text-sm font-medium transition ${
-                tab === key
-                  ? "border-blood text-paper"
-                  : "border-transparent text-muted hover:text-paper"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </nav>
+        {tab === "sheet" ? (
+          <div className="space-y-5">
+            <section className="grid gap-3 rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-4 sm:grid-cols-3">
+              {Object.entries(character.derived).map(([label, value]) => (
+                <div key={label}>
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#4f4144]">
+                    {t(
+                      `derived.${derivedLabels[label as keyof typeof derivedLabels]}`,
+                    )}
+                  </p>
+                  <p className="text-lg font-bold text-[#1f1719]">
+                    {value ?? t("unavailableValue")}
+                  </p>
+                </div>
+              ))}
+            </section>
 
-      <section className={`${surfaceClassName} grid gap-3 p-5 sm:grid-cols-3`}>
-        {Object.entries(character.derived).map(([label, value]) => (
-          <div key={label}>
-            <p className="font-mono text-[10px] uppercase tracking-widest text-muted">
-              {t(
-                `derived.${derivedLabels[label as keyof typeof derivedLabels]}`,
-              )}
-            </p>
-            <p className="text-lg font-semibold text-paper">
-              {value ?? t("unavailableValue")}
-            </p>
+            <SheetTab
+              character={viewed}
+              draft={draft}
+              rules={rules}
+              paths={paths}
+              onUpdate={sheet.updateDraft}
+              onUpload={sheet.uploadPortrait}
+              t={t}
+              apiUrl={sheet.apiUrl}
+            />
           </div>
-        ))}
-      </section>
+        ) : null}
 
-      {tab === "sheet" ? (
-        <SheetTab
-          character={viewed}
-          draft={draft}
-          rules={rules}
-          paths={paths}
-          onUpdate={sheet.updateDraft}
-          onUpload={sheet.uploadPortrait}
-          t={t}
-          apiUrl={sheet.apiUrl}
-        />
-      ) : null}
-      {tab === "build" ? (
-        <BuildTab
-          draft={draft}
-          character={character}
-          rules={rules}
-          onUpdate={sheet.updateDraft}
-          t={t}
-        />
-      ) : null}
-      {tab === "description" ? (
-        <DescriptionTab
-          character={viewed}
-          draft={draft}
-          onUpdate={sheet.updateDraft}
-          t={t}
-        />
-      ) : null}
-
-      {playState ? (
-        <div className="space-y-6">
-          <ResourcePanel
-            state={playState}
-            canEdit={character.permissions.canEditPlayState && !isArchived}
-            onChange={sheet.queuePlayStateUpdate}
+        {tab === "build" ? (
+          <BuildTab
+            draft={draft}
+            character={character}
+            rules={rules}
+            onUpdate={sheet.updateDraft}
             t={t}
           />
-          {character.kind === "pc" ? (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <EffectsPanel
+        ) : null}
+
+        {tab === "description" ? (
+          <DescriptionTab
+            character={viewed}
+            draft={draft}
+            onUpdate={sheet.updateDraft}
+            t={t}
+          />
+        ) : null}
+
+        {tab === "campaign" ? (
+          playState ? (
+            <div className="space-y-6">
+              <ResourcePanel
                 state={playState}
                 canEdit={character.permissions.canEditPlayState && !isArchived}
                 onChange={sheet.queuePlayStateUpdate}
                 t={t}
               />
-              <RitualPanel
-                state={playState}
-                rules={rules}
-                characterClass={character.characterClass}
-                nex={character.nex}
-                canManage={
-                  character.permissions.canManageRituals && !isArchived
-                }
-                onPut={sheet.putRitual}
-                onRemove={sheet.removeRitual}
-                t={t}
-              />
-              {inventory ? (
-                <CampaignInventoryPanel
-                  characterId={id}
-                  inventory={inventory}
-                  canManage={character.permissions.canManageInventory}
-                  isHistorical={character.status !== "active"}
-                  onChanged={sheet.reloadInventory}
-                />
+              {character.kind === "pc" ? (
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <EffectsPanel
+                    state={playState}
+                    canEdit={
+                      character.permissions.canEditPlayState && !isArchived
+                    }
+                    onChange={sheet.queuePlayStateUpdate}
+                    t={t}
+                  />
+                  <RitualPanel
+                    state={playState}
+                    rules={rules}
+                    characterClass={character.characterClass}
+                    nex={character.nex}
+                    canManage={
+                      character.permissions.canManageRituals && !isArchived
+                    }
+                    onPut={sheet.putRitual}
+                    onRemove={sheet.removeRitual}
+                    t={t}
+                  />
+                  {inventory ? (
+                    <div className="lg:col-span-2">
+                      <CampaignInventoryPanel
+                        characterId={id}
+                        inventory={inventory}
+                        canManage={character.permissions.canManageInventory}
+                        isHistorical={character.status !== "active"}
+                        onChanged={sheet.reloadInventory}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               ) : null}
             </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {!character.campaignId ? (
-        <p className={`${surfaceClassName} p-4 text-sm text-muted`}>
-          {t("noCampaignState")}
-        </p>
-      ) : null}
+          ) : (
+            <p className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-5 text-sm text-[#4f4144]">
+              {t("noCampaignState")}
+            </p>
+          )
+        ) : null}
+      </DossierBookShell>
     </main>
   );
 }

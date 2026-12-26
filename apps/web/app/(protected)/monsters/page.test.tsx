@@ -364,6 +364,10 @@ describe("MonstersPage", () => {
 
     fireEvent.click(await screen.findByText("Aberração do Breu"));
 
+    expect(screen.getByText("Pág. 01 / 03")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("tab", { name: /Combate, Habilidades & Enigma/i }),
+    );
     expect(
       screen.getByText("O sino deve dobrar três vezes."),
     ).toBeInTheDocument();
@@ -376,6 +380,9 @@ describe("MonstersPage", () => {
       screen.queryByRole("button", { name: "Excluir" }),
     ).not.toBeInTheDocument();
 
+    fireEvent.click(
+      screen.getByRole("tab", { name: /Arquivo & Clonar Dossiê/i }),
+    );
     fireEvent.change(screen.getByLabelText("Escopo do clone"), {
       target: { value: "campaign" },
     });
@@ -511,6 +518,7 @@ describe("MonstersPage", () => {
     fireEvent.change(screen.getByLabelText("Tipo de criatura"), {
       target: { value: "Construto" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 02/i }));
     fireEvent.change(screen.getByLabelText("PV máximos"), {
       target: { value: "70" },
     });
@@ -524,6 +532,7 @@ describe("MonstersPage", () => {
     fireEvent.change(screen.getByLabelText("Dano mental"), {
       target: { value: "2d6" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 03/i }));
     fireEvent.click(screen.getByRole("button", { name: /Adicionar perícia/i }));
     fireEvent.change(screen.getByLabelText("Perícia 1"), {
       target: { value: "Atletismo" },
@@ -548,6 +557,7 @@ describe("MonstersPage", () => {
       target: { value: "Explode em arco elétrico." },
     });
 
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 04/i }));
     fireEvent.click(screen.getByRole("button", { name: "Criar monstro" }));
 
     await waitFor(() => {
@@ -567,12 +577,15 @@ describe("MonstersPage", () => {
     });
 
     fireEvent.click(await screen.findByText("Carniçal de Sangue"));
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 02/i }));
     expect(screen.getByLabelText("PV máximos")).toHaveValue(45);
     expect(screen.getByLabelText("PV machucado")).toHaveValue(22);
 
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 01/i }));
     fireEvent.change(screen.getByLabelText("Nome"), {
       target: { value: "Carniçal Evoluído" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 04/i }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar alterações" }));
 
     await waitFor(() =>
@@ -613,12 +626,14 @@ describe("MonstersPage", () => {
     fireEvent.change(screen.getByLabelText("Escopo"), {
       target: { value: "campaign" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 02/i }));
     fireEvent.change(screen.getByLabelText("PV máximos"), {
       target: { value: "20" },
     });
     fireEvent.change(screen.getByLabelText("PV machucado"), {
       target: { value: "30" },
     });
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 04/i }));
     fireEvent.click(screen.getByRole("button", { name: "Criar monstro" }));
 
     const alert = await screen.findByRole("alert");
@@ -632,6 +647,7 @@ describe("MonstersPage", () => {
     expect(writeCalls).toHaveLength(0);
 
     fireEvent.click(screen.getByText("Carniçal de Sangue"));
+    fireEvent.click(screen.getByRole("button", { name: /Pág\. 04/i }));
     fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
 
     const deleteCallsBeforeConfirm = apiFetch.mock.calls.filter(

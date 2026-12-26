@@ -33,6 +33,7 @@ import {
   type RulesetSkill,
 } from "@/lib/character-creation";
 import { useTranslations } from "next-intl";
+import { DossierBookShell } from "@/app/components/dossier-book-shell";
 
 const attributes = [
   "agility",
@@ -507,11 +508,16 @@ export default function NewPlayerCharacterPage() {
   const powerSelectionLimit = getPowerSelectionLimit(values.nex);
   const nexOptions = getNexOptions(rules?.nex);
   const steps = [t("identity"), t("originClass"), t("attributes"), t("review")];
+  const dossierPages = steps.map((label, index) => ({
+    id: `pc-step-${index}`,
+    number: `0${index + 1}`,
+    label,
+  }));
 
   return (
     <form
       onSubmit={submit}
-      className="evidence-dossier-surface mx-auto flex w-full max-w-4xl flex-col gap-6 rounded-sm p-4 sm:p-6"
+      className="mx-auto flex w-full max-w-6xl flex-col gap-4 py-2"
     >
       <Link
         href="/characters"
@@ -519,283 +525,253 @@ export default function NewPlayerCharacterPage() {
       >
         ← {t("sheets")}
       </Link>
-      <header className="evidence-dossier-header flex items-start justify-between gap-4 border-b border-rule pb-4">
-        <div>
-          <p className="font-mono text-xs uppercase tracking-[0.2em] text-blood">
-            {t("guided")}
-          </p>
-          <h1 className="font-display text-3xl font-bold text-paper">
-            {t("createTitle")}
-          </h1>
-        </div>
-        <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
-          {t("draft")}{" "}
-          {draftStatus === "saving"
-            ? t("saving")
-            : draftStatus === "saved"
-              ? t("saved")
-              : ""}
-        </span>
-      </header>
-      <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {steps.map((label, index) => (
-          <li key={label}>
-            <button
-              type="button"
-              onClick={() => setStep(index)}
-              className={`w-full rounded-sm border p-3 text-left font-mono text-xs uppercase tracking-[0.12em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] ${step === index ? "border-blood bg-dossier text-paper" : "border-rule bg-ink text-muted hover:border-paper hover:text-paper"}`}
-            >
-              {index + 1}. {label}
-            </button>
-          </li>
-        ))}
-      </ol>
-      <section className="rounded-sm border border-rule bg-ink/70 p-4 sm:p-6">
-        {step === 0 && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              label={t("name")}
-              value={values.name}
-              onChange={(value) => update("name", value)}
-              required
-            />
-            <Field
-              label={t("privateLabel")}
-              value={values.sheetLabel}
-              onChange={(value) => update("sheetLabel", value)}
-            />
-            <Field
-              label={t("concept")}
-              value={values.concept}
-              onChange={(value) => update("concept", value)}
-            />
-            <label className="grid gap-2 text-sm text-paper">
-              {t("portrait")}
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadPortrait(file);
-                }}
+      <h1 className="visually-hidden">{t("createTitle")}</h1>
+      <DossierBookShell
+        code={t("guided")}
+        title={t("createTitle")}
+        subtitle={`${t("draft")} ${draftStatus === "saving" ? t("saving") : draftStatus === "saved" ? t("saved") : ""}`.trim()}
+        pages={dossierPages}
+        activePageIndex={step}
+        onPageChange={setStep}
+        navigationLabels={{
+          previous: t("back"),
+          next: t("continue"),
+          pageListLabel: "Páginas da ficha de personagem",
+        }}
+        primaryAction={
+          <button
+            type="submit"
+            disabled={saving}
+            className="evidence-stamp-button min-h-11 px-5 py-2 text-sm uppercase tracking-[0.08em]"
+          >
+            {saving ? t("saving") : t("finalize")}
+          </button>
+        }
+      >
+        <section className="space-y-4">
+          {step === 0 && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field
+                label={t("name")}
+                value={values.name}
+                onChange={(value) => update("name", value)}
+                required
               />
-              {preview && (
-                <div className="flex items-end gap-3">
-                  <img
-                    src={preview}
-                    alt={t("portrait")}
-                    className="h-28 w-28 rounded-sm border border-rule object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void removePortrait()}
-                    className="text-xs font-semibold text-blood transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-                  >
-                    {t("removePortrait")}
-                  </button>
-                </div>
-              )}
-            </label>
-          </div>
-        )}
-        {step === 1 && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm text-paper">
-              {t("origin")}
-              <select
-                required
-                value={values.origin}
-                onChange={(event) => update("origin", event.target.value)}
-                className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-              >
-                <option value="">{t("selectOrigin")}</option>
-                {rules?.origins.map((origin) => (
-                  <option key={origin.slug} value={origin.slug}>
-                    {origin.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-2 text-sm text-paper">
-              {t("class")}
-              <select
-                required
-                value={values.characterClass}
-                onChange={(event) => {
-                  update("characterClass", event.target.value);
-                  update("path", "");
-                }}
-                className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-              >
-                <option value="">{t("selectClass")}</option>
-                {rules?.classes.map((item) => (
-                  <option key={item.slug} value={item.slug}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {availablePaths.length > 0 && (
+              <Field
+                label={t("privateLabel")}
+                value={values.sheetLabel}
+                onChange={(value) => update("sheetLabel", value)}
+              />
+              <Field
+                label={t("concept")}
+                value={values.concept}
+                onChange={(value) => update("concept", value)}
+              />
               <label className="grid gap-2 text-sm text-paper">
-                {t("path")}
+                {t("portrait")}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) void uploadPortrait(file);
+                  }}
+                />
+                {preview && (
+                  <div className="flex items-end gap-3">
+                    <img
+                      src={preview}
+                      alt={t("portrait")}
+                      className="h-28 w-28 rounded-sm border border-rule object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void removePortrait()}
+                      className="text-xs font-semibold text-blood transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+                    >
+                      {t("removePortrait")}
+                    </button>
+                  </div>
+                )}
+              </label>
+            </div>
+          )}
+          {step === 1 && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-2 text-sm text-paper">
+                {t("origin")}
                 <select
                   required
-                  value={values.path}
-                  onChange={(event) => update("path", event.target.value)}
+                  value={values.origin}
+                  onChange={(event) => update("origin", event.target.value)}
                   className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                 >
-                  <option value="">{t("selectPath")}</option>
-                  {availablePaths.map((path) => (
-                    <option key={path.slug} value={path.slug}>
-                      {path.name}
+                  <option value="">{t("selectOrigin")}</option>
+                  {rules?.origins.map((origin) => (
+                    <option key={origin.slug} value={origin.slug}>
+                      {origin.name}
                     </option>
                   ))}
                 </select>
               </label>
-            )}
-            <label className="grid gap-2 text-sm text-paper">
-              {t("nex")}
-              <select
-                value={values.nex}
-                onChange={(event) => updateNex(Number(event.target.value))}
-                className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-              >
-                {nexOptions.map((nex) => (
-                  <option key={nex} value={nex}>
-                    {nex}%
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-        {step === 2 && (
-          <div className="grid gap-8">
-            <div>
-              <p className="mb-4 text-sm text-muted">
-                {t("attributeHelp", {
-                  spent: attributeSpent,
-                  budget: attributeBudget,
-                  available: attributeAvailable,
-                  cap: attributeCap,
-                })}
-              </p>
-              {attributeError && (
-                <p
-                  className="mb-4 rounded-sm border border-blood bg-ink p-3 text-sm text-blood"
-                  role="alert"
+              <label className="grid gap-2 text-sm text-paper">
+                {t("class")}
+                <select
+                  required
+                  value={values.characterClass}
+                  onChange={(event) => {
+                    update("characterClass", event.target.value);
+                    update("path", "");
+                  }}
+                  className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                 >
-                  {attributeError}
-                </p>
-              )}
-              <div className="grid gap-4 sm:grid-cols-5">
-                {attributes.map((key) => (
-                  <label
-                    key={key}
-                    className={`grid gap-2 rounded-sm border bg-ink/50 p-3 text-sm text-paper ${attributeErrorField === key ? "border-blood" : "border-rule"}`}
+                  <option value="">{t("selectClass")}</option>
+                  {rules?.classes.map((item) => (
+                    <option key={item.slug} value={item.slug}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {availablePaths.length > 0 && (
+                <label className="grid gap-2 text-sm text-paper">
+                  {t("path")}
+                  <select
+                    required
+                    value={values.path}
+                    onChange={(event) => update("path", event.target.value)}
+                    className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                   >
-                    {t(`attribute.${key}`)}
-                    <input
-                      type="number"
-                      min="0"
-                      max={attributeCap}
-                      value={values[key]}
-                      onChange={(event) =>
-                        updateAttribute(key, Number(event.target.value))
-                      }
-                      aria-invalid={attributeErrorField === key || undefined}
-                      className="w-full rounded-sm border border-rule bg-dossier px-2 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-                    />
-                  </label>
-                ))}
-              </div>
+                    <option value="">{t("selectPath")}</option>
+                    {availablePaths.map((path) => (
+                      <option key={path.slug} value={path.slug}>
+                        {path.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="grid gap-2 text-sm text-paper">
+                {t("nex")}
+                <select
+                  value={values.nex}
+                  onChange={(event) => updateNex(Number(event.target.value))}
+                  className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+                >
+                  {nexOptions.map((nex) => (
+                    <option key={nex} value={nex}>
+                      {nex}%
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-            <SkillAndPowerSelection
+          )}
+          {step === 2 && (
+            <div className="grid gap-8">
+              <div>
+                <p className="mb-4 text-sm text-muted">
+                  {t("attributeHelp", {
+                    spent: attributeSpent,
+                    budget: attributeBudget,
+                    available: attributeAvailable,
+                    cap: attributeCap,
+                  })}
+                </p>
+                {attributeError && (
+                  <p
+                    className="mb-4 rounded-sm border border-blood bg-ink p-3 text-sm text-blood"
+                    role="alert"
+                  >
+                    {attributeError}
+                  </p>
+                )}
+                <div className="grid gap-4 sm:grid-cols-5">
+                  {attributes.map((key) => (
+                    <label
+                      key={key}
+                      className={`grid gap-2 rounded-sm border bg-ink/50 p-3 text-sm text-paper ${attributeErrorField === key ? "border-blood" : "border-rule"}`}
+                    >
+                      {t(`attribute.${key}`)}
+                      <input
+                        type="number"
+                        min="0"
+                        max={attributeCap}
+                        value={values[key]}
+                        onChange={(event) =>
+                          updateAttribute(key, Number(event.target.value))
+                        }
+                        aria-invalid={attributeErrorField === key || undefined}
+                        className="w-full rounded-sm border border-rule bg-dossier px-2 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <SkillAndPowerSelection
+                skills={effectiveSkills}
+                powers={effectivePowers}
+                grantedSkillNames={grantedSkillNames}
+                choiceGroups={choiceGroups}
+                freeSkillNames={freeSkillNames}
+                selectedSkillNames={selectedSkillNames}
+                selectedFreeCount={selectedFreeCount}
+                freeSkillCount={freeSkillCount}
+                requiredSkillCount={requiredSkillCount}
+                trainingUpgradeCount={trainingUpgradeCount}
+                trainingUpgradeLimit={trainingUpgradeLimit}
+                availablePowers={availablePowers}
+                powerSelectionLimit={powerSelectionLimit}
+                skillNames={Object.fromEntries(
+                  (rules?.skills ?? []).map((skill) => [
+                    skill.slug,
+                    skill.name,
+                  ]),
+                )}
+                nex={values.nex}
+                onToggleSkill={toggleSkill}
+                onUpdateSkillDegree={updateSkillDegree}
+                onTogglePower={togglePower}
+                onUpdatePowerRank={updatePowerRank}
+                t={t}
+              />
+            </div>
+          )}
+          {step === 3 && (
+            <Review
+              values={values}
+              preview={preview}
+              origin={selectedOrigin?.name ?? t("notSelected")}
+              characterClass={selectedClass?.name ?? t("noClass")}
+              path={selectedPath?.name ?? t("notSelected")}
+              derived={derived}
+              attributes={characterAttributes}
+              attributeLabels={
+                Object.fromEntries(
+                  attributes.map((key) => [key, t(`attribute.${key}`)]),
+                ) as Record<keyof CharacterAttributes, string>
+              }
               skills={effectiveSkills}
               powers={effectivePowers}
-              grantedSkillNames={grantedSkillNames}
-              choiceGroups={choiceGroups}
-              freeSkillNames={freeSkillNames}
-              selectedSkillNames={selectedSkillNames}
-              selectedFreeCount={selectedFreeCount}
-              freeSkillCount={freeSkillCount}
-              requiredSkillCount={requiredSkillCount}
-              trainingUpgradeCount={trainingUpgradeCount}
-              trainingUpgradeLimit={trainingUpgradeLimit}
-              availablePowers={availablePowers}
-              powerSelectionLimit={powerSelectionLimit}
               skillNames={Object.fromEntries(
                 (rules?.skills ?? []).map((skill) => [skill.slug, skill.name]),
               )}
-              nex={values.nex}
-              onToggleSkill={toggleSkill}
-              onUpdateSkillDegree={updateSkillDegree}
-              onTogglePower={togglePower}
-              onUpdatePowerRank={updatePowerRank}
+              powerNames={Object.fromEntries(
+                (rules?.powers ?? []).map((power) => [power.slug, power.name]),
+              )}
               t={t}
             />
-          </div>
-        )}
-        {step === 3 && (
-          <Review
-            values={values}
-            preview={preview}
-            origin={selectedOrigin?.name ?? t("notSelected")}
-            characterClass={selectedClass?.name ?? t("noClass")}
-            path={selectedPath?.name ?? t("notSelected")}
-            derived={derived}
-            attributes={characterAttributes}
-            attributeLabels={
-              Object.fromEntries(
-                attributes.map((key) => [key, t(`attribute.${key}`)]),
-              ) as Record<keyof CharacterAttributes, string>
-            }
-            skills={effectiveSkills}
-            powers={effectivePowers}
-            skillNames={Object.fromEntries(
-              (rules?.skills ?? []).map((skill) => [skill.slug, skill.name]),
-            )}
-            powerNames={Object.fromEntries(
-              (rules?.powers ?? []).map((power) => [power.slug, power.name]),
-            )}
-            t={t}
-          />
-        )}
-      </section>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-sm border border-blood bg-ink p-3 text-sm text-blood"
-        >
-          {error}
-        </p>
-      )}
-      <footer className="flex justify-between">
-        <button
-          type="button"
-          onClick={() => setStep(Math.max(0, step - 1))}
-          disabled={step === 0}
-          className="rounded-sm px-4 py-2 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:opacity-30"
-        >
-          {t("back")}
-        </button>
-        {step < steps.length - 1 ? (
-          <button
-            type="button"
-            onClick={() => setStep(step + 1)}
-            className="inline-flex min-h-10 items-center justify-center rounded-sm border border-rule bg-dossier px-4 py-2 text-sm font-semibold text-paper transition hover:border-hazard hover:bg-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+          )}
+        </section>
+        {error && (
+          <p
+            role="alert"
+            className="rounded-sm border-2 border-[#9d1d2b] bg-white p-3 text-sm font-semibold text-[#7a1622]"
           >
-            {t("continue")}
-          </button>
-        ) : (
-          <button
-            disabled={saving}
-            className="inline-flex min-h-10 items-center justify-center rounded-sm border border-[#5b1b25] bg-blood-deep px-4 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {saving ? t("saving") : t("finalize")}
-          </button>
+            {error}
+          </p>
         )}
-      </footer>
+      </DossierBookShell>
     </form>
   );
 }

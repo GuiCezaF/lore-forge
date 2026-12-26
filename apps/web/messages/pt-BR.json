@@ -20,6 +20,10 @@
   },
   "layout": {
     "home": "Início",
+    "campaigns": "Campanhas",
+    "characters": "Fichas",
+    "monsters": "Ameaças",
+    "items": "Equipamentos",
     "master": "Mestre",
     "player": "Jogador",
     "investigator": "Investigador",
