@@ -755,11 +755,18 @@ describe('Clue Board & Archive (e2e)', () => {
       .get(`/campaigns/${campaignId}/clue-board`)
       .set('Authorization', `Bearer ${p2Token}`)
       .expect(200);
-    const entry = (res.body as Array<Record<string, unknown>>).find(
+    const snapshot = asRecord(res.body);
+    expect(Array.isArray(snapshot.clues)).toBe(true);
+    expect(Array.isArray(snapshot.notes)).toBe(true);
+    expect(Array.isArray(snapshot.connections)).toBe(true);
+    const entry = (snapshot.clues as Array<Record<string, unknown>>).find(
       (item) => item.clueId === clueId,
     );
     expect(entry).toBeDefined();
     expect(entry?.title).toBe('Jornal Antigo');
+    expect(typeof entry?.positionX).toBe('number');
+    expect(typeof entry?.positionY).toBe('number');
+    expect(typeof entry?.publishedByUserId).toBe('string');
     expect('gmLabel' in entry!).toBe(false);
     expect('privateNotes' in entry!).toBe(false);
     expect('clueCustodyEvents' in entry!).toBe(false);

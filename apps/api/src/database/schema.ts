@@ -1226,7 +1226,15 @@ export const clueBoardEntries = pgTable(
       () => characters.id,
       { onDelete: 'cascade' },
     ),
+    positionX: integer('position_x').notNull().default(0),
+    positionY: integer('position_y').notNull().default(0),
     publishedAt: timestamp('published_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', {
       mode: 'string',
       withTimezone: true,
     })
@@ -1245,6 +1253,171 @@ export const clueBoardEntries = pgTable(
     playerGrantCheck: check(
       'clue_board_entries_player_grant_check',
       sql`(${table.publishedByRole} = 'gm') OR (${table.publishedByRole} = 'player' AND ${table.grantCharacterId} IS NOT NULL)`,
+    ),
+    positionXCheck: check(
+      'clue_board_entries_position_x_check',
+      sql`${table.positionX} >= -5000 AND ${table.positionX} <= 5000`,
+    ),
+    positionYCheck: check(
+      'clue_board_entries_position_y_check',
+      sql`${table.positionY} >= -5000 AND ${table.positionY} <= 5000`,
+    ),
+  }),
+);
+
+export type ClueBoardNodeKind = 'clue' | 'note';
+
+export const clueBoardNotes = pgTable(
+  'clue_board_notes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    authorUserId: uuid('author_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    authorRole: text('author_role').notNull().$type<ClueBoardPublishedByRole>(),
+    text: text('text').notNull(),
+    paperColor: text('paper_color').notNull(),
+    textColor: text('text_color').notNull(),
+    positionX: integer('position_x').notNull().default(0),
+    positionY: integer('position_y').notNull().default(0),
+    createdAt: timestamp('created_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    campaignIdx: index('clue_board_notes_campaign_id_idx').on(table.campaignId),
+    authorRoleCheck: check(
+      'clue_board_notes_author_role_check',
+      sql`${table.authorRole} IN ('gm', 'player')`,
+    ),
+    textLengthCheck: check(
+      'clue_board_notes_text_length_check',
+      sql`char_length(${table.text}) >= 1 AND char_length(${table.text}) <= 300`,
+    ),
+    paperColorCheck: check(
+      'clue_board_notes_paper_color_check',
+      sql`${table.paperColor} ~ '^#[0-9a-f]{6}$'`,
+    ),
+    textColorCheck: check(
+      'clue_board_notes_text_color_check',
+      sql`${table.textColor} ~ '^#[0-9a-f]{6}$'`,
+    ),
+    positionXCheck: check(
+      'clue_board_notes_position_x_check',
+      sql`${table.positionX} >= -5000 AND ${table.positionX} <= 5000`,
+    ),
+    positionYCheck: check(
+      'clue_board_notes_position_y_check',
+      sql`${table.positionY} >= -5000 AND ${table.positionY} <= 5000`,
+    ),
+  }),
+);
+
+export const clueBoardConnections = pgTable(
+  'clue_board_connections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    campaignId: uuid('campaign_id')
+      .notNull()
+      .references(() => campaigns.id, { onDelete: 'cascade' }),
+    sourceKind: text('source_kind').notNull().$type<ClueBoardNodeKind>(),
+    sourceClueEntryId: uuid('source_clue_entry_id').references(
+      () => clueBoardEntries.id,
+      { onDelete: 'cascade' },
+    ),
+    sourceNoteId: uuid('source_note_id').references(() => clueBoardNotes.id, {
+      onDelete: 'cascade',
+    }),
+    targetKind: text('target_kind').notNull().$type<ClueBoardNodeKind>(),
+    targetClueEntryId: uuid('target_clue_entry_id').references(
+      () => clueBoardEntries.id,
+      { onDelete: 'cascade' },
+    ),
+    targetNoteId: uuid('target_note_id').references(() => clueBoardNotes.id, {
+      onDelete: 'cascade',
+    }),
+    pairKey: text('pair_key').notNull(),
+    label: text('label'),
+    threadColor: text('thread_color').notNull(),
+    labelTextColor: text('label_text_color').notNull(),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: timestamp('created_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp('updated_at', {
+      mode: 'string',
+      withTimezone: true,
+    })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => ({
+    campaignPairUnique: uniqueIndex(
+      'clue_board_connections_campaign_pair_unique',
+    ).on(table.campaignId, table.pairKey),
+    campaignIdx: index('clue_board_connections_campaign_id_idx').on(
+      table.campaignId,
+    ),
+    sourceClueEntryIdx: index(
+      'clue_board_connections_source_clue_entry_idx',
+    ).on(table.sourceClueEntryId),
+    targetClueEntryIdx: index(
+      'clue_board_connections_target_clue_entry_idx',
+    ).on(table.targetClueEntryId),
+    sourceNoteIdx: index('clue_board_connections_source_note_idx').on(
+      table.sourceNoteId,
+    ),
+    targetNoteIdx: index('clue_board_connections_target_note_idx').on(
+      table.targetNoteId,
+    ),
+    sourceKindCheck: check(
+      'clue_board_connections_source_kind_check',
+      sql`${table.sourceKind} IN ('clue', 'note')`,
+    ),
+    targetKindCheck: check(
+      'clue_board_connections_target_kind_check',
+      sql`${table.targetKind} IN ('clue', 'note')`,
+    ),
+    sourceRefCheck: check(
+      'clue_board_connections_source_ref_check',
+      sql`(${table.sourceKind} = 'clue' AND ${table.sourceClueEntryId} IS NOT NULL AND ${table.sourceNoteId} IS NULL) OR (${table.sourceKind} = 'note' AND ${table.sourceNoteId} IS NOT NULL AND ${table.sourceClueEntryId} IS NULL)`,
+    ),
+    targetRefCheck: check(
+      'clue_board_connections_target_ref_check',
+      sql`(${table.targetKind} = 'clue' AND ${table.targetClueEntryId} IS NOT NULL AND ${table.targetNoteId} IS NULL) OR (${table.targetKind} = 'note' AND ${table.targetNoteId} IS NOT NULL AND ${table.targetClueEntryId} IS NULL)`,
+    ),
+    noSelfLoopCheck: check(
+      'clue_board_connections_no_self_loop_check',
+      sql`NOT (${table.sourceKind} = ${table.targetKind} AND COALESCE(${table.sourceClueEntryId}, ${table.sourceNoteId}) = COALESCE(${table.targetClueEntryId}, ${table.targetNoteId}))`,
+    ),
+    labelLengthCheck: check(
+      'clue_board_connections_label_length_check',
+      sql`${table.label} IS NULL OR (char_length(${table.label}) >= 1 AND char_length(${table.label}) <= 60)`,
+    ),
+    threadColorCheck: check(
+      'clue_board_connections_thread_color_check',
+      sql`${table.threadColor} ~ '^#[0-9a-f]{6}$'`,
+    ),
+    labelTextColorCheck: check(
+      'clue_board_connections_label_text_color_check',
+      sql`${table.labelTextColor} ~ '^#[0-9a-f]{6}$'`,
     ),
   }),
 );
@@ -1279,3 +1452,8 @@ export type EncounterCombatantRow = typeof encounterCombatants.$inferSelect;
 export type NewEncounterCombatantRow = typeof encounterCombatants.$inferInsert;
 export type ClueBoardEntryRow = typeof clueBoardEntries.$inferSelect;
 export type NewClueBoardEntryRow = typeof clueBoardEntries.$inferInsert;
+export type ClueBoardNoteRow = typeof clueBoardNotes.$inferSelect;
+export type NewClueBoardNoteRow = typeof clueBoardNotes.$inferInsert;
+export type ClueBoardConnectionRow = typeof clueBoardConnections.$inferSelect;
+export type NewClueBoardConnectionRow =
+  typeof clueBoardConnections.$inferInsert;

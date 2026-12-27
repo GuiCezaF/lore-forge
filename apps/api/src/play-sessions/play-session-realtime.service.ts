@@ -35,10 +35,25 @@ export interface ClueAlertEvent {
   occurredAt: string;
 }
 
+export type ClueBoardUpdatedAction =
+  | 'published'
+  | 'removed'
+  | 'moved'
+  | 'note-created'
+  | 'note-updated'
+  | 'note-deleted'
+  | 'connection-created'
+  | 'connection-updated'
+  | 'connection-deleted'
+  | 'cleared';
+
 export interface ClueBoardUpdatedEvent {
   campaignId: string;
-  clueId: string;
-  action: 'published' | 'removed';
+  action: ClueBoardUpdatedAction;
+  actorUserId?: string;
+  clueId?: string;
+  noteId?: string;
+  connectionId?: string;
 }
 
 /**

@@ -120,6 +120,13 @@
       "when": 1785003600003,
       "tag": "0016_encounters_and_clue_board",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1785003600004,
+      "tag": "0017_interactive_clue_board",
+      "breakpoints": true
     }
   ]
 }
