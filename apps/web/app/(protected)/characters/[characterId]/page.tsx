@@ -13,6 +13,7 @@ import {
 } from "@/app/components/app-ui";
 import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import { CampaignInventoryPanel } from "@/app/components/campaign-inventory-panel";
+import { PortraitFrame3x4 } from "@/app/components/portrait-frame-3x4";
 import { Link } from "@/i18n/navigation";
 import {
   EffectsPanel,
@@ -102,27 +103,76 @@ export default function CharacterDetailPage() {
     {
       id: "campaign",
       number: "04",
-      label: "Campo e inventário",
+      label: "Inventário e campo",
       errorCount: 0,
     },
   ] as const;
 
+  const shortAttributes: ReadonlyArray<
+    readonly [keyof typeof viewed.attributes, string]
+  > = [
+    ["agility", "AGI"],
+    ["strength", "FOR"],
+    ["intellect", "INT"],
+    ["presence", "PRE"],
+    ["vigor", "VIG"],
+  ];
+
   const summaryPanel = (
     <div className="space-y-3">
-      <div className="border-b border-[#5f5349] pb-2">
-        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7a1622]">
-          {character.kind === "pc" ? t("pc") : t("npc")}
-        </p>
-        <p className="font-display text-lg font-bold text-[#1f1719]">
+      <div className="flex flex-col items-center gap-2 border-b border-[#5f5349] pb-3 text-center">
+        <PortraitFrame3x4
+          src={
+            viewed.imageAssetId
+              ? `${sheet.apiUrl}/media/${viewed.imageAssetId}/file`
+              : null
+          }
+          alt={t("portrait")}
+          size="sm"
+          emptyLabel="Foto 3×4"
+        />
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7a1622]">
+            {character.kind === "pc" ? t("pc") : t("npc")}
+          </p>
+          {character.sourceCharacterId ? (
+            <span className="rounded-sm border border-[#7a1622] bg-[#f8f4ef] px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase tracking-[0.1em] text-[#7a1622]">
+              {t("copyBadgeShort")}
+            </span>
+          ) : null}
+        </div>
+        <p className="font-display text-lg font-bold leading-tight text-[#1f1719]">
           {viewed.name}
         </p>
         <p className="text-xs text-[#4f4144]">
           {viewed.characterClass ?? t("narrativeNpc")} ·{" "}
           {t("nexValue", { value: viewed.nex })}
         </p>
+        {viewed.origin || viewed.path ? (
+          <p className="text-[11px] text-[#5c4f4c]">
+            {[viewed.origin, viewed.path].filter(Boolean).join(" · ")}
+          </p>
+        ) : null}
       </div>
+
+      <div className="grid grid-cols-5 gap-1 text-center">
+        {shortAttributes.map(([key, label]) => (
+          <div
+            key={key}
+            className="rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-1 py-1.5"
+          >
+            <span className="block font-mono text-[9px] font-bold text-[#5c4f4c]">
+              {label}
+            </span>
+            <span className="font-mono text-xs font-bold text-[#1f1719]">
+              {viewed.attributes[key]}
+            </span>
+          </div>
+        ))}
+      </div>
+
       {playState ? (
-        <dl className="space-y-1.5 text-xs text-[#1f1719]">
+        <dl className="space-y-1.5 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
           <div className="flex justify-between gap-2">
             <dt className="font-mono uppercase text-[#4f4144]">PV</dt>
             <dd className="font-bold">
@@ -143,8 +193,41 @@ export default function CharacterDetailPage() {
           </div>
         </dl>
       ) : (
-        <p className="text-xs text-[#4f4144]">{t("noCampaignState")}</p>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
+          <div className="flex justify-between gap-1">
+            <dt className="font-mono uppercase text-[#4f4144]">PV</dt>
+            <dd className="font-bold">{viewed.derived.maxHp ?? "—"}</dd>
+          </div>
+          <div className="flex justify-between gap-1">
+            <dt className="font-mono uppercase text-[#4f4144]">SAN</dt>
+            <dd className="font-bold">{viewed.derived.maxSan ?? "—"}</dd>
+          </div>
+          <div className="flex justify-between gap-1">
+            <dt className="font-mono uppercase text-[#4f4144]">PE</dt>
+            <dd className="font-bold">{viewed.derived.maxEp ?? "—"}</dd>
+          </div>
+          <div className="flex justify-between gap-1">
+            <dt className="font-mono uppercase text-[#4f4144]">DEF</dt>
+            <dd className="font-bold">{viewed.derived.defense ?? "—"}</dd>
+          </div>
+          <div className="col-span-2 flex justify-between gap-1">
+            <dt className="font-mono uppercase text-[#4f4144]">CARGA</dt>
+            <dd className="font-bold">
+              {inventory
+                ? `${inventory.load.used} / ${inventory.load.capacity}`
+                : (viewed.derived.carryCapacity ?? "—")}
+            </dd>
+          </div>
+        </dl>
       )}
+      {playState && inventory ? (
+        <div className="flex justify-between gap-2 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
+          <span className="font-mono uppercase text-[#4f4144]">CARGA</span>
+          <span className="font-bold">
+            {inventory.load.used} / {inventory.load.capacity}
+          </span>
+        </div>
+      ) : null}
       {character.campaignId ? (
         <div className="border-t border-[#8a786d] pt-2 text-xs text-[#4f4144]">
           <p className="font-mono text-[10px] uppercase">
@@ -158,13 +241,13 @@ export default function CharacterDetailPage() {
           </Link>
         </div>
       ) : null}
-      {playState && tab !== "campaign" ? (
+      {(playState || inventory) && tab !== "campaign" ? (
         <button
           type="button"
           onClick={() => sheet.setTab("campaign")}
           className="dossier-paper__nav-btn w-full px-3 py-2 text-xs uppercase tracking-[0.08em]"
         >
-          Abrir campo e inventário
+          Abrir inventário e campo
         </button>
       ) : null}
     </div>
@@ -176,9 +259,14 @@ export default function CharacterDetailPage() {
 
       <header className="flex flex-wrap items-start justify-between gap-4 border-y-4 border-double border-rule py-4">
         <div className="space-y-1">
-          <StampBadge variant="classified">
-            {character.kind === "pc" ? t("pc") : t("npc")}
-          </StampBadge>
+          <div className="flex flex-wrap items-center gap-2">
+            <StampBadge variant="classified">
+              {character.kind === "pc" ? t("pc") : t("npc")}
+            </StampBadge>
+            {character.sourceCharacterId ? (
+              <StampBadge variant="hazard">{t("copyBadge")}</StampBadge>
+            ) : null}
+          </div>
           <h1 className="font-display text-3xl font-bold text-paper sm:text-4xl">
             {viewed.name}
           </h1>
@@ -334,6 +422,7 @@ export default function CharacterDetailPage() {
               paths={paths}
               onUpdate={sheet.updateDraft}
               onUpload={sheet.uploadPortrait}
+              onRemovePortrait={sheet.removePortrait}
               t={t}
               apiUrl={sheet.apiUrl}
             />
@@ -355,60 +444,73 @@ export default function CharacterDetailPage() {
             character={viewed}
             draft={draft}
             onUpdate={sheet.updateDraft}
+            showPlayerNotes={
+              character.kind !== "pc" || character.permissions.canCopy
+            }
             t={t}
           />
         ) : null}
 
         {tab === "campaign" ? (
-          playState ? (
-            <div className="space-y-6">
+          <div className="space-y-6">
+            {playState ? (
               <ResourcePanel
                 state={playState}
                 canEdit={character.permissions.canEditPlayState && !isArchived}
                 onChange={sheet.queuePlayStateUpdate}
                 t={t}
               />
-              {character.kind === "pc" ? (
-                <div className="grid gap-6 lg:grid-cols-2">
-                  <EffectsPanel
-                    state={playState}
-                    canEdit={
-                      character.permissions.canEditPlayState && !isArchived
-                    }
-                    onChange={sheet.queuePlayStateUpdate}
-                    t={t}
-                  />
-                  <RitualPanel
-                    state={playState}
-                    rules={rules}
-                    characterClass={character.characterClass}
-                    nex={character.nex}
-                    canManage={
-                      character.permissions.canManageRituals && !isArchived
-                    }
-                    onPut={sheet.putRitual}
-                    onRemove={sheet.removeRitual}
-                    t={t}
-                  />
-                  {inventory ? (
-                    <div className="lg:col-span-2">
-                      <CampaignInventoryPanel
-                        characterId={id}
-                        inventory={inventory}
-                        canManage={character.permissions.canManageInventory}
-                        isHistorical={character.status !== "active"}
-                        onChanged={sheet.reloadInventory}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-5 text-sm text-[#4f4144]">
-              {t("noCampaignState")}
-            </p>
-          )
+            ) : (
+              <p className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-4 text-sm text-[#4f4144]">
+                {t("noCampaignState")}
+              </p>
+            )}
+            {character.kind === "pc" ? (
+              <div className="grid gap-6 lg:grid-cols-2">
+                {playState ? (
+                  <>
+                    <EffectsPanel
+                      state={playState}
+                      canEdit={
+                        character.permissions.canEditPlayState && !isArchived
+                      }
+                      onChange={sheet.queuePlayStateUpdate}
+                      t={t}
+                    />
+                    <RitualPanel
+                      state={playState}
+                      rules={rules}
+                      characterClass={character.characterClass}
+                      nex={character.nex}
+                      canManage={
+                        character.permissions.canManageRituals && !isArchived
+                      }
+                      onPut={sheet.putRitual}
+                      onRemove={sheet.removeRitual}
+                      t={t}
+                    />
+                  </>
+                ) : null}
+                {inventory ? (
+                  <div className="lg:col-span-2">
+                    <CampaignInventoryPanel
+                      characterId={id}
+                      inventory={inventory}
+                      canManage={character.permissions.canManageInventory}
+                      canEditGmNotes={Boolean(
+                        character.permissions.isCampaignGm,
+                      )}
+                      isHistorical={
+                        character.status === "archived" ||
+                        character.status === "inactive"
+                      }
+                      onChanged={sheet.reloadInventory}
+                    />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : null}
       </DossierBookShell>
     </main>

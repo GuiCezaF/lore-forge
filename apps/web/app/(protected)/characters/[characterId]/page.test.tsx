@@ -33,6 +33,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 const BASE_CHARACTER = {
   id: "char-1",
+  sourceCharacterId: null as string | null,
   name: "Helena Duarte",
   kind: "pc" as const,
   status: "active",
@@ -79,6 +80,7 @@ const BASE_CHARACTER = {
     canEditPlayState: true,
     canManageRituals: true,
     canManageInventory: true,
+    isCampaignGm: false,
   },
   hasEditDraft: true,
 };
@@ -306,5 +308,70 @@ describe("CharacterDetailPage", () => {
     );
     expect(screen.getByText("Decadência")).toBeInTheDocument();
     expect(screen.getByText("Lanterna Tática")).toBeInTheDocument();
+  });
+
+  it("shows copy badge, 3x4 portrait summary, edge attribute steppers, and owner inventory without campaign", async () => {
+    const copiedUnassigned = {
+      ...BASE_CHARACTER,
+      sourceCharacterId: "orig-1",
+      campaignId: null,
+      campaignName: null,
+      permissions: {
+        ...BASE_CHARACTER.permissions,
+        canViewCampaignState: false,
+        canEditPlayState: false,
+        canManageRituals: false,
+        canManageInventory: true,
+        isCampaignGm: false,
+      },
+    };
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (
+        url.endsWith("/characters/char-1/edit-draft") &&
+        init?.method === "POST"
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ...DRAFT_WITH_CONFLICTS,
+            sourceCharacterId: "orig-1",
+            conflicts: [],
+          }),
+        };
+      }
+      if (url.endsWith("/characters/char-1/inventory")) {
+        return { ok: true, status: 200, json: async () => INVENTORY };
+      }
+      if (url.endsWith("/characters/ruleset")) {
+        return { ok: true, status: 200, json: async () => RULESET };
+      }
+      if (url.endsWith("/items")) {
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      if (url.endsWith("/characters/char-1")) {
+        return { ok: true, status: 200, json: async () => copiedUnassigned };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    renderWithIntl(<CharacterDetailPage />);
+
+    expect(await screen.findByText("Cópia de ficha")).toBeInTheDocument();
+    expect(screen.getAllByText("Foto 3×4").length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Inventário e campo/i }));
+    expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("Notas privadas (Somente Mestre)"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retomar edição" }));
+    expect(
+      await screen.findByRole("button", { name: "Aumentar Agilidade" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Diminuir Agilidade" }),
+    ).toBeInTheDocument();
   });
 });

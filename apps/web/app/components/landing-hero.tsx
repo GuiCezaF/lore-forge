@@ -17,14 +17,15 @@ type LandingHeroProps = {
   authError?: string;
 };
 
-type AuthErrorCode = "failed" | "missing" | "session" | "config";
+type AuthErrorCode = "failed" | "missing" | "session" | "config" | "forbidden";
 
 function isAuthErrorCode(value: string | undefined): value is AuthErrorCode {
   return (
     value === "failed" ||
     value === "missing" ||
     value === "session" ||
-    value === "config"
+    value === "config" ||
+    value === "forbidden"
   );
 }
 

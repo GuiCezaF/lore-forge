@@ -55,10 +55,12 @@ export type Permissions = {
   canEditPlayState: boolean;
   canManageRituals: boolean;
   canManageInventory: boolean;
+  isCampaignGm?: boolean;
 };
 
 export type Character = {
   id: string;
+  sourceCharacterId: string | null;
   name: string;
   kind: "pc" | "npc";
   status: string;

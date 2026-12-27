@@ -118,6 +118,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
 
+  if (
+    targetPath === "auth/refresh" &&
+    (apiResponse.status === 401 || apiResponse.status === 403)
+  ) {
+    const clearOptions = clearSessionCookieOptions();
+    response.cookies.set(ACCESS_TOKEN_COOKIE, "", clearOptions);
+    response.cookies.set(REFRESH_TOKEN_COOKIE, "", clearOptions);
+  }
+
   if (targetPath === "auth/logout" && apiResponse.status === 204) {
     const clearOptions = clearSessionCookieOptions();
     response.cookies.set(ACCESS_TOKEN_COOKIE, "", clearOptions);

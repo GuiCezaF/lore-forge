@@ -38,7 +38,13 @@ describe("LandingHero", () => {
   });
 
   it("renders alert banner for each known authError code", () => {
-    const codes = ["failed", "missing", "session", "config"] as const;
+    const codes = [
+      "failed",
+      "missing",
+      "session",
+      "config",
+      "forbidden",
+    ] as const;
 
     for (const code of codes) {
       const { unmount } = renderWithIntl(

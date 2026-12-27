@@ -15,7 +15,8 @@
       "failed": "Não foi possível concluir o login. Tente novamente.",
       "missing": "Sessão de login inválida ou expirada. Tente novamente.",
       "session": "Sua sessão expirou ou não pôde ser validada. Entre novamente.",
-      "config": "O frontend não está apontando para a API de produção. Configure NEXT_PUBLIC_API_URL na Vercel e faça redeploy."
+      "config": "O frontend não está apontando para a API de produção. Configure NEXT_PUBLIC_API_URL na Vercel e faça redeploy.",
+      "forbidden": "Acesso restrito a contas autorizadas nesta mesa."
     }
   },
   "layout": {
@@ -84,6 +85,11 @@
     "concept": "Conceito",
     "portrait": "Retrato",
     "removePortrait": "Remover retrato",
+    "uploadPortrait": "Enviar foto 3×4",
+    "changePortrait": "Trocar foto",
+    "copyBadge": "Cópia de ficha",
+    "copyBadgeShort": "Cópia",
+    "optionalStepHint": "Campos opcionais: você também pode preencher ou atualizar estes dados depois na ficha.",
     "origin": "Origem",
     "selectOrigin": "Selecione a origem",
     "class": "Classe",
@@ -155,7 +161,7 @@
     "itemName": "Nome do item",
     "gmNote": "Nota do Mestre",
     "addItem": "Adicionar item (Mestre)",
-    "noCampaignState": "Esta ficha sem campanha ainda não possui inventário ou estado específico.",
+    "noCampaignState": "Esta ficha ainda não está vinculada a uma campanha. PV, SAN, PE ao vivo e rituais ficam ativos ao vinculá-la; o inventário pessoal já pode ser gerenciado abaixo.",
     "ownerState": "Somente o dono da ficha pode atualizar o estado da campanha.",
     "gmInventory": "Somente o Mestre pode gerenciar o inventário da campanha.",
     "ownerCopy": "Somente o dono pode copiar esta ficha.",
@@ -271,6 +277,11 @@
     "portrait": "Retrato",
     "portraitAlt": "Retrato do NPC",
     "removePortrait": "Remover retrato",
+    "uploadPortrait": "Enviar foto 3×4",
+    "changePortrait": "Trocar foto",
+    "copyBadge": "Cópia de ficha",
+    "copyBadgeShort": "Cópia",
+    "optionalStepHint": "Campos opcionais: você também pode preencher ou atualizar estes dados depois na ficha.",
     "remove": "Remover",
     "nex": "NEX",
     "threatAttributes": "Atributos da ameaça",

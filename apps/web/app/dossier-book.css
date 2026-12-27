@@ -617,6 +617,22 @@
   background-color: #e6dcd8;
 }
 
+.dossier-paper .evidence-dossier-surface {
+  border-color: #9e8f86;
+  background-color: #e6dcd8;
+  background-image: none;
+  color: #1f1719;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%);
+}
+
+.dossier-paper [role="progressbar"] {
+  background-color: #cfc0ba;
+}
+
+.dossier-paper [role="progressbar"] .bg-paper {
+  background-color: #364963;
+}
+
 .dossier-paper .text-hazard {
   color: #6b4300;
 }
@@ -756,6 +772,81 @@
   outline: 2px solid #1f1719;
   outline-offset: 2px;
   box-shadow: 0 0 0 4px #ffffff;
+}
+
+.dossier-photo-3x4 {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  background: #f8f4ef;
+  padding: 6px 6px 14px;
+  border: 1px solid #9e8f86;
+  border-radius: 2px;
+  box-shadow:
+    0 6px 14px rgb(20 14 12 / 24%),
+    0 1px 0 rgb(255 255 255 / 70%) inset;
+  color: #4f4144;
+}
+
+.dossier-photo-3x4::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  width: 44px;
+  height: 14px;
+  transform: translateX(-50%) rotate(-1.5deg);
+  background: rgb(228 216 186 / 78%);
+  border: 1px solid rgb(122 104 78 / 28%);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 16%);
+  pointer-events: none;
+}
+
+.dossier-photo-3x4__viewport {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #bfb1a7;
+  background: linear-gradient(180deg, #e5ddd6 0%, #d5c9c0 100%);
+}
+
+.dossier-photo-3x4__trigger {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+  border-radius: 2px;
+  padding: 0;
+  background: transparent;
+}
+
+.dossier-photo-3x4__trigger:focus-visible {
+  outline: 2px solid #1f1719;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #eab308;
+}
+
+.dossier-photo-3x4__caption {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #5b4d4f;
+}
+
+.dossier-stepper-input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.dossier-stepper-input::-webkit-inner-spin-button,
+.dossier-stepper-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -42,12 +42,14 @@ export function CampaignInventoryPanel({
   characterId,
   inventory,
   canManage,
+  canEditGmNotes = false,
   isHistorical,
   onChanged,
 }: {
   characterId: string;
   inventory: CampaignInventory;
   canManage: boolean;
+  canEditGmNotes?: boolean;
   isHistorical: boolean;
   onChanged: () => Promise<void>;
 }) {
@@ -83,7 +85,7 @@ export function CampaignInventoryPanel({
       quantity: form.quantity,
       isEquipped: form.isEquipped,
       visibleNotes: form.visibleNotes || null,
-      gmNotes: form.gmNotes || null,
+      ...(canEditGmNotes ? { gmNotes: form.gmNotes || null } : {}),
     };
     const payload =
       mode === "catalog"
@@ -298,15 +300,17 @@ export function CampaignInventoryPanel({
             }
             className="w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           />
-          <textarea
-            maxLength={10000}
-            placeholder="Notas privadas (Somente Mestre)"
-            value={form.gmNotes}
-            onChange={(event) =>
-              setForm({ ...form, gmNotes: event.target.value })
-            }
-            className="min-h-24 w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-          />
+          {canEditGmNotes ? (
+            <textarea
+              maxLength={10000}
+              placeholder="Notas privadas (Somente Mestre)"
+              value={form.gmNotes}
+              onChange={(event) =>
+                setForm({ ...form, gmNotes: event.target.value })
+              }
+              className="min-h-24 w-full min-w-0 rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+            />
+          ) : null}
           {error && <p className="text-sm text-blood">{error}</p>}
           <button className="inline-flex min-h-10 items-center justify-center rounded-sm border border-[#5b1b25] bg-blood-deep px-3 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]">
             Adicionar item

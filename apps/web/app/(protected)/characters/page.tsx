@@ -8,10 +8,12 @@ import { useTranslations } from "next-intl";
 
 type Character = {
   id: string;
+  sourceCharacterId?: string | null;
   name: string;
   kind: "pc" | "npc";
   status: string;
   campaignId: string | null;
+  campaignName?: string | null;
   campaignAttachedAt: string | null;
   nex: number;
 };
@@ -110,17 +112,26 @@ export default function CharactersPage() {
       className="evidence-dossier-surface dossier-card-folder p-5 transition hover:border-blood"
     >
       <Link href={`/characters/${character.id}`}>
-        <div className="flex items-center justify-between">
-          <span className="rounded-sm border border-rule px-2 py-1 text-[10px] uppercase tracking-wider text-muted">
-            {t("pc")}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-sm border border-rule px-2 py-1 text-[10px] uppercase tracking-wider text-muted">
+              {t("pc")}
+            </span>
+            {character.sourceCharacterId ? (
+              <span className="rounded-sm border border-blood px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-blood">
+                {t("copyBadgeShort")}
+              </span>
+            ) : null}
+          </div>
           <span className="text-xs text-muted">
             {t("nexValue", { value: character.nex })}
           </span>
         </div>
         <h2 className="mt-4 font-serif text-xl text-paper">{character.name}</h2>
         <p className="mt-1 text-sm text-muted">
-          {character.campaignId ? t("campaignSheet") : t("unassigned")}
+          {character.campaignId
+            ? (character.campaignName ?? t("campaignSheet"))
+            : t("unassigned")}
         </p>
         <p className="mt-4 text-xs uppercase tracking-widest text-muted">
           {characterStatuses.has(character.status)

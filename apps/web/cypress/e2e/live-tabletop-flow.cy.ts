@@ -130,6 +130,15 @@ describe("live tabletop flow", () => {
         );
         cy.contains("h1", campaignName).should("be.visible");
         cy.contains("button", "Jogar").should("be.visible");
+
+        cy.visit("/campaigns");
+        cy.contains("article", campaignName)
+          .should("be.visible")
+          .within(() => {
+            cy.contains("a", "Abrir dossiê").click();
+          });
+        cy.location("pathname").should("eq", `/campaigns/${campaignId}`);
+        cy.contains("h1", campaignName).should("be.visible");
       });
 
     cy.visit("/items");
