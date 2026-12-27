@@ -118,6 +118,7 @@ export function usePlaySession(campaignId: string) {
   const [selectedCharacterId, setSelectedCharacterId] = useState<string | null>(
     null,
   );
+  const [animatedRoll, setAnimatedRoll] = useState<FeedEntry | null>(null);
 
   const campaignRef = useRef<PlayCampaign | null>(null);
   const sessionRef = useRef<PlaySessionSummary | null>(null);
@@ -125,6 +126,18 @@ export function usePlaySession(campaignId: string) {
   const loadedCharacterIdsRef = useRef<Set<string>>(new Set());
   const loadingCharacterIdsRef = useRef<Set<string>>(new Set());
   const isRevokedRef = useRef(false);
+  const seenRollIdsRef = useRef<Set<string>>(new Set());
+
+  const announceRollIfNew = useCallback((entry: FeedEntry): void => {
+    if (entry.kind !== "dice-roll" || !entry.roll) {
+      return;
+    }
+    if (seenRollIdsRef.current.has(entry.id)) {
+      return;
+    }
+    seenRollIdsRef.current.add(entry.id);
+    setAnimatedRoll(entry);
+  }, []);
 
   const refreshPlayState = useCallback(
     async (characterId: string): Promise<void> => {
@@ -177,6 +190,9 @@ export function usePlaySession(campaignId: string) {
         return;
       }
       const page = (await response.json()) as PlayFeedPayload;
+      for (const item of page.items) {
+        seenRollIdsRef.current.add(item.id);
+      }
       setFeed((current) => mergeFeedEntries(current, page.items));
       setNextBeforeSequence((current) => {
         if (current !== null) {
@@ -306,6 +322,8 @@ export function usePlaySession(campaignId: string) {
       setSelectedCharacterId(null);
       selectedCharacterIdRef.current = null;
       loadedCharacterIdsRef.current = new Set();
+      seenRollIdsRef.current = new Set();
+      setAnimatedRoll(null);
       setClueAlert(null);
       setClueReclaimed(null);
       setActiveClue(null);
@@ -526,6 +544,7 @@ export function usePlaySession(campaignId: string) {
 
     const handleFeedEntry = (entry: FeedEntry): void => {
       setFeed((current) => mergeFeedEntries(current, [entry]));
+      announceRollIfNew(entry);
     };
 
     const handleStateUpdated = (event: CampaignStateUpdatedEvent): void => {
@@ -659,6 +678,7 @@ export function usePlaySession(campaignId: string) {
     loadFeed,
     refreshInventory,
     resyncWorkspace,
+    announceRollIfNew,
     t,
   ]);
 
@@ -726,11 +746,17 @@ export function usePlaySession(campaignId: string) {
       }
 
       setFeedError(null);
-      const effectiveVisibility: "table" | "gm-only" =
-        campaignRef.current?.viewerRole === "gm" ? visibility : "table";
+      const isGm = campaignRef.current?.viewerRole === "gm";
       const base = `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}`;
       const formulaMatch = /^\/r\s+(.+)$/i.exec(trimmed);
       const isRoll = formulaMatch !== null;
+      const effectiveVisibility: "table" | "gm-only" = isRoll
+        ? isGm
+          ? "gm-only"
+          : "table"
+        : isGm
+          ? visibility
+          : "table";
       const url = isRoll ? `${base}/rolls` : `${base}/chat`;
       const body: Record<string, unknown> = isRoll
         ? {
@@ -757,13 +783,69 @@ export function usePlaySession(campaignId: string) {
         }
         const entry = (await response.json()) as FeedEntry;
         setFeed((previous) => mergeFeedEntries(previous, [entry]));
+        if (isRoll) {
+          announceRollIfNew(entry);
+        }
         return true;
       } catch {
         setFeedError(isRoll ? t("rollError") : t("chatError"));
         return false;
       }
     },
-    [apiUrl, campaignId, t],
+    [announceRollIfNew, apiUrl, campaignId, t],
+  );
+
+  const rollFormula = useCallback(
+    async ({
+      formula,
+      label,
+    }: {
+      formula: string;
+      label?: string;
+    }): Promise<boolean> => {
+      const current = sessionRef.current;
+      const trimmed = formula.trim();
+      if (!trimmed) {
+        return false;
+      }
+      if (!current || current.status !== "active") {
+        setFeedError(t("feedInactive"));
+        return false;
+      }
+      setFeedError(null);
+      const visibility: "table" | "gm-only" =
+        campaignRef.current?.viewerRole === "gm" ? "gm-only" : "table";
+      const body: Record<string, unknown> = {
+        mode: "formula",
+        formula: trimmed,
+        visibility,
+      };
+      if (label && label.trim()) {
+        body.label = label.trim();
+      }
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/play-sessions/${current.id}/rolls`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          },
+        );
+        if (!response.ok) {
+          setFeedError(await readApiMessage(response, t("rollError")));
+          return false;
+        }
+        const entry = (await response.json()) as FeedEntry;
+        setFeed((previous) => mergeFeedEntries(previous, [entry]));
+        announceRollIfNew(entry);
+        return true;
+      } catch {
+        setFeedError(t("rollError"));
+        return false;
+      }
+    },
+    [announceRollIfNew, apiUrl, campaignId, t],
   );
 
   const loadOlderFeed = useCallback(async (): Promise<void> => {
@@ -783,6 +865,9 @@ export function usePlaySession(campaignId: string) {
         return;
       }
       const page = (await response.json()) as PlayFeedPayload;
+      for (const item of page.items) {
+        seenRollIdsRef.current.add(item.id);
+      }
       setFeed((previous) => mergeFeedEntries(previous, page.items));
       setNextBeforeSequence(page.nextBeforeSequence ?? null);
     } catch {
@@ -814,6 +899,9 @@ export function usePlaySession(campaignId: string) {
       if (input.mode === "skill" && input.skillSlug) {
         body.skillSlug = input.skillSlug;
       }
+      if (campaignRef.current?.viewerRole === "gm") {
+        body.visibility = "gm-only";
+      }
 
       try {
         const response = await apiFetch(
@@ -830,11 +918,12 @@ export function usePlaySession(campaignId: string) {
         }
         const entry = (await response.json()) as FeedEntry;
         setFeed((previous) => mergeFeedEntries(previous, [entry]));
+        announceRollIfNew(entry);
       } catch {
         setSheetError(t("rollError"));
       }
     },
-    [apiUrl, campaignId, t],
+    [announceRollIfNew, apiUrl, campaignId, t],
   );
 
   const updatePlayState = useCallback(
@@ -1202,8 +1291,9 @@ export function usePlaySession(campaignId: string) {
     async (
       combatantId: string,
       attackId: string,
-      visibility: "table" | "gm-only",
+      _visibility?: "table" | "gm-only",
     ): Promise<void> => {
+      void _visibility;
       const base = encounterBase();
       if (!base) {
         return;
@@ -1215,7 +1305,7 @@ export function usePlaySession(campaignId: string) {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ attackId, visibility }),
+            body: JSON.stringify({ attackId, visibility: "gm-only" }),
           },
         );
         if (!response.ok) {
@@ -1224,12 +1314,17 @@ export function usePlaySession(campaignId: string) {
         }
         const entry = (await response.json()) as FeedEntry;
         setFeed((previous) => mergeFeedEntries(previous, [entry]));
+        announceRollIfNew(entry);
       } catch {
         setEncounterError(t("attackError"));
       }
     },
-    [encounterBase, t],
+    [announceRollIfNew, encounterBase, t],
   );
+
+  const dismissAnimatedRoll = useCallback((): void => {
+    setAnimatedRoll(null);
+  }, []);
 
   const openClue = useCallback((target: ClueDialogTarget): void => {
     setActiveClue(target);
@@ -1285,6 +1380,7 @@ export function usePlaySession(campaignId: string) {
     startSession,
     endSession,
     sendCommand,
+    rollFormula,
     loadOlderFeed,
     rollCharacter,
     updatePlayState,
@@ -1305,6 +1401,8 @@ export function usePlaySession(campaignId: string) {
     closeClue,
     dismissClueAlert,
     dismissClueReclaimed,
+    animatedRoll,
+    dismissAnimatedRoll,
     selectCharacter,
   };
 }

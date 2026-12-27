@@ -765,12 +765,18 @@ function handleRequest(
       flatModifier,
       total: 12 + flatModifier,
     });
+    const effectiveVisibility: FeedEntry["visibility"] =
+      state.hub.viewerRole === "gm"
+        ? "gm-only"
+        : body.visibility === "gm-only"
+          ? "gm-only"
+          : "table";
     const entry = createFeedEntry({
       id: `feed-${state.nextSequence}`,
       sequence: state.nextSequence,
       sessionId,
       kind: "dice-roll",
-      visibility: body.visibility === "gm-only" ? "gm-only" : "table",
+      visibility: effectiveVisibility,
       authorUserId: state.userId,
       authorName: state.authorName,
       characterId:
@@ -949,6 +955,23 @@ function handleRequest(
       activeCombatantId: combatants[0]?.id ?? null,
       updatedAt: now,
     };
+    const summary = combatants
+      .map((item) => `${item.name} (${item.initiative})`)
+      .join(", ");
+    const initEntry = createFeedEntry({
+      id: `feed-${state.nextSequence}`,
+      sequence: state.nextSequence,
+      sessionId: encounter.sessionId,
+      kind: "combat-event",
+      visibility: "table",
+      authorUserId: state.userId,
+      authorName: state.authorName,
+      characterId: null,
+      characterName: null,
+      message: `Ordem de iniciativa rolada: ${summary}`,
+    });
+    state.nextSequence += 1;
+    state.feed = { ...state.feed, items: [...state.feed.items, initEntry] };
     return jsonResponse(state.encounter);
   }
 
@@ -999,13 +1022,18 @@ function handleRequest(
       id: `feed-${state.nextSequence}`,
       sequence: state.nextSequence,
       sessionId,
-      kind: "combat-event",
-      visibility: body.visibility === "gm-only" ? "gm-only" : "table",
+      kind: "dice-roll",
+      visibility: "gm-only",
       authorUserId: state.userId,
       authorName: state.authorName,
       characterId: null,
       characterName: null,
-      message: `Ataque ${attackId}`,
+      message: `Ataque: ${attackId}`,
+      roll: createRoll({
+        mode: "formula",
+        formula: "1d20+2",
+        total: 14,
+      }),
     });
     state.nextSequence += 1;
     state.feed = { ...state.feed, items: [...state.feed.items, entry] };

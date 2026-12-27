@@ -9,6 +9,7 @@ import {
   secondaryButtonClassName,
   selectClassName,
 } from "@/app/components/app-ui";
+import { DiceIcon } from "@/app/components/dice-icon";
 import type {
   Encounter,
   EncounterCombatant,
@@ -69,9 +70,6 @@ function CombatantCard({
   const [isHpVisible, setIsHpVisible] = useState(
     combatant.isHpVisibleToPlayers,
   );
-  const [attackVisibility, setAttackVisibility] = useState<"table" | "gm-only">(
-    "table",
-  );
 
   const canSeeHpNumber = isGm
     ? combatant.currentHp !== null && combatant.maxHp !== null
@@ -125,7 +123,8 @@ function CombatantCard({
             ) : null}
           </div>
           {combatant.initiative !== null ? (
-            <p className="font-mono text-[0.68rem] text-muted">
+            <p className="inline-flex items-center gap-1 rounded-sm border border-[#c8a253]/60 bg-[#1c1614] px-2 py-0.5 font-mono text-xs font-bold text-[#f6e7bf]">
+              <DiceIcon sides={20} size="sm" />
               {t("initiativeLabel")}: {combatant.initiative}
             </p>
           ) : null}
@@ -290,44 +289,29 @@ function CombatantCard({
 
           {combatant.attacks && combatant.attacks.length > 0 ? (
             <div className="space-y-2 rounded-sm border border-rule/70 bg-ink/50 p-2">
-              <span className="block font-mono text-[0.65rem] uppercase tracking-[0.12em] text-muted">
-                {t("attacksTitle")}
-              </span>
-              {canManage ? (
-                <label className="block space-y-1 text-[0.7rem] text-muted">
-                  <span>{t("attackVisibilityLabel")}</span>
-                  <select
-                    aria-label={t("attackVisibilityLabel")}
-                    className={`${selectClassName} py-1 text-xs`}
-                    value={attackVisibility}
-                    onChange={(event) =>
-                      setAttackVisibility(
-                        event.target.value === "gm-only" ? "gm-only" : "table",
-                      )
-                    }
-                  >
-                    <option value="table">{t("attackVisibilityTable")}</option>
-                    <option value="gm-only">{t("attackVisibilityGm")}</option>
-                  </select>
-                </label>
-              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="block font-mono text-[0.65rem] uppercase tracking-[0.12em] text-muted">
+                  {t("attacksTitle")}
+                </span>
+                <StampBadge variant="danger">{t("gmOnlySeal")}</StampBadge>
+              </div>
+              <p className="text-[0.7rem] text-muted">
+                {t("attackGmPrivateHint")}
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {combatant.attacks.map((attack) => (
                   <button
                     key={attack.id}
                     type="button"
-                    className={secondaryButtonClassName}
+                    className={`${secondaryButtonClassName} gap-1.5`}
                     disabled={!canManage}
                     aria-label={t("rollAttack", { name: attack.name })}
                     onClick={() => {
-                      void onAttack(
-                        combatant.id,
-                        attack.id,
-                        isGm ? attackVisibility : "table",
-                      );
+                      void onAttack(combatant.id, attack.id, "gm-only");
                     }}
                   >
-                    {attack.name}
+                    <DiceIcon sides={20} size="sm" />
+                    <span>{attack.name}</span>
                   </button>
                 ))}
               </div>
@@ -470,12 +454,13 @@ export function PlayEncounterPanel({
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              className={secondaryButtonClassName}
+              className={`${secondaryButtonClassName} gap-1.5`}
               onClick={() => {
                 void onRollInitiative();
               }}
             >
-              {t("rollInitiative")}
+              <DiceIcon sides={20} size="sm" />
+              <span>{t("rollInitiative")}</span>
             </button>
             <button
               type="button"

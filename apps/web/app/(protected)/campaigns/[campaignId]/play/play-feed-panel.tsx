@@ -8,6 +8,8 @@ import {
   primaryButtonClassName,
   secondaryButtonClassName,
 } from "@/app/components/app-ui";
+import { DiceIcon, resolveDiceSides } from "@/app/components/dice-icon";
+import { DiceTray } from "@/app/components/dice-tray";
 import type {
   DiceRollResult,
   FeedEntry,
@@ -33,16 +35,21 @@ function DiceRollCard({
   roll,
   authorName,
   characterName,
+  message,
   visibility,
   time,
 }: {
   roll: DiceRollResult;
   authorName: string;
   characterName: string | null;
+  message: string | null;
   visibility: FeedEntry["visibility"];
   time: { iso: string; label: string };
 }) {
   const t = useTranslations("playSession");
+  const primarySides = resolveDiceSides(
+    roll.terms.find((term) => term.sides !== null)?.sides ?? 20,
+  );
 
   return (
     <article
@@ -75,14 +82,21 @@ function DiceRollCard({
         </div>
       </header>
 
+      {message ? (
+        <p className="text-xs font-semibold text-paper">{message}</p>
+      ) : null}
+
       <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <span className="block font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
-            {t("totalLabel")}
-          </span>
-          <strong className="font-display text-3xl text-paper">
-            {roll.total}
-          </strong>
+        <div className="flex items-center gap-2">
+          <DiceIcon sides={primarySides} size="md" />
+          <div>
+            <span className="block font-mono text-[0.65rem] uppercase tracking-[0.14em] text-muted">
+              {t("totalLabel")}
+            </span>
+            <strong className="font-display text-3xl text-paper">
+              {roll.total}
+            </strong>
+          </div>
         </div>
         {roll.formula ? (
           <div>
@@ -202,6 +216,7 @@ function FeedEntryCard({ entry }: { entry: FeedEntry }) {
         roll={entry.roll}
         authorName={entry.authorName}
         characterName={entry.characterName}
+        message={entry.message}
         visibility={entry.visibility}
         time={time}
       />
@@ -227,9 +242,16 @@ function FeedEntryCard({ entry }: { entry: FeedEntry }) {
             {time.label}
           </time>
         </div>
-        {entry.visibility === "gm-only" ? (
-          <StampBadge variant="danger">{t("gmOnlySeal")}</StampBadge>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {entry.kind === "combat-event" ? (
+            <StampBadge variant="classified">
+              {t("combatEventBadge")}
+            </StampBadge>
+          ) : null}
+          {entry.visibility === "gm-only" ? (
+            <StampBadge variant="danger">{t("gmOnlySeal")}</StampBadge>
+          ) : null}
+        </div>
       </header>
       <p className="whitespace-pre-wrap text-sm text-paper">
         {entry.message ?? entry.kind}
@@ -246,6 +268,7 @@ export function PlayFeedPanel({
   isLoadingOlder,
   error,
   onSendCommand,
+  onRollFormula,
   onLoadOlder,
 }: {
   session: PlaySessionSummary | null;
@@ -257,6 +280,10 @@ export function PlayFeedPanel({
   onSendCommand: (input: {
     text: string;
     visibility: "table" | "gm-only";
+  }) => Promise<boolean>;
+  onRollFormula: (input: {
+    formula: string;
+    label?: string;
   }) => Promise<boolean>;
   onLoadOlder: () => Promise<void>;
 }) {
@@ -313,6 +340,14 @@ export function PlayFeedPanel({
             {isLoadingOlder ? t("loadingOlder") : t("loadOlder")}
           </button>
         ) : null}
+      </div>
+
+      <div className="mb-3">
+        <DiceTray
+          disabled={!canInteract}
+          isGm={isGm}
+          onRollFormula={onRollFormula}
+        />
       </div>
 
       <form

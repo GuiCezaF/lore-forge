@@ -25,19 +25,19 @@ export const resourceDefinitions = [
   {
     currentKey: "currentHp",
     maximumKey: "maxHp",
-    colorClass: "bg-blood",
+    colorClass: "bg-[#b91c1c]",
     label: "PV",
   },
   {
     currentKey: "currentSan",
     maximumKey: "maxSan",
-    colorClass: "bg-paper",
+    colorClass: "bg-[#2563eb]",
     label: "SAN",
   },
   {
     currentKey: "currentEp",
     maximumKey: "maxEp",
-    colorClass: "bg-hazard",
+    colorClass: "bg-[#d97706]",
     label: "PE",
   },
 ] as const;

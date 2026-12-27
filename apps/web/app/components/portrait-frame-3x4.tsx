@@ -30,7 +30,8 @@ export function PortraitFrame3x4({
 }: PortraitFrame3x4Props) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const widthClass = size === "sm" ? "w-24 sm:w-28" : "w-36 sm:w-44";
+  const sizeClass =
+    size === "sm" ? "dossier-photo-3x4--sm" : "dossier-photo-3x4--md";
   const canUpload = editable && Boolean(onUpload);
 
   const openPicker = () => {
@@ -71,8 +72,8 @@ export function PortraitFrame3x4({
   );
 
   return (
-    <div className="flex flex-col items-center gap-2.5">
-      <div className={`dossier-photo-3x4 ${widthClass}`}>
+    <div className="flex flex-col items-center gap-2">
+      <div className={`dossier-photo-3x4 ${sizeClass}`}>
         {canUpload ? (
           <button
             type="button"
@@ -108,7 +109,7 @@ export function PortraitFrame3x4({
           <button
             type="button"
             onClick={openPicker}
-            className="dossier-paper__nav-btn min-h-9 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em]"
+            className="dossier-stamp-action min-h-8 px-2.5 py-1 text-[10px]"
           >
             {src ? changeLabel : uploadLabel}
           </button>

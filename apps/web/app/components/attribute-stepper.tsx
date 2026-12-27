@@ -8,6 +8,7 @@ type AttributeStepperProps = {
   value: number;
   min?: number;
   max?: number;
+  disableIncrement?: boolean;
   editable?: boolean;
   hasError?: boolean;
   onChange: (nextValue: number) => void;
@@ -19,6 +20,7 @@ export function AttributeStepper({
   value,
   min = 0,
   max = 5,
+  disableIncrement = false,
   editable = true,
   hasError = false,
   onChange,
@@ -26,29 +28,29 @@ export function AttributeStepper({
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const canDecrement = value > min;
-  const canIncrement = value < max;
+  const canIncrement = !disableIncrement && value < max;
 
   return (
     <div
-      className={`flex h-full min-w-0 flex-col justify-between gap-2 rounded-sm border bg-[#efe6e3] p-3 text-[#1f1719] ${
-        hasError ? "border-[#9d1d2b]" : "border-[#9e8f86]"
+      className={`flex h-full min-w-0 flex-col justify-between gap-2.5 rounded-sm border bg-[#ebe2de] px-3.5 py-3 text-[#1f1719] ${
+        hasError ? "border-[#9d1d2b]" : "border-[#b5a79e]"
       }`}
     >
       <label
         htmlFor={inputId}
-        className="whitespace-nowrap text-center font-mono text-[11px] font-bold uppercase tracking-[0.06em] text-[#4f4144]"
+        className="whitespace-nowrap text-center font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#4f4144]"
       >
         {label}
       </label>
 
       {editable ? (
-        <div className="flex w-full min-w-0 items-center justify-between gap-2">
+        <div className="flex w-full min-w-0 items-center justify-between gap-2.5">
           <button
             type="button"
             disabled={!canDecrement}
             aria-label={`Diminuir ${label}`}
             onClick={() => onChange(value - 1)}
-            className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-sm border border-[#7c6d65] bg-[#f8f4ef] font-mono text-base font-bold text-[#1f1719] shadow-[1px_1px_0_rgb(20_14_12/25%)] transition hover:bg-[#e7dad5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-sm border border-[#6e5e56] bg-transparent font-mono text-base font-bold text-[#1f1719] transition hover:bg-[#1f1719]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719] disabled:cursor-not-allowed disabled:opacity-35"
           >
             −
           </button>
@@ -66,7 +68,7 @@ export function AttributeStepper({
                 onChange(parsed);
               }
             }}
-            className="dossier-stepper-input min-h-9 w-full min-w-[2.25rem] flex-1 rounded-sm border border-[#7c6d65] bg-white px-1 py-1 text-center font-mono text-base font-bold text-[#1f1719] outline-none transition focus:border-[#7a1622] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719]"
+            className="dossier-stepper-input h-9 w-12 flex-none rounded-sm border border-[#9e8f86] bg-white/90 px-1 text-center font-mono text-base font-bold text-[#1f1719] outline-none transition focus:border-[#7a1622] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719]"
           />
 
           <button
@@ -74,7 +76,7 @@ export function AttributeStepper({
             disabled={!canIncrement}
             aria-label={`Aumentar ${label}`}
             onClick={() => onChange(value + 1)}
-            className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-sm border border-[#7c6d65] bg-[#f8f4ef] font-mono text-base font-bold text-[#1f1719] shadow-[1px_1px_0_rgb(20_14_12/25%)] transition hover:bg-[#e7dad5] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex h-9 w-9 flex-none items-center justify-center rounded-sm border border-[#6e5e56] bg-transparent font-mono text-base font-bold text-[#1f1719] transition hover:bg-[#1f1719]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719] disabled:cursor-not-allowed disabled:opacity-35"
           >
             +
           </button>
@@ -83,7 +85,7 @@ export function AttributeStepper({
         <div
           id={inputId}
           aria-label={label}
-          className="flex min-h-9 w-full items-center justify-center rounded-sm border border-[#bfb1a7] bg-white/80 font-mono text-base font-bold text-[#1f1719]"
+          className="flex h-9 w-full items-center justify-center rounded-sm border border-[#b5a79e] bg-white/75 font-mono text-base font-bold text-[#1f1719]"
         >
           {value}
         </div>

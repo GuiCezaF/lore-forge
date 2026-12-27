@@ -70,4 +70,24 @@ describe("AttributeStepper", () => {
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
   });
+
+  it("disables increment when disableIncrement is true", () => {
+    render(
+      <AttributeStepper
+        label="Força"
+        value={2}
+        min={0}
+        max={5}
+        disableIncrement
+        onChange={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Aumentar Força" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Diminuir Força" }),
+    ).not.toBeDisabled();
+  });
 });

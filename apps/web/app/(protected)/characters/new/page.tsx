@@ -28,7 +28,6 @@ import {
 import { useTranslations } from "next-intl";
 import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import { AttributeStepper } from "@/app/components/attribute-stepper";
-import { PortraitFrame3x4 } from "@/app/components/portrait-frame-3x4";
 import { CharacterCreationSummary } from "./character-creation-summary";
 import {
   CharacterDescriptionStep,
@@ -560,6 +559,8 @@ export default function NewPlayerCharacterPage() {
       derived={derived}
       skillCount={effectiveSkills.length}
       powerCount={effectivePowers.length}
+      onUpload={uploadPortrait}
+      onRemove={removePortrait}
       t={t}
     />
   );
@@ -601,32 +602,18 @@ export default function NewPlayerCharacterPage() {
       >
         <section className="space-y-4">
           {step === 0 && (
-            <div className="grid gap-6 md:grid-cols-[auto_1fr]">
-              <PortraitFrame3x4
-                src={preview}
-                alt={t("portrait")}
-                size="md"
-                editable
-                uploadLabel={t("uploadPortrait")}
-                changeLabel={t("changePortrait")}
-                removeLabel={t("removePortrait")}
-                emptyLabel="Foto 3×4"
-                onUpload={uploadPortrait}
-                onRemove={removePortrait}
+            <div className="grid content-start gap-4 sm:grid-cols-2">
+              <Field
+                label={t("name")}
+                value={values.name}
+                onChange={(value) => update("name", value)}
+                required
               />
-              <div className="grid content-start gap-4">
-                <Field
-                  label={t("name")}
-                  value={values.name}
-                  onChange={(value) => update("name", value)}
-                  required
-                />
-                <Field
-                  label={t("concept")}
-                  value={values.concept}
-                  onChange={(value) => update("concept", value)}
-                />
-              </div>
+              <Field
+                label={t("concept")}
+                value={values.concept}
+                onChange={(value) => update("concept", value)}
+              />
             </div>
           )}
           {step === 1 && (
@@ -719,7 +706,7 @@ export default function NewPlayerCharacterPage() {
                     {attributeError}
                   </p>
                 )}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
                   {attributes.map((key) => (
                     <AttributeStepper
                       key={key}
@@ -727,6 +714,9 @@ export default function NewPlayerCharacterPage() {
                       value={values[key]}
                       min={0}
                       max={attributeCap}
+                      disableIncrement={
+                        values[key] >= attributeCap || attributeAvailable <= 0
+                      }
                       hasError={attributeErrorField === key}
                       onChange={(nextValue) => updateAttribute(key, nextValue)}
                     />

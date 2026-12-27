@@ -10,6 +10,7 @@ import {
   selectClassName,
   textareaClassName,
 } from "@/app/components/app-ui";
+import { DiceIcon } from "@/app/components/dice-icon";
 import type { PlaySessionSummary, PlayState } from "@/lib/play-session-socket";
 import {
   formatSigned,
@@ -60,13 +61,22 @@ function normalizeSkillSlug(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const RESOURCE_BAR_COLORS: Record<ResourceKey, { bar: string; label: string }> =
+  {
+    hp: { bar: "bg-[#dc2626]", label: "text-[#f87171]" },
+    san: { bar: "bg-[#3b82f6]", label: "text-[#60a5fa]" },
+    ep: { bar: "bg-[#eab308]", label: "text-[#facc15]" },
+  };
+
 function ResourceControl({
+  resourceKey,
   label,
   current,
   maximum,
   canEdit,
   onSetValue,
 }: {
+  resourceKey: ResourceKey;
   label: string;
   current: number | null;
   maximum: number | null;
@@ -83,6 +93,7 @@ function ResourceControl({
       ? Math.min(100, Math.max(0, (safeCurrent / safeMaximum) * 100))
       : 0;
   const isEditable = canEdit && hasValues;
+  const colors = RESOURCE_BAR_COLORS[resourceKey];
 
   return (
     <div
@@ -96,7 +107,9 @@ function ResourceControl({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-xs font-bold uppercase tracking-[0.14em]">
+          <span
+            className={`font-mono text-xs font-bold uppercase tracking-[0.14em] ${colors.label}`}
+          >
             {label}
           </span>
           {status === "low" ? (
@@ -112,17 +125,16 @@ function ResourceControl({
       </div>
 
       <div
-        className="h-2 w-full overflow-hidden rounded-sm bg-ink"
-        role="presentation"
+        className="h-2.5 w-full overflow-hidden rounded-sm bg-ink"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={safeMaximum}
+        aria-valuenow={safeCurrent}
       >
         <div
-          className={`h-full ${
-            status === "critical"
-              ? "bg-blood"
-              : status === "low"
-                ? "bg-hazard"
-                : "bg-paper/70"
-          }`}
+          data-resource-bar={resourceKey}
+          className={`h-full transition-[width] duration-200 ${colors.bar}`}
           style={{ width: `${percentage}%` }}
         />
       </div>
@@ -140,7 +152,7 @@ function ResourceControl({
         <input
           type="number"
           aria-label={t("resourceValue", { resource: label })}
-          className={`${inputClassName} w-20 py-1.5 text-center`}
+          className={`${inputClassName} dossier-stepper-input w-20 py-1.5 text-center`}
           value={safeCurrent}
           min={0}
           max={safeMaximum}
@@ -455,6 +467,7 @@ export function PlaySheetPanel({
                   ).map((resource) => (
                     <ResourceControl
                       key={resource.key}
+                      resourceKey={resource.key}
                       label={resource.label}
                       current={resource.current}
                       maximum={resource.maximum}
@@ -500,47 +513,107 @@ export function PlaySheetPanel({
               >
                 {t("rollModifiersTitle")}
               </h4>
-              <div className="grid grid-cols-3 gap-2">
-                <label className="space-y-1 text-[0.7rem] text-muted">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="space-y-1 text-[0.7rem] text-muted">
                   <span>{t("bonusDice")}</span>
-                  <input
-                    type="number"
-                    aria-label={t("bonusDice")}
-                    className={`${inputClassName} py-1.5`}
-                    value={bonusDice}
-                    min={0}
-                    onChange={(event) =>
-                      setBonusDice(Math.max(0, Number(event.target.value) || 0))
-                    }
-                  />
-                </label>
-                <label className="space-y-1 text-[0.7rem] text-muted">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                      aria-label={`- ${t("bonusDice")}`}
+                      onClick={() =>
+                        setBonusDice((current) => Math.max(0, current - 1))
+                      }
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      aria-label={t("bonusDice")}
+                      className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
+                      value={bonusDice}
+                      min={0}
+                      onChange={(event) =>
+                        setBonusDice(
+                          Math.max(0, Number(event.target.value) || 0),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                      aria-label={`+ ${t("bonusDice")}`}
+                      onClick={() => setBonusDice((current) => current + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1 text-[0.7rem] text-muted">
                   <span>{t("penaltyDice")}</span>
-                  <input
-                    type="number"
-                    aria-label={t("penaltyDice")}
-                    className={`${inputClassName} py-1.5`}
-                    value={penaltyDice}
-                    min={0}
-                    onChange={(event) =>
-                      setPenaltyDice(
-                        Math.max(0, Number(event.target.value) || 0),
-                      )
-                    }
-                  />
-                </label>
-                <label className="space-y-1 text-[0.7rem] text-muted">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                      aria-label={`- ${t("penaltyDice")}`}
+                      onClick={() =>
+                        setPenaltyDice((current) => Math.max(0, current - 1))
+                      }
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      aria-label={t("penaltyDice")}
+                      className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
+                      value={penaltyDice}
+                      min={0}
+                      onChange={(event) =>
+                        setPenaltyDice(
+                          Math.max(0, Number(event.target.value) || 0),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                      aria-label={`+ ${t("penaltyDice")}`}
+                      onClick={() => setPenaltyDice((current) => current + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1 text-[0.7rem] text-muted">
                   <span>{t("flatModifier")}</span>
-                  <input
-                    type="number"
-                    aria-label={t("flatModifier")}
-                    className={`${inputClassName} py-1.5`}
-                    value={flatModifier}
-                    onChange={(event) =>
-                      setFlatModifier(Number(event.target.value) || 0)
-                    }
-                  />
-                </label>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                      aria-label={`- ${t("flatModifier")}`}
+                      onClick={() => setFlatModifier((current) => current - 1)}
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      aria-label={t("flatModifier")}
+                      className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
+                      value={flatModifier}
+                      onChange={(event) =>
+                        setFlatModifier(Number(event.target.value) || 0)
+                      }
+                    />
+                    <button
+                      type="button"
+                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                      aria-label={`+ ${t("flatModifier")}`}
+                      onClick={() => setFlatModifier((current) => current + 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               </div>
             </section>
 
@@ -565,7 +638,10 @@ export function PlaySheetPanel({
                         })
                       }
                     >
-                      <span>{label}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <DiceIcon sides={20} size="sm" />
+                        <span>{label}</span>
+                      </span>
                       <span className="font-mono text-paper">
                         {formatSigned(character.attributes[attribute.key])}
                       </span>
@@ -588,7 +664,7 @@ export function PlaySheetPanel({
                       key={skill.name}
                       type="button"
                       aria-label={t("rollSkill", { name: skill.name })}
-                      className={`${secondaryButtonClassName} min-h-11`}
+                      className={`${secondaryButtonClassName} min-h-11 gap-1.5`}
                       disabled={!canRoll}
                       onClick={() =>
                         handleRoll({
@@ -597,7 +673,8 @@ export function PlaySheetPanel({
                         })
                       }
                     >
-                      {skill.name}
+                      <DiceIcon sides={20} size="sm" />
+                      <span>{skill.name}</span>
                     </button>
                   ))}
                 </div>

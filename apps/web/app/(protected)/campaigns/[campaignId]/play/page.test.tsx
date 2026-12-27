@@ -597,12 +597,12 @@ describe("PlaySessionPage", () => {
     expect(olderRequest).toBeDefined();
   });
 
-  it("restricts secret roll toggle to gm", async () => {
+  it("keeps gm rolls strictly private and restricts secret chat toggle to gm", async () => {
     const playerHarness = createHarness({ viewerRole: "player" });
     playerHarness.install(apiFetch);
     await renderWorkspace();
     expect(
-      screen.queryByLabelText("Rolagem secreta (GM)"),
+      screen.queryByLabelText("Mensagem privada (GM)"),
     ).not.toBeInTheDocument();
 
     cleanup();
@@ -611,26 +611,48 @@ describe("PlaySessionPage", () => {
     await renderWorkspace();
     fake.trigger("connect");
 
-    fireEvent.click(screen.getByLabelText("Rolagem secreta (GM)"));
-    fireEvent.change(screen.getByLabelText("Mensagem ou comando de rolagem"), {
-      target: { value: "/r 1d20" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    expect(
+      screen.getByText("Rolagens do Mestre: privadas"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rolar 1d20" }));
     await waitFor(() =>
       expect(
         gmHarness.requestsFor("POST", `/play-sessions/${SESSION_ID}/rolls`),
       ).toHaveLength(1),
     );
-    const rollRequest = gmHarness.requestsFor(
+    const trayRollRequest = gmHarness.requestsFor(
       "POST",
       `/play-sessions/${SESSION_ID}/rolls`,
     )[0];
-    expect(rollRequest?.body).toMatchObject({
+    expect(trayRollRequest?.body).toMatchObject({
       mode: "formula",
       formula: "1d20",
       visibility: "gm-only",
     });
-    expect(await screen.findByText("GM-ONLY · RESTRITO")).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText("GM-ONLY · RESTRITO")).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('[data-dice-overlay="true"]')).not.toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Mensagem privada (GM)"));
+    fireEvent.change(screen.getByLabelText("Mensagem ou comando de rolagem"), {
+      target: { value: "Nota secreta do mestre" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() =>
+      expect(
+        gmHarness.requestsFor("POST", `/play-sessions/${SESSION_ID}/chat`),
+      ).toHaveLength(1),
+    );
+    const chatRequest = gmHarness.requestsFor(
+      "POST",
+      `/play-sessions/${SESSION_ID}/chat`,
+    )[0];
+    expect(chatRequest?.body).toEqual({
+      message: "Nota secreta do mestre",
+      visibility: "gm-only",
+    });
   });
 
   it("deduplicates realtime feed entries", async () => {
@@ -727,11 +749,24 @@ describe("PlaySessionPage", () => {
       throw new Error("SAN resource not found");
     }
     expect(within(sanResource).getByText("Baixo")).toBeInTheDocument();
+    expect(sanResource.querySelector('[data-resource-bar="san"]')).toHaveClass(
+      "bg-[#3b82f6]",
+    );
     const epResource = screen.getByText("PE").closest(".play-resource");
     if (!(epResource instanceof HTMLElement)) {
       throw new Error("PE resource not found");
     }
     expect(within(epResource).getByText("Crítico")).toBeInTheDocument();
+    expect(epResource.querySelector('[data-resource-bar="ep"]')).toHaveClass(
+      "bg-[#eab308]",
+    );
+    const hpResource = screen.getByText("PV").closest(".play-resource");
+    if (!(hpResource instanceof HTMLElement)) {
+      throw new Error("PV resource not found");
+    }
+    expect(hpResource.querySelector('[data-resource-bar="hp"]')).toHaveClass(
+      "bg-[#dc2626]",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Diminuir PV" }));
     await waitFor(() =>
@@ -1113,10 +1148,14 @@ describe("PlaySessionPage", () => {
         ),
       ).toHaveLength(1),
     );
-    fireEvent.change(
-      within(monsterCard).getByLabelText("Visibilidade do ataque"),
-      { target: { value: "gm-only" } },
-    );
+    expect(
+      within(monsterCard).queryByLabelText("Visibilidade do ataque"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(monsterCard).getByText(
+        "Ataques do Mestre são sempre privados (GM-only).",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(
       within(monsterCard).getByRole("button", { name: "Rolar Garras" }),
     );
@@ -1153,7 +1192,7 @@ describe("PlaySessionPage", () => {
     );
     expect(monsterAttacks[0]?.body).toEqual({
       attackId: "attack-bite",
-      visibility: "table",
+      visibility: "gm-only",
     });
     expect(monsterAttacks[1]?.body).toEqual({
       attackId: "attack-claw",
@@ -1164,7 +1203,7 @@ describe("PlaySessionPage", () => {
         "POST",
         `/play-sessions/${SESSION_ID}/encounter/combatants/cb-npc/attack`,
       )[0]?.body,
-    ).toEqual({ attackId: "attack-cane", visibility: "table" });
+    ).toEqual({ attackId: "attack-cane", visibility: "gm-only" });
   });
 
   it("hides private threat fields and hidden hp for players", async () => {

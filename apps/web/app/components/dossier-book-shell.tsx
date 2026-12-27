@@ -49,7 +49,7 @@ type DossierBookShellProps = {
   children: ReactNode;
 };
 
-const TURN_FALLBACK_TIMEOUT_MS = 620;
+const TURN_FALLBACK_TIMEOUT_MS = 860;
 
 function formatPageNumber(value: number): string {
   return String(value).padStart(2, "0");

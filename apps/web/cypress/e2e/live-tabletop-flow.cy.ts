@@ -279,10 +279,12 @@ describe("live tabletop flow", () => {
     cy.contains("button", "Iniciar sessão").click();
     cy.contains("Sessão ativa").should("be.visible");
     cy.contains("button", "Encerrar sessão").should("be.visible");
-    cy.get('input[placeholder="Escreva ou use /r 2d8+4"]').should("be.enabled");
+    cy.get('input[placeholder="Escreva uma mensagem no chat…"]').should(
+      "be.enabled",
+    );
 
     cy.get("#play-panel-feed").within(() => {
-      cy.get('input[placeholder="Escreva ou use /r 2d8+4"]')
+      cy.get('input[placeholder="Escreva uma mensagem no chat…"]')
         .clear()
         .type(chatMessage);
       cy.contains("button", "Enviar").click();
@@ -292,37 +294,50 @@ describe("live tabletop flow", () => {
     });
 
     cy.get("#play-panel-feed").within(() => {
-      cy.get('input[placeholder="Escreva ou use /r 2d8+4"]')
+      cy.contains("Rolagens do Mestre: privadas").should("be.visible");
+      cy.get('button[data-die-sides="20"]').click();
+      cy.contains('article[data-entry-kind="dice-roll"]', "1d20")
+        .scrollIntoView()
+        .should("be.visible")
+        .within(() => {
+          cy.contains("Total").should("be.visible");
+          cy.contains("GM-ONLY · RESTRITO").should("be.visible");
+        });
+    });
+    cy.get('[data-dice-overlay="true"]').should("be.visible");
+    cy.get('button[aria-label="Fechar resultado da rolagem"]').click();
+
+    cy.get("#play-panel-feed").within(() => {
+      cy.get('input[placeholder="Escreva uma mensagem no chat…"]')
         .clear()
         .type(`/r ${tableFormula}`);
       cy.contains("button", "Enviar").click();
       cy.contains('article[data-entry-kind="dice-roll"]', tableFormula)
+        .scrollIntoView()
         .should("be.visible")
         .within(() => {
           cy.contains("Total").should("be.visible");
           cy.contains("Termos").should("be.visible");
+          cy.contains("GM-ONLY · RESTRITO").should("be.visible");
           cy.contains("li", /2d20\s*=\s*\d+/).should("be.visible");
           cy.contains("li", "5 = 5").should("be.visible");
         });
     });
+    cy.get('button[aria-label="Fechar resultado da rolagem"]').click();
 
     cy.get("#play-panel-feed").within(() => {
-      cy.contains("label", "Rolagem secreta (GM)")
-        .find('input[type="checkbox"]')
-        .check();
-      cy.get('input[placeholder="Escreva ou use /r 2d8+4"]')
+      cy.get('input[placeholder="Escreva uma mensagem no chat…"]')
         .clear()
         .type(`/r ${secretFormula}`);
       cy.contains("button", "Enviar").click();
       cy.contains('article[data-entry-kind="dice-roll"]', secretFormula)
+        .scrollIntoView()
         .should("be.visible")
         .within(() => {
           cy.contains("GM-ONLY · RESTRITO").should("be.visible");
         });
-      cy.contains("label", "Rolagem secreta (GM)")
-        .find('input[type="checkbox"]')
-        .uncheck();
     });
+    cy.get('button[aria-label="Fechar resultado da rolagem"]').click();
 
     cy.get("#play-panel-encounter").within(() => {
       cy.contains("button", "Iniciar encontro").click();
@@ -366,6 +381,12 @@ describe("live tabletop flow", () => {
         .and("contain", "Turno ativo");
     });
 
+    cy.get('#play-panel-feed article[data-entry-kind="combat-event"]')
+      .scrollIntoView()
+      .should("be.visible")
+      .invoke("text")
+      .should("match", /Ordem de iniciativa rolada: .+\(-?\d+/);
+
     cy.get('li.play-combatant[data-active="true"]').then(($active) => {
       const previousActiveText = $active.text();
       cy.contains("button", "Próximo turno").click();
@@ -383,6 +404,9 @@ describe("live tabletop flow", () => {
       .should("be.visible")
       .and("contain", "2d6+4")
       .and("contain", "Cortante");
+    cy.get('#play-panel-feed article[data-entry-kind="dice-roll"]')
+      .last()
+      .should("contain", "GM-ONLY · RESTRITO");
 
     cy.contains("a", "Voltar à campanha").scrollIntoView().click();
     cy.contains("h1", campaignName).should("be.visible");
@@ -416,10 +440,10 @@ describe("live tabletop flow", () => {
     });
     cy.contains("h1", campaignName).should("be.visible");
     cy.get("#play-panel-sheet").within(() => {
-      cy.contains("h4", "Entregar pista").should("be.visible");
+      cy.contains("h4", "Entregar pista").scrollIntoView().should("be.visible");
       cy.get('select[aria-label="Pista"]').should("contain.text", clueLabel);
       cy.get('select[aria-label="Personagem"]').select(pcName);
-      cy.contains("button", "Entregar pista").click();
+      cy.contains("button", "Entregar pista").scrollIntoView().click();
       cy.contains("Pista entregue.").should("exist");
     });
     cy.get('#play-panel-clue-board select[aria-label="Pista para publicar"]')
@@ -450,22 +474,29 @@ describe("live tabletop flow", () => {
       cy.contains('article[data-entry-kind="chat"]', chatMessage)
         .scrollIntoView()
         .should("be.visible");
-      cy.contains('article[data-entry-kind="dice-roll"]', tableFormula)
+      cy.contains(tableFormula).should("not.exist");
+      cy.contains(secretFormula).should("not.exist");
+      cy.contains("2d6+4").should("not.exist");
+      cy.contains("GM-ONLY · RESTRITO").should("not.exist");
+      cy.contains("Rolagens do Mestre: privadas").should("not.exist");
+      cy.get('button[data-die-sides="20"]').click();
+      cy.contains('article[data-entry-kind="dice-roll"]', "1d20")
         .scrollIntoView()
         .should("be.visible");
-      cy.contains(secretFormula).should("not.exist");
-      cy.contains("GM-ONLY · RESTRITO").should("not.exist");
-      cy.contains("label", "Rolagem secreta (GM)").should("not.exist");
     });
+    cy.get('[data-dice-overlay="true"]').should("be.visible");
+    cy.get('button[aria-label="Fechar resultado da rolagem"]').click();
 
     cy.get("#play-panel-clue-board").within(() => {
-      cy.contains("h3", clueTitle).should("be.visible");
+      cy.contains("h3", clueTitle).scrollIntoView().should("be.visible");
       cy.contains("Publicada pelo Mestre").should("be.visible");
       cy.contains(clueLabel).should("not.exist");
       cy.contains("Notas privadas").should("not.exist");
       cy.contains("button", "Publicar selecionada").should("not.exist");
       cy.get('select[aria-label="Pista para publicar"]').should("not.exist");
-      cy.get(`button[aria-label="Ler pista ${clueTitle}"]`).click();
+      cy.get(`button[aria-label="Ler pista ${clueTitle}"]`)
+        .scrollIntoView()
+        .click();
     });
     cy.get("dialog.play-clue-dialog")
       .should("be.visible")
@@ -480,7 +511,7 @@ describe("live tabletop flow", () => {
 
     cy.get("#play-panel-encounter").within(() => {
       cy.contains("li.play-combatant", monsterName).within(() => {
-        cy.contains("Oculto").should("be.visible");
+        cy.contains("Oculto").scrollIntoView().should("be.visible");
         cy.contains("Enigma do Medo").should("not.exist");
         cy.contains(monsterFear).should("not.exist");
         cy.contains("Notas do Mestre").should("not.exist");

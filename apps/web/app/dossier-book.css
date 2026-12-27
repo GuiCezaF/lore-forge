@@ -14,8 +14,8 @@
   align-items: flex-end;
   gap: 0.35rem;
   overflow-x: auto;
-  padding: 0 0.75rem 0 0.75rem;
-  margin-bottom: -1px;
+  padding: 0 0.75rem;
+  margin-bottom: -2px;
   scrollbar-width: thin;
 }
 
@@ -67,7 +67,7 @@
   z-index: 6;
   border-color: #8a7868;
   border-top: 3px solid #9d1d2b;
-  border-bottom-color: #f2e9e8;
+  border-bottom: 0;
   background-color: #f2e9e8;
   background-image: linear-gradient(
     180deg,
@@ -77,9 +77,7 @@
   color: #1f1719;
   font-weight: 700;
   transform: translateY(0);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 80%),
-    0 -6px 14px rgb(0 0 0 / 42%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 80%);
 }
 
 .dossier-divider--error {
@@ -129,7 +127,7 @@
       rgb(255 245 228 / 3.5%) 0 1px,
       transparent 1px 18px
     );
-  padding: 0.75rem 0.9rem 1rem 0.65rem;
+  padding: 0.45rem 0.85rem 0.9rem 0.6rem;
   box-shadow:
     0 24px 54px rgb(0 0 0 / 82%),
     0 8px 18px rgb(0 0 0 / 60%),
@@ -139,7 +137,7 @@
 
 @media (min-width: 640px) {
   .dossier-folder {
-    padding: 0.95rem 1.25rem 1.35rem 0.95rem;
+    padding: 0.55rem 1.05rem 1.05rem 0.85rem;
   }
 }
 
@@ -375,11 +373,11 @@
 }
 
 .dossier-turn-leaf--forward {
-  animation: dossierTurnForward 520ms cubic-bezier(0.26, 0.74, 0.24, 1) forwards;
+  animation: dossierTurnForward 760ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
 }
 
 .dossier-turn-leaf--backward {
-  animation: dossierTurnBackward 520ms cubic-bezier(0.26, 0.74, 0.24, 1)
+  animation: dossierTurnBackward 760ms cubic-bezier(0.22, 0.61, 0.36, 1)
     forwards;
 }
 
@@ -390,69 +388,66 @@
   pointer-events: none;
   background: linear-gradient(
     90deg,
-    rgb(18 12 10 / 42%) 0%,
-    rgb(18 12 10 / 16%) 32%,
-    transparent 65%
+    rgb(18 12 10 / 28%) 0%,
+    rgb(18 12 10 / 10%) 36%,
+    transparent 70%
   );
   opacity: 0;
 }
 
 .dossier-turn-shadow--forward {
-  animation: dossierShadowSweepForward 520ms cubic-bezier(0.26, 0.74, 0.24, 1)
+  animation: dossierShadowSweepForward 760ms cubic-bezier(0.22, 0.61, 0.36, 1)
     forwards;
 }
 
 .dossier-turn-shadow--backward {
-  animation: dossierShadowSweepBackward 520ms cubic-bezier(0.26, 0.74, 0.24, 1)
+  animation: dossierShadowSweepBackward 760ms cubic-bezier(0.22, 0.61, 0.36, 1)
     forwards;
 }
 
 .dossier-sheet--entering-forward {
-  animation: dossierRevealForward 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dossierRevealForward 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .dossier-sheet--entering-backward {
-  animation: dossierRevealBackward 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dossierRevealBackward 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes dossierTurnForward {
   0% {
-    opacity: 0.96;
-    transform: rotateY(0deg) translateZ(2px);
-    box-shadow: 0 8px 20px rgb(0 0 0 / 28%);
+    opacity: 0.92;
+    transform: rotateY(0deg);
+    box-shadow: 0 6px 14px rgb(0 0 0 / 18%);
   }
-  42% {
-    opacity: 0.98;
-    transform: rotateY(-82deg) translateZ(14px) skewY(-1deg);
-    box-shadow: 18px 20px 38px rgb(0 0 0 / 48%);
-  }
-  80% {
-    opacity: 0.72;
-    transform: rotateY(-142deg) translateZ(4px);
+  55% {
+    opacity: 0.85;
+    transform: rotateY(-68deg);
+    box-shadow: 10px 12px 24px rgb(0 0 0 / 26%);
   }
   100% {
     opacity: 0;
-    transform: rotateY(-160deg) translateZ(0);
+    transform: rotateY(-112deg);
+    box-shadow: 0 0 0 transparent;
   }
 }
 
 @keyframes dossierTurnBackward {
   0% {
-    opacity: 0.15;
-    transform: rotateY(-150deg) translateZ(0);
+    opacity: 0;
+    transform: rotateY(-112deg);
   }
-  30% {
-    opacity: 0.95;
-    transform: rotateY(-95deg) translateZ(14px) skewY(1deg);
-    box-shadow: -12px 18px 34px rgb(0 0 0 / 46%);
+  40% {
+    opacity: 0.82;
+    transform: rotateY(-62deg);
+    box-shadow: -8px 12px 24px rgb(0 0 0 / 26%);
   }
-  88% {
-    opacity: 0.96;
-    transform: rotateY(-8deg) translateZ(3px);
+  85% {
+    opacity: 0.6;
+    transform: rotateY(-8deg);
   }
   100% {
     opacity: 0;
-    transform: rotateY(0deg) translateZ(0);
+    transform: rotateY(0deg);
   }
 }
 
@@ -609,28 +604,79 @@
 }
 
 .dossier-paper .bg-ink,
+.dossier-paper .bg-ink\/50,
 .dossier-paper .bg-ink\/70,
 .dossier-paper .bg-dossier,
 .dossier-paper .bg-dossier\/40,
 .dossier-paper .bg-dossier\/50,
 .dossier-paper .bg-dossier\/60 {
-  background-color: #e6dcd8;
+  background-color: #ebe2de;
+}
+
+.dossier-paper .evidence-dossier-header {
+  border-bottom: 2px solid #8a786d;
+  background: transparent;
+  background-image: none;
+  color: #1f1719;
 }
 
 .dossier-paper .evidence-dossier-surface {
-  border-color: #9e8f86;
-  background-color: #e6dcd8;
+  border: 1px solid #b5a79e;
+  background-color: #ebe2de;
   background-image: none;
   color: #1f1719;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%);
+  box-shadow: none;
+}
+
+.dossier-paper .evidence-stamp-button {
+  border: 2px solid #7a1622;
+  background: rgb(157 29 43 / 8%);
+  color: #7a1622;
+  box-shadow: none;
+  letter-spacing: 0.1em;
+}
+
+.dossier-paper .evidence-stamp-button:hover:not(:disabled) {
+  background: rgb(157 29 43 / 16%);
+}
+
+.dossier-stamp-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  border: 2px solid #7a1622;
+  border-radius: 2px;
+  background: rgb(157 29 43 / 6%);
+  padding: 0.45rem 1rem;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #7a1622;
+  box-shadow: none;
+  transition: background-color 150ms ease;
+}
+
+.dossier-stamp-action:hover:not(:disabled) {
+  background: rgb(157 29 43 / 15%);
+}
+
+.dossier-stamp-action:focus-visible {
+  outline: 2px solid #1f1719;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px #ffffff;
+}
+
+.dossier-stamp-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .dossier-paper [role="progressbar"] {
   background-color: #cfc0ba;
-}
-
-.dossier-paper [role="progressbar"] .bg-paper {
-  background-color: #364963;
 }
 
 .dossier-paper .text-hazard {
@@ -779,16 +825,23 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.45rem;
-  width: 100%;
+  flex-shrink: 0;
+  margin-inline: auto;
+  gap: 0.35rem;
   background: #f8f4ef;
-  padding: 6px 6px 14px;
+  padding: 5px 5px 10px;
   border: 1px solid #9e8f86;
   border-radius: 2px;
-  box-shadow:
-    0 6px 14px rgb(20 14 12 / 24%),
-    0 1px 0 rgb(255 255 255 / 70%) inset;
+  box-shadow: none;
   color: #4f4144;
+}
+
+.dossier-photo-3x4--sm {
+  width: 104px;
+}
+
+.dossier-photo-3x4--md {
+  width: 140px;
 }
 
 .dossier-photo-3x4::before {

@@ -24,6 +24,8 @@ type CharacterCreationSummaryProps = {
   derived: DerivedPreview;
   skillCount: number;
   powerCount: number;
+  onUpload?: (file: File) => void | Promise<void>;
+  onRemove?: () => void | Promise<void>;
   t: ReturnType<typeof useTranslations>;
 };
 
@@ -48,6 +50,8 @@ export function CharacterCreationSummary({
   derived,
   skillCount,
   powerCount,
+  onUpload,
+  onRemove,
   t,
 }: CharacterCreationSummaryProps) {
   return (
@@ -57,7 +61,13 @@ export function CharacterCreationSummary({
           src={preview}
           alt={t("portrait")}
           size="sm"
+          editable={Boolean(onUpload)}
+          uploadLabel={t("uploadPortrait")}
+          changeLabel={t("changePortrait")}
+          removeLabel={t("removePortrait")}
           emptyLabel="Foto 3×4"
+          onUpload={onUpload}
+          onRemove={onRemove}
         />
         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7a1622]">
           {t("pc")}
@@ -95,7 +105,7 @@ export function CharacterCreationSummary({
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
+      <dl className="grid grid-cols-2 gap-1.5 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
         <SummaryStat label="PV" value={derived?.maxHp} />
         <SummaryStat label="SAN" value={derived?.maxSan} />
         <SummaryStat label="PE" value={derived?.maxEp} />
@@ -126,9 +136,11 @@ function SummaryStat({
   value: number | null | undefined;
 }) {
   return (
-    <div className="flex justify-between gap-1">
-      <dt className="font-mono uppercase text-[#4f4144]">{label}</dt>
-      <dd className="font-bold text-[#1f1719]">{value ?? "—"}</dd>
+    <div className="flex items-center justify-between gap-2 rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-2 py-1">
+      <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
+        {label}
+      </dt>
+      <dd className="font-mono font-bold text-[#1f1719]">{value ?? "—"}</dd>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { useParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { StampBadge } from "@/app/components/app-ui";
+import { DiceRollOverlay } from "@/app/components/dice-roll-overlay";
 import { Link } from "@/i18n/navigation";
 import { PlayClueBoardPanel } from "./play-clue-board-panel";
 import { PlayClueDialog } from "./play-clue-dialog";
@@ -289,6 +290,7 @@ export default function PlaySessionPage() {
             isLoadingOlder={controller.isLoadingOlder}
             error={controller.feedError}
             onSendCommand={controller.sendCommand}
+            onRollFormula={controller.rollFormula}
             onLoadOlder={controller.loadOlderFeed}
           />
         </div>
@@ -369,6 +371,11 @@ export default function PlaySessionPage() {
         campaignId={campaign.id}
         target={controller.activeClue}
         onClose={controller.closeClue}
+      />
+
+      <DiceRollOverlay
+        entry={controller.animatedRoll}
+        onDismiss={controller.dismissAnimatedRoll}
       />
     </div>
   );

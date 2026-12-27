@@ -341,7 +341,22 @@ describe("CharacterDetailPage", () => {
         };
       }
       if (url.endsWith("/characters/char-1/inventory")) {
-        return { ok: true, status: 200, json: async () => INVENTORY };
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ...INVENTORY,
+            clues: [
+              {
+                id: "clue-1",
+                title: "Carta do Farol",
+                style: "Bilhete",
+                totalSpace: 0,
+                updatedAt: "2026-01-01T00:00:00.000Z",
+              },
+            ],
+          }),
+        };
       }
       if (url.endsWith("/characters/ruleset")) {
         return { ok: true, status: 200, json: async () => RULESET };
@@ -358,10 +373,14 @@ describe("CharacterDetailPage", () => {
     renderWithIntl(<CharacterDetailPage />);
 
     expect(await screen.findByText("Cópia de ficha")).toBeInTheDocument();
-    expect(screen.getAllByText("Foto 3×4").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Foto 3×4")).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("tab", { name: /Inventário e campo/i }));
     expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+    expect(screen.getByText("Carta do Farol")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Pistas" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByPlaceholderText("Notas privadas (Somente Mestre)"),
     ).not.toBeInTheDocument();
@@ -369,9 +388,12 @@ describe("CharacterDetailPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retomar edição" }));
     expect(
       await screen.findByRole("button", { name: "Aumentar Agilidade" }),
-    ).toBeInTheDocument();
+    ).toBeDisabled();
     expect(
       screen.getByRole("button", { name: "Diminuir Agilidade" }),
-    ).toBeInTheDocument();
+    ).not.toBeDisabled();
+    expect(
+      screen.getAllByRole("button", { name: "Enviar foto 3×4" }).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 });

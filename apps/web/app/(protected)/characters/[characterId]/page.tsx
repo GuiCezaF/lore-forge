@@ -118,6 +118,19 @@ export default function CharacterDetailPage() {
     ["vigor", "VIG"],
   ];
 
+  const displayDerived = {
+    maxHp: viewed.derived.maxHp ?? character.derived.maxHp,
+    maxSan: viewed.derived.maxSan ?? character.derived.maxSan,
+    maxEp: viewed.derived.maxEp ?? character.derived.maxEp,
+    epLimit: viewed.derived.epLimit ?? character.derived.epLimit,
+    defense: viewed.derived.defense ?? character.derived.defense,
+    dodge: viewed.derived.dodge ?? character.derived.dodge,
+    block: viewed.derived.block ?? character.derived.block,
+    movement: viewed.derived.movement ?? character.derived.movement,
+    carryCapacity:
+      viewed.derived.carryCapacity ?? character.derived.carryCapacity,
+  };
+
   const summaryPanel = (
     <div className="space-y-3">
       <div className="flex flex-col items-center gap-2 border-b border-[#5f5349] pb-3 text-center">
@@ -129,7 +142,13 @@ export default function CharacterDetailPage() {
           }
           alt={t("portrait")}
           size="sm"
+          editable={isEditing}
+          uploadLabel={t("uploadPortrait")}
+          changeLabel={t("changePortrait")}
+          removeLabel={t("removePortrait")}
           emptyLabel="Foto 3×4"
+          onUpload={sheet.uploadPortrait}
+          onRemove={sheet.removePortrait}
         />
         <div className="flex flex-wrap items-center justify-center gap-1.5">
           <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7a1622]">
@@ -193,29 +212,47 @@ export default function CharacterDetailPage() {
           </div>
         </dl>
       ) : (
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
-          <div className="flex justify-between gap-1">
-            <dt className="font-mono uppercase text-[#4f4144]">PV</dt>
-            <dd className="font-bold">{viewed.derived.maxHp ?? "—"}</dd>
+        <dl className="grid grid-cols-2 gap-1.5 border-t border-[#8a786d] pt-2 text-xs text-[#1f1719]">
+          <div className="flex items-center justify-between gap-2 rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-2 py-1">
+            <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
+              PV
+            </dt>
+            <dd className="font-mono font-bold text-[#1f1719]">
+              {displayDerived.maxHp ?? "—"}
+            </dd>
           </div>
-          <div className="flex justify-between gap-1">
-            <dt className="font-mono uppercase text-[#4f4144]">SAN</dt>
-            <dd className="font-bold">{viewed.derived.maxSan ?? "—"}</dd>
+          <div className="flex items-center justify-between gap-2 rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-2 py-1">
+            <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
+              SAN
+            </dt>
+            <dd className="font-mono font-bold text-[#1f1719]">
+              {displayDerived.maxSan ?? "—"}
+            </dd>
           </div>
-          <div className="flex justify-between gap-1">
-            <dt className="font-mono uppercase text-[#4f4144]">PE</dt>
-            <dd className="font-bold">{viewed.derived.maxEp ?? "—"}</dd>
+          <div className="flex items-center justify-between gap-2 rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-2 py-1">
+            <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
+              PE
+            </dt>
+            <dd className="font-mono font-bold text-[#1f1719]">
+              {displayDerived.maxEp ?? "—"}
+            </dd>
           </div>
-          <div className="flex justify-between gap-1">
-            <dt className="font-mono uppercase text-[#4f4144]">DEF</dt>
-            <dd className="font-bold">{viewed.derived.defense ?? "—"}</dd>
+          <div className="flex items-center justify-between gap-2 rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-2 py-1">
+            <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
+              DEF
+            </dt>
+            <dd className="font-mono font-bold text-[#1f1719]">
+              {displayDerived.defense ?? "—"}
+            </dd>
           </div>
-          <div className="col-span-2 flex justify-between gap-1">
-            <dt className="font-mono uppercase text-[#4f4144]">CARGA</dt>
-            <dd className="font-bold">
+          <div className="col-span-2 flex items-center justify-between gap-2 rounded-sm border border-[#9e8f86] bg-[#f8f4ef] px-2 py-1">
+            <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
+              CARGA
+            </dt>
+            <dd className="font-mono font-bold text-[#1f1719]">
               {inventory
                 ? `${inventory.load.used} / ${inventory.load.capacity}`
-                : (viewed.derived.carryCapacity ?? "—")}
+                : (displayDerived.carryCapacity ?? "—")}
             </dd>
           </div>
         </dl>
@@ -400,8 +437,8 @@ export default function CharacterDetailPage() {
       >
         {tab === "sheet" ? (
           <div className="space-y-5">
-            <section className="grid gap-3 rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-4 sm:grid-cols-3">
-              {Object.entries(character.derived).map(([label, value]) => (
+            <section className="grid gap-3 rounded-sm border border-[#b5a79e] bg-[#ebe2de] p-4 sm:grid-cols-3">
+              {Object.entries(displayDerived).map(([label, value]) => (
                 <div key={label}>
                   <p className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#4f4144]">
                     {t(
@@ -421,10 +458,7 @@ export default function CharacterDetailPage() {
               rules={rules}
               paths={paths}
               onUpdate={sheet.updateDraft}
-              onUpload={sheet.uploadPortrait}
-              onRemovePortrait={sheet.removePortrait}
               t={t}
-              apiUrl={sheet.apiUrl}
             />
           </div>
         ) : null}
