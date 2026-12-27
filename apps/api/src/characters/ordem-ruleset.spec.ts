@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import {
   analyzeBuild,
   calculateDerived,
+  calculateDerivedPreview,
   getAttributeBudget,
   getClassPowerSlotCount,
   validateBuild,
@@ -418,6 +419,28 @@ describe('Ordem Paranormal 1.3 rules', () => {
       maxSan: 31,
       maxEp: 14,
       epLimit: 2,
+    });
+  });
+
+  it('computes preview derived stats even when draft attributes temporarily exceed budget', () => {
+    const overBudget = {
+      agility: 2,
+      strength: 3,
+      intellect: 1,
+      presence: 2,
+      vigor: 2,
+    };
+    expect(() =>
+      calculateDerived(catalog, 'combatente', 5, overBudget),
+    ).toThrow();
+    expect(
+      calculateDerivedPreview(catalog, 'combatente', 5, overBudget),
+    ).toMatchObject({
+      maxHp: 22,
+      maxSan: 14,
+      maxEp: 4,
+      defense: 12,
+      carryCapacity: 20,
     });
   });
 

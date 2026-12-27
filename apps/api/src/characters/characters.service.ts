@@ -36,6 +36,7 @@ import {
 } from '../database/schema';
 import {
   calculateDerived,
+  calculateDerivedPreview,
   analyzeBuild,
   type CharacterSelectionInput,
   type CharacterSkillInput,
@@ -1510,15 +1511,23 @@ export class CharactersService {
     if (!character.campaignId)
       throw new BadRequestException('Character is not in a campaign');
     if (character.kind === 'pc') {
-      if (character.ownerUserId !== userId)
+      const isOwner = character.ownerUserId === userId;
+      const isCampaignGm = await this.isCampaignManager(
+        userId,
+        character.campaignId,
+      );
+      if (!isOwner && !isCampaignGm)
         throw new ForbiddenException(
-          'Only the sheet owner can edit campaign state',
+          'Only the sheet owner or campaign GM can edit campaign state',
         );
       if (character.status !== 'active')
         throw new ConflictException(
           'Only active Campaign Characters can change campaign state',
         );
-      if (!(await this.hasCampaignMembership(userId, character.campaignId)))
+      if (
+        !isCampaignGm &&
+        !(await this.hasCampaignMembership(userId, character.campaignId))
+      )
         throw new ForbiddenException(
           'Join the campaign to edit campaign state',
         );
@@ -1541,15 +1550,23 @@ export class CharactersService {
       throw new BadRequestException(
         'Only Campaign Characters can manage campaign rituals',
       );
-    if (character.ownerUserId !== userId)
+    const isOwner = character.ownerUserId === userId;
+    const isCampaignGm = await this.isCampaignManager(
+      userId,
+      character.campaignId,
+    );
+    if (!isOwner && !isCampaignGm)
       throw new ForbiddenException(
-        'Only the sheet owner can manage campaign rituals',
+        'Only the sheet owner or campaign GM can manage campaign rituals',
       );
     if (character.status !== 'active')
       throw new ConflictException(
         'Only active Campaign Characters can manage campaign rituals',
       );
-    if (!(await this.hasCampaignMembership(userId, character.campaignId)))
+    if (
+      !isCampaignGm &&
+      !(await this.hasCampaignMembership(userId, character.campaignId))
+    )
       throw new ForbiddenException('Join the campaign to manage rituals');
   }
 
@@ -1799,12 +1816,12 @@ export class CharactersService {
         carryCapacity: null,
       };
     try {
-      return calculateDerived(
-        await this.rulesService.getCatalog(DEFAULT_RULESET_VERSION),
-        characterClass,
-        nex,
-        attributes,
+      const catalog = await this.rulesService.getCatalog(
+        DEFAULT_RULESET_VERSION,
       );
+      return tolerateInvalid
+        ? calculateDerivedPreview(catalog, characterClass, nex, attributes)
+        : calculateDerived(catalog, characterClass, nex, attributes);
     } catch (error) {
       if (!tolerateInvalid) throw error;
       return {
@@ -2098,12 +2115,14 @@ export class CharactersService {
           (isCampaignManager && row.kind === 'npc' && row.status === 'active'),
         canEditPlayState:
           row.status === 'active' &&
-          ((isOwner && row.kind === 'pc' && canViewCampaignState) ||
+          (((isOwner || isCampaignManager) &&
+            row.kind === 'pc' &&
+            canViewCampaignState) ||
             (isCampaignManager &&
               row.kind === 'npc' &&
               row.npcMode === 'threat')),
         canManageRituals:
-          isOwner &&
+          (isOwner || isCampaignManager) &&
           row.kind === 'pc' &&
           canViewCampaignState &&
           row.status === 'active',
@@ -2169,7 +2188,7 @@ export class CharactersService {
       carryCapacity: null,
     };
     try {
-      derived = calculateDerived(
+      derived = calculateDerivedPreview(
         catalog,
         draft.characterClass ?? '',
         draft.nex,

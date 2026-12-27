@@ -554,6 +554,9 @@ export class PlaySessionsService {
     if (visibility === 'gm-only' && !access.isGm) {
       throw new ForbiddenException('Only the GM can make gm-only rolls');
     }
+    const effectiveVisibility: SessionFeedEntryVisibility = access.isGm
+      ? 'gm-only'
+      : visibility;
     const bonusDice = parseIntegerField(
       body.bonusDice,
       DICE_FORMULA_LIMITS.bonusDiceMin,
@@ -757,7 +760,7 @@ export class PlaySessionsService {
       authorUserId: userId,
       characterId: character?.id ?? null,
       kind: 'dice-roll',
-      visibility,
+      visibility: effectiveVisibility,
       message: label,
       payload: roll,
     });

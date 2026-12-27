@@ -858,4 +858,131 @@ describe('CharactersService creation, campaign GM edit, and copies', () => {
       service.createPlayerCharacter(userId, { name: 'Bianca', age: -1 }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('allows the campaign GM to update an active player PC play state and emits realtime update', async () => {
+    const campaignPc = {
+      id: charId,
+      ownerUserId: userId,
+      campaignId,
+      kind: 'pc',
+      status: 'active',
+      rulesetVersion: 'op-rpg-1.3',
+      name: 'Tobias',
+      characterClass: 'combatente',
+      nex: 5,
+      agility: 1,
+      strength: 2,
+      intellect: 1,
+      presence: 2,
+      vigor: 2,
+      maxHp: 22,
+      maxSan: 14,
+      maxEp: 4,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      deletedAt: null,
+    };
+    const db = {
+      select: jest.fn(() => ({
+        from: jest.fn(() => ({
+          where: jest.fn(() => Promise.resolve([campaignPc])),
+        })),
+      })),
+      insert: jest.fn().mockReturnValue({
+        values: jest.fn().mockReturnValue({
+          onConflictDoUpdate: jest.fn().mockResolvedValue(undefined),
+        }),
+      }),
+    };
+    const campaignsService = {
+      getCampaign: jest.fn().mockResolvedValue({
+        ownerUserId: gmUserId,
+        members: [{ userId: gmUserId, role: 'gm' }],
+      }),
+    };
+    const rulesService = {
+      getCatalog: jest.fn().mockResolvedValue({
+        nex: { min: 5, max: 99, step: 5 },
+        origins: [],
+        classes: [
+          {
+            slug: 'combatente',
+            name: 'Combatente',
+            baseHp: 20,
+            hpPerNex: 4,
+            baseSan: 12,
+            sanPerNex: 3,
+            baseEp: 2,
+            epPerNex: 2,
+            trainedSkills: 1,
+            grantedSkills: [],
+            skillChoices: [],
+            paths: [],
+          },
+        ],
+        skills: [],
+        powers: [],
+        rituals: [],
+      }),
+    };
+    const realtime = {
+      emitCampaignStateUpdated: jest.fn(),
+    };
+    const service = new CharactersService(
+      db as never,
+      campaignsService as never,
+      rulesService as never,
+      {} as never,
+      undefined,
+      realtime as never,
+    );
+
+    const updated = await service.updateCampaignState(gmUserId, charId, {
+      currentHp: 12,
+    });
+    expect(updated.maxHp).toBe(22);
+    expect(realtime.emitCampaignStateUpdated).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects play-state edits from another non-GM campaign player', async () => {
+    const otherPlayerId = '00000000-0000-4000-8000-000000000077';
+    const campaignPc = {
+      id: charId,
+      ownerUserId: userId,
+      campaignId,
+      kind: 'pc',
+      status: 'active',
+      deletedAt: null,
+    };
+    let selectCount = 0;
+    const db = {
+      select: jest.fn(() => ({
+        from: jest.fn(() => ({
+          where: jest.fn(() => {
+            selectCount += 1;
+            if (selectCount === 1) return Promise.resolve([campaignPc]);
+            return Promise.resolve([{ userId: otherPlayerId }]);
+          }),
+        })),
+      })),
+    };
+    const campaignsService = {
+      getCampaign: jest.fn().mockResolvedValue({
+        ownerUserId: gmUserId,
+        members: [
+          { userId, role: 'player' },
+          { userId: otherPlayerId, role: 'player' },
+        ],
+      }),
+    };
+    const service = new CharactersService(
+      db as never,
+      campaignsService as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(
+      service.updateCampaignState(otherPlayerId, charId, { currentHp: 5 }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

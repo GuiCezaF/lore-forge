@@ -60,14 +60,12 @@ const ATTRIBUTE_LABELS: Record<keyof CharacterAttributes, string> = {
   vigor: 'Vigor',
 };
 
-export function calculateDerived(
+function computeDerivedValues(
   catalog: RulesetCatalog,
   classSlug: string,
   nex: number,
   attributes: CharacterAttributes,
 ): CharacterDerived {
-  validateNex(catalog, nex);
-  validateAttributes(catalog, nex, attributes);
   const characterClass = catalog.classes.find(
     (value) => value.slug === classSlug,
   );
@@ -94,6 +92,45 @@ export function calculateDerived(
     movement: 9,
     carryCapacity: 5 + attributes.strength * 5,
   };
+}
+
+export function calculateDerived(
+  catalog: RulesetCatalog,
+  classSlug: string,
+  nex: number,
+  attributes: CharacterAttributes,
+): CharacterDerived {
+  validateNex(catalog, nex);
+  validateAttributes(catalog, nex, attributes);
+  return computeDerivedValues(catalog, classSlug, nex, attributes);
+}
+
+/**
+ * Computes authoritative Ordem 1.3 derived stats for draft previews without
+ * rejecting temporary attribute-budget imbalances during editing.
+ */
+export function calculateDerivedPreview(
+  catalog: RulesetCatalog,
+  classSlug: string,
+  nex: number,
+  attributes: CharacterAttributes,
+): CharacterDerived {
+  validateNex(catalog, nex);
+  for (const [attribute, value] of Object.entries(attributes) as Array<
+    [keyof CharacterAttributes, number]
+  >) {
+    if (
+      !Number.isInteger(value) ||
+      value < MIN_ATTRIBUTE ||
+      value > MAX_ATTRIBUTE
+    ) {
+      throw new BadRequestException({
+        field: attribute,
+        message: `${ATTRIBUTE_LABELS[attribute]} deve ser um número inteiro entre ${MIN_ATTRIBUTE} e ${MAX_ATTRIBUTE}`,
+      });
+    }
+  }
+  return computeDerivedValues(catalog, classSlug, nex, attributes);
 }
 
 export function validateBuild(

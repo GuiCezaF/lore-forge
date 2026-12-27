@@ -662,8 +662,10 @@ export class EncountersService {
     const results: Array<{
       combatantId: string;
       name: string;
+      displayName: string;
       total: number;
       initiativeAgility: number;
+      insertionOrder: number;
       isCritical: boolean;
     }> = [];
     await this.db.transaction(async (tx) => {
@@ -677,15 +679,38 @@ export class EncountersService {
             updatedAt: now,
           })
           .where(eq(encounterCombatants.id, combatant.id));
+        const label = combatant.label?.trim();
+        const displayName =
+          label && !combatant.name.includes(label)
+            ? `${combatant.name} ${label}`
+            : combatant.name;
         results.push({
           combatantId: combatant.id,
           name: combatant.name,
+          displayName,
           total: rolled.total,
           initiativeAgility: rolled.initiativeAgility,
+          insertionOrder: combatant.insertionOrder,
           isCritical: rolled.isCritical,
         });
       }
     });
+    const sortedResults = [...results].sort((left, right) => {
+      if (left.total !== right.total) {
+        return right.total - left.total;
+      }
+      if (left.initiativeAgility !== right.initiativeAgility) {
+        return right.initiativeAgility - left.initiativeAgility;
+      }
+      return left.insertionOrder - right.insertionOrder;
+    });
+    const initiativeSummary = sortedResults
+      .map((item) =>
+        item.isCritical
+          ? `${item.displayName} (${item.total} · Crítico)`
+          : `${item.displayName} (${item.total})`,
+      )
+      .join(', ');
     await this.playSessionsService.appendFeedEntry({
       campaignId,
       sessionId,
@@ -693,10 +718,10 @@ export class EncountersService {
       characterId: null,
       kind: 'combat-event',
       visibility: 'table',
-      message: 'Ordem de iniciativa rolada',
+      message: `Ordem de iniciativa rolada: ${initiativeSummary}`,
       payload: {
         type: 'initiative',
-        results,
+        results: sortedResults,
       },
     });
     await this.touchEncounter(sessionId);
@@ -788,7 +813,7 @@ export class EncountersService {
       characterId:
         combatant.sourceKind === 'npc' ? combatant.characterId : null,
       kind: 'dice-roll',
-      visibility: input.visibility,
+      visibility: 'gm-only',
       message: `Ataque: ${prepared.attackName}`,
       payload: { ...prepared.roll },
     });
