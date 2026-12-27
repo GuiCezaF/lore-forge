@@ -143,7 +143,7 @@ export class CampaignInventoryService {
     characterId: string,
     body: unknown,
   ): Promise<CampaignInventoryEntryDto> {
-    const access = await this.resolveManagerMutation(userId, characterId);
+    const access = await this.resolveInventoryMutation(userId, characterId);
     const input = parseCreateInventoryInput(body);
     let name: string;
     let spacePerUnit: number;
@@ -156,7 +156,12 @@ export class CampaignInventoryService {
       if (
         !item ||
         item.kind !== 'item' ||
-        !this.isEligibleCatalogItem(item, userId, access.character.campaignId!)
+        !this.isEligibleCatalogItem(
+          item,
+          userId,
+          access.character.campaignId,
+          access.isManager,
+        )
       )
         throw new BadRequestException('Invalid inventory catalog item');
       name = item.name;
@@ -176,11 +181,11 @@ export class CampaignInventoryService {
         quantity: input.quantity,
         isEquipped: input.isEquipped,
         visibleNotes: input.visibleNotes,
-        gmNotes: input.gmNotes,
+        gmNotes: access.isManager ? input.gmNotes : null,
         addedByUserId: userId,
       })
       .returning();
-    return this.toDto(row, true);
+    return this.toDto(row, access.isManager);
   }
 
   async update(
@@ -189,11 +194,19 @@ export class CampaignInventoryService {
     inventoryId: string,
     body: unknown,
   ): Promise<CampaignInventoryEntryDto> {
-    await this.resolveManagerMutation(userId, characterId);
+    const access = await this.resolveInventoryMutation(userId, characterId);
     const input = parseUpdateInventoryInput(body);
+    const updatePayload = access.isManager
+      ? { ...input, updatedAt: new Date().toISOString() }
+      : {
+          ...Object.fromEntries(
+            Object.entries(input).filter(([key]) => key !== 'gmNotes'),
+          ),
+          updatedAt: new Date().toISOString(),
+        };
     const [row] = await this.db
       .update(characterInventory)
-      .set({ ...input, updatedAt: new Date().toISOString() })
+      .set(updatePayload)
       .where(
         and(
           eq(characterInventory.id, inventoryId),
@@ -202,7 +215,7 @@ export class CampaignInventoryService {
       )
       .returning();
     if (!row) throw new NotFoundException('Inventory entry not found');
-    return this.toDto(row, true);
+    return this.toDto(row, access.isManager);
   }
 
   async remove(
@@ -210,7 +223,7 @@ export class CampaignInventoryService {
     characterId: string,
     inventoryId: string,
   ): Promise<void> {
-    await this.resolveManagerMutation(userId, characterId);
+    await this.resolveInventoryMutation(userId, characterId);
     const deleted = await this.db
       .delete(characterInventory)
       .where(
@@ -230,18 +243,23 @@ export class CampaignInventoryService {
       .from(characters)
       .where(and(eq(characters.id, characterId), isNull(characters.deletedAt)));
     if (!character) throw new NotFoundException('Character not found');
-    if (character.kind !== 'pc' || !character.campaignId)
-      throw new BadRequestException('Only Campaign Characters have inventory');
-    const isManager = character.campaignId
-      ? await this.isManager(userId, character.campaignId)
-      : false;
-    if (isManager) return { character, isManager };
+    if (character.kind !== 'pc')
+      throw new BadRequestException('Only Player Characters have inventory');
+    if (character.campaignId) {
+      const isManager = await this.isManager(userId, character.campaignId);
+      if (isManager) return { character, isManager: true };
+      if (character.ownerUserId === userId) {
+        if (
+          character.status === 'active' &&
+          !(await this.hasMembership(userId, character.campaignId))
+        ) {
+          throw new ForbiddenException('Cannot access this campaign inventory');
+        }
+        return { character, isManager: false };
+      }
+      throw new NotFoundException('Character not found');
+    }
     if (character.ownerUserId === userId) {
-      if (
-        character.status !== 'active' ||
-        !(await this.hasMembership(userId, character.campaignId))
-      )
-        throw new ForbiddenException('Cannot access this campaign inventory');
       return { character, isManager: false };
     }
     throw new NotFoundException('Character not found');
@@ -285,14 +303,21 @@ export class CampaignInventoryService {
     };
   }
 
-  private async resolveManagerMutation(userId: string, characterId: string) {
+  private async resolveInventoryMutation(userId: string, characterId: string) {
     const access = await this.resolveAccess(userId, characterId);
-    if (!access.isManager)
-      throw new ForbiddenException('Only the campaign GM can manage inventory');
-    if (access.character.status !== 'active')
-      throw new ConflictException(
-        'Only active Campaign Characters can change inventory',
+    if (!access.isManager && access.character.ownerUserId !== userId) {
+      throw new ForbiddenException(
+        'Only the character owner or campaign GM can manage inventory',
       );
+    }
+    if (
+      access.character.status === 'archived' ||
+      access.character.status === 'inactive'
+    ) {
+      throw new ConflictException(
+        'Only active characters can change inventory',
+      );
+    }
     return access;
   }
 
@@ -326,12 +351,13 @@ export class CampaignInventoryService {
   private isEligibleCatalogItem(
     item: typeof items.$inferSelect,
     userId: string,
-    campaignId: string,
+    campaignId: string | null,
+    isManager: boolean,
   ): boolean {
     return (
       item.scope === 'system' ||
       item.ownerUserId === userId ||
-      item.campaignId === campaignId
+      (isManager && Boolean(campaignId) && item.campaignId === campaignId)
     );
   }
 

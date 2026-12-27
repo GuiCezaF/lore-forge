@@ -168,7 +168,7 @@ describe('Clue Board & Archive (e2e)', () => {
   async function createTextClue(
     targetCampaignId: string,
     gmLabel: string,
-    title: string,
+    title: string | null,
   ): Promise<string> {
     const res = await request(app.getHttpServer())
       .post(`/campaigns/${targetCampaignId}/clues`)
@@ -614,6 +614,32 @@ describe('Clue Board & Archive (e2e)', () => {
       });
       expect(transferRow?.payload).not.toHaveProperty('gmLabel');
       expect(transferRow?.payload).not.toHaveProperty('privateNotes');
+
+      const untitledClueId = await createTextClue(
+        campaignId,
+        'UNTITLED_SECRET_LABEL',
+        null,
+      );
+      const untitledDeliverEvent = p1Socket.waitFor(
+        'session:feed-entry',
+        (payload) =>
+          isRecord(payload) &&
+          payload.sessionId === sessionId &&
+          payload.kind === 'clue-event' &&
+          payload.message === 'Pista "sem título" entregue a Agente Um.',
+      );
+      await request(app.getHttpServer())
+        .put(`/campaigns/${campaignId}/clues/${untitledClueId}/custody`)
+        .set('Authorization', `Bearer ${gmToken}`)
+        .send({ action: 'deliver', toCharacterId: p1CharId })
+        .expect(200);
+      const receivedUntitledEvent = asRecord(await untitledDeliverEvent);
+      expect(receivedUntitledEvent.message).toBe(
+        'Pista "sem título" entregue a Agente Um.',
+      );
+      expect(JSON.stringify(receivedUntitledEvent)).not.toContain(
+        'UNTITLED_SECRET_LABEL',
+      );
     } finally {
       await request(app.getHttpServer())
         .post(`/campaigns/${campaignId}/play-sessions/${sessionId}/end`)

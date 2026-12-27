@@ -165,11 +165,12 @@ export class ClueCustodyService {
             .select({ name: users.name })
             .from(users)
             .where(eq(users.id, userId));
+          const safeTitle = clue.title?.trim() || 'sem título';
           const safeCharacterName = custody.characterName ?? 'investigador';
           const clueEventMessage =
             parsed.action === 'deliver'
-              ? `Pista "${clue.title}" entregue a ${safeCharacterName}.`
-              : `Pista "${clue.title}" transferida para ${safeCharacterName}.`;
+              ? `Pista "${safeTitle}" entregue a ${safeCharacterName}.`
+              : `Pista "${safeTitle}" transferida para ${safeCharacterName}.`;
           const [createdFeedEntry] = await tx
             .insert(sessionFeedEntries)
             .values({

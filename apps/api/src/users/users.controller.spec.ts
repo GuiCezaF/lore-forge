@@ -1,8 +1,12 @@
+import { ForbiddenException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Test, TestingModule } from '@nestjs/testing';
+import { ROLES_KEY } from '../auth/decorators/roles.decorator';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { AuthUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 
 describe('UsersController', () => {
   let controller: UsersController;
@@ -60,6 +64,33 @@ describe('UsersController', () => {
       const result = await controller.getMe(authUser);
       expect(result).toEqual(profile);
       expect(usersService.getProfile).toHaveBeenCalledWith(authUser.id);
+    });
+  });
+
+  describe('listUsers access control', () => {
+    it('restricts GET /users directory to admin role', () => {
+      const reflector = new Reflector();
+      const descriptor = Object.getOwnPropertyDescriptor(
+        UsersController.prototype,
+        'listUsers',
+      );
+      const handler = descriptor?.value as () => unknown;
+      expect(reflector.get<string[]>(ROLES_KEY, handler)).toEqual(['admin']);
+
+      const guard = new RolesGuard(reflector);
+      const makeContext = (role: AuthUser['role']) =>
+        ({
+          getHandler: () => handler,
+          getClass: () => UsersController,
+          switchToHttp: () => ({
+            getRequest: () => ({ user: { ...authUser, role } }),
+          }),
+        }) as never;
+
+      expect(() => guard.canActivate(makeContext('user'))).toThrow(
+        ForbiddenException,
+      );
+      expect(guard.canActivate(makeContext('admin'))).toBe(true);
     });
   });
 });

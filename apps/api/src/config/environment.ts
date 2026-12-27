@@ -57,6 +57,7 @@ const environmentSchema = z
       }),
     POST_LOGIN_REDIRECT_URL: z.string().url().optional(),
     COOKIE_DOMAIN: z.string().trim().min(1).optional(),
+    ALLOWED_USER_EMAILS: z.string().trim().optional(),
     DATABASE_URL: z.string().trim().min(1),
     REDIS_URL: z.string().trim().min(1),
     R2_ENDPOINT: z.string().url(),
@@ -141,6 +142,21 @@ function assignEnvironmentToProcess(env: Environment): void {
   if (env.COOKIE_DOMAIN) {
     process.env.COOKIE_DOMAIN = env.COOKIE_DOMAIN;
   }
+  if (env.ALLOWED_USER_EMAILS !== undefined) {
+    process.env.ALLOWED_USER_EMAILS = env.ALLOWED_USER_EMAILS;
+  }
+}
+
+export function parseAllowedUserEmails(raw?: string): ReadonlySet<string> {
+  if (!raw) {
+    return new Set<string>();
+  }
+  return new Set(
+    raw
+      .split(',')
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
+  );
 }
 
 export function validateEnvironment(

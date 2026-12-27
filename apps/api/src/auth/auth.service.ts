@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Optional,
   Injectable,
@@ -27,7 +28,7 @@ import {
   exchangeGoogleCodeForProfile,
 } from './oauth-google';
 import { verifyOAuthState } from './oauth-state';
-import { getEnvironment } from '../config/environment';
+import { getEnvironment, parseAllowedUserEmails } from '../config/environment';
 import { UsersService } from '../users/users.service';
 import type { IAuthSessionRepository } from './auth-session.repository.interface';
 import type { AuthSessionRecord } from './auth-session.types';
@@ -120,6 +121,24 @@ export class AuthService {
     return this.getFrontendBaseUrl().split(',')[0]?.trim() ?? '';
   }
 
+  getAuthErrorRedirectUrl(code: string): string {
+    const base =
+      this.getPrimaryFrontendBaseUrl() || this.getPostLoginRedirectUrl();
+    const url = new URL('/', base);
+    url.searchParams.set('auth', code);
+    return url.toString();
+  }
+
+  isEmailAllowed(email: string): boolean {
+    const allowedEmails = parseAllowedUserEmails(
+      this.getEnvironment().ALLOWED_USER_EMAILS,
+    );
+    if (allowedEmails.size === 0) {
+      return true;
+    }
+    return allowedEmails.has(email.trim().toLowerCase());
+  }
+
   shouldUseAuthHandoff(): boolean {
     return hasSplitOrigins();
   }
@@ -201,6 +220,12 @@ export class AuthService {
       });
     } catch (error) {
       throw new BadRequestException((error as Error).message);
+    }
+
+    if (!this.isEmailAllowed(profilePayload.profile.email)) {
+      throw new ForbiddenException(
+        'Email is not allowed to access this instance',
+      );
     }
 
     const user = await this.usersService.upsertGoogleUser(
@@ -419,6 +444,13 @@ export class AuthService {
       session.refreshToken,
       buildSessionCookieOptions(REFRESH_TOKEN_LIFETIME_SECONDS),
     );
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: '/',
+      domain: this.getEnvironment().COOKIE_DOMAIN || undefined,
+    });
+  }
+
+  clearOAuthStateCookie(res: Response): void {
     res.clearCookie(OAUTH_STATE_COOKIE, {
       path: '/',
       domain: this.getEnvironment().COOKIE_DOMAIN || undefined,

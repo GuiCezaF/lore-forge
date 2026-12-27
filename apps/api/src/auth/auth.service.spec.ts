@@ -1,4 +1,11 @@
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import * as environmentModule from '../config/environment';
+import * as oauthGoogleModule from './oauth-google';
+import { signOAuthState } from './oauth-state';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 import { buildAccessToken, hashToken } from './jwt';
@@ -242,6 +249,88 @@ describe('AuthService', () => {
           stateCookie: `${OAUTH_STATE_COOKIE}=invalid-state`,
         }),
       ).rejects.toThrow(new UnauthorizedException('Invalid OAuth state'));
+    });
+
+    it('enforces ALLOWED_USER_EMAILS allowlist case-insensitively before creating user', async () => {
+      const baseEnv = environmentModule.getEnvironment();
+      const envSpy = jest
+        .spyOn(environmentModule, 'getEnvironment')
+        .mockReturnValue({
+          ...baseEnv,
+          ALLOWED_USER_EMAILS: 'Allowed@Example.com, gm@example.com',
+        });
+      const stateCookie = signOAuthState(
+        {
+          state: 'ok-state',
+          codeVerifier: 'verifier-123',
+          createdAt: new Date().toISOString(),
+        },
+        process.env.JWT_SECRET ?? 'auth-service-test-secret',
+      );
+      const exchangeSpy = jest
+        .spyOn(oauthGoogleModule, 'exchangeGoogleCodeForProfile')
+        .mockResolvedValueOnce({
+          profile: {
+            sub: 'google-blocked',
+            email: 'intruder@example.com',
+            name: 'Intruder',
+          },
+          tokens: {},
+        } as never)
+        .mockResolvedValueOnce({
+          profile: {
+            sub: 'google-allowed',
+            email: 'allowed@example.com',
+            name: 'Allowed Player',
+          },
+          tokens: {},
+        } as never);
+      const upsertSpy = jest.spyOn(usersService, 'upsertGoogleUser');
+
+      try {
+        expect(service.isEmailAllowed('ALLOWED@example.com')).toBe(true);
+        expect(service.isEmailAllowed('intruder@example.com')).toBe(false);
+        expect(service.getAuthErrorRedirectUrl('forbidden')).toContain(
+          '/?auth=forbidden',
+        );
+
+        await expect(
+          service.handleGoogleCallback({
+            code: 'code-blocked',
+            state: 'ok-state',
+            stateCookie: `${OAUTH_STATE_COOKIE}=${stateCookie}`,
+          }),
+        ).rejects.toThrow(ForbiddenException);
+        expect(upsertSpy).not.toHaveBeenCalled();
+
+        const allowedSession = await service.handleGoogleCallback({
+          code: 'code-allowed',
+          state: 'ok-state',
+          stateCookie: `${OAUTH_STATE_COOKIE}=${stateCookie}`,
+        });
+        expect(allowedSession.user.email).toBe('allowed@example.com');
+        expect(upsertSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        envSpy.mockRestore();
+        exchangeSpy.mockRestore();
+        upsertSpy.mockRestore();
+      }
+    });
+
+    it('allows any email when ALLOWED_USER_EMAILS is unset or empty', () => {
+      const baseEnv = environmentModule.getEnvironment();
+      const envSpy = jest
+        .spyOn(environmentModule, 'getEnvironment')
+        .mockReturnValue({
+          ...baseEnv,
+          ALLOWED_USER_EMAILS: '   ',
+        });
+
+      try {
+        expect(service.isEmailAllowed('anyone@example.com')).toBe(true);
+      } finally {
+        envSpy.mockRestore();
+      }
     });
   });
 

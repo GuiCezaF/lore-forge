@@ -1,4 +1,4 @@
-import { validateEnvironment } from './environment';
+import { parseAllowedUserEmails, validateEnvironment } from './environment';
 
 describe('validateEnvironment', () => {
   it('applies development defaults when NODE_ENV is explicitly development', () => {
@@ -61,5 +61,17 @@ describe('validateEnvironment', () => {
     ).toThrow(
       /GOOGLE_CLIENT_ID is required in production|GOOGLE_CLIENT_SECRET is required in production|JWT_SECRET must be set to a non-default value/,
     );
+  });
+
+  it('parses ALLOWED_USER_EMAILS into a normalized lowercase set', () => {
+    expect(parseAllowedUserEmails(undefined).size).toBe(0);
+    expect(parseAllowedUserEmails(' ,  ').size).toBe(0);
+    expect(
+      Array.from(
+        parseAllowedUserEmails(
+          'Alice@Example.com,  bob@example.com , ALICE@example.com ',
+        ),
+      ),
+    ).toEqual(['alice@example.com', 'bob@example.com']);
   });
 });

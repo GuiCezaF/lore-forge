@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Query,
@@ -68,11 +69,22 @@ export class AuthController {
       throw new UnauthorizedException('Missing OAuth callback parameters');
     }
 
-    const session = await this.authService.handleGoogleCallback({
-      code,
-      state,
-      stateCookie: request.headers.cookie,
-    });
+    let session: Awaited<ReturnType<AuthService['handleGoogleCallback']>>;
+    try {
+      session = await this.authService.handleGoogleCallback({
+        code,
+        state,
+        stateCookie: request.headers.cookie,
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        this.authService.clearOAuthStateCookie(res);
+        return res.redirect(
+          this.authService.getAuthErrorRedirectUrl('forbidden'),
+        );
+      }
+      throw error;
+    }
 
     if (this.authService.shouldUseAuthHandoff()) {
       return res.redirect(this.authService.buildHandoffRedirectUrl(session));

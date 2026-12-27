@@ -46,7 +46,9 @@ import {
 export class CampaignInventoryController {
   constructor(private readonly service: CampaignInventoryService) {}
   @Get()
-  @ApiOperation({ summary: 'Lists campaign inventory and authoritative load' })
+  @ApiOperation({
+    summary: 'Lists character inventory, granted clues, and authoritative load',
+  })
   @ApiOkResponse({ type: CampaignInventoryDto })
   @Header('Cache-Control', 'private, no-store')
   list(
@@ -114,7 +116,9 @@ export class CampaignInventoryController {
     sendPrivateClueImage(response, image);
   }
   @Post()
-  @ApiOperation({ summary: 'Adds a campaign inventory snapshot' })
+  @ApiOperation({
+    summary: 'Adds an inventory item snapshot owned by the Player Character',
+  })
   @ApiCreatedResponse({ type: CampaignInventoryEntryDto })
   @Header('Cache-Control', 'private, no-store')
   create(
