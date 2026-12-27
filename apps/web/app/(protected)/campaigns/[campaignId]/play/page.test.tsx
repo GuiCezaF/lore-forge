@@ -1525,143 +1525,274 @@ describe("PlaySessionPage", () => {
     );
   });
 
-  it("publishes removes and syncs shared clue board", async () => {
-    const harness = createHarness({ viewerRole: "gm" });
+  it("shows board counts and unread badge", async () => {
+    const harness = createHarness({ viewerRole: "gm", userId: "user-gm" });
+    harness.state.board = [
+      createBoardEntry({ clueId: "clue-1", title: "Carta na mesa" }),
+    ];
+    harness.state.boardNotes = [
+      {
+        id: "note-1",
+        authorUserId: "user-p1",
+        authorName: "Marcos",
+        authorRole: "player",
+        text: "Pista suspeita",
+        paperColor: "#f5e1a4",
+        textColor: "#1f1915",
+        positionX: 280,
+        positionY: 20,
+        createdAt: "2026-01-01T12:00:00.000Z",
+        updatedAt: "2026-01-01T12:00:00.000Z",
+      },
+    ];
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+
+    const trigger = screen.getByRole("button", {
+      name: /Quadro de Investigação/,
+    });
+    expect(trigger).toHaveTextContent("1 pistas · 1 notas");
+    expect(trigger).toHaveAttribute("data-board-unread", "false");
+
+    // Own mutation must NOT mark unread
+    fake.trigger("boardUpdated", {
+      campaignId: CAMPAIGN_ID,
+      action: "moved",
+      actorUserId: "user-gm",
+      clueId: "clue-1",
+    });
+    expect(trigger).toHaveAttribute("data-board-unread", "false");
+
+    // Remote mutation MUST mark unread while modal is closed
+    fake.trigger("boardUpdated", {
+      campaignId: CAMPAIGN_ID,
+      action: "note-created",
+      actorUserId: "user-p1",
+      noteId: "note-2",
+    });
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute("data-board-unread", "true"),
+    );
+
+    const boardSection = getSectionByHeading("Quadro de pistas");
+    expect(
+      within(boardSection).getByRole("button", { name: "Abrir Lousa" }),
+    ).toBeInTheDocument();
+    expect(within(boardSection).getByText("Novidades")).toBeInTheDocument();
+
+    // Opening clears unread indicator
+    fireEvent.click(trigger);
+    await waitFor(() =>
+      expect(trigger).toHaveAttribute("data-board-unread", "false"),
+    );
+    expect(
+      document.querySelector('[data-clue-board-modal="true"]'),
+    ).not.toBeNull();
+  });
+
+  it("opens chalkboard modal from header and query param", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      `/campaigns/${CAMPAIGN_ID}/play?tab=clue-board`,
+    );
+    const harness = createHarness({ viewerRole: "player", userId: "user-p1" });
     harness.state.board = [
       createBoardEntry({ clueId: "clue-1", title: "Carta na mesa" }),
     ];
     harness.install(apiFetch);
     await renderWorkspace();
-    fake.trigger("connect");
-    const boardSection = getSectionByHeading("Quadro de pistas");
 
-    expect(
-      within(boardSection).getByRole("heading", { name: "Carta na mesa" }),
-    ).toBeInTheDocument();
-    expect(
-      within(boardSection).getByText("Publicada pelo Mestre"),
-    ).toBeInTheDocument();
-    expect(
-      within(boardSection).queryByText(/Rótulo ultrassecreto/),
-    ).not.toBeInTheDocument();
-    expect(
-      within(boardSection).queryByText(/Notas privadas|privateNotes|custody/i),
-    ).not.toBeInTheDocument();
-    expect(
-      within(boardSection).getByRole("button", {
-        name: "Remover pista Carta na mesa do quadro",
-      }),
-    ).toBeInTheDocument();
+    const modal = document.querySelector(
+      '[data-clue-board-modal="true"]',
+    ) as HTMLDialogElement | null;
+    expect(modal).not.toBeNull();
+    expect(modal?.hasAttribute("open")).toBe(true);
 
+    fireEvent.keyDown(modal!, { key: "Escape" });
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-clue-board-modal="true"]'),
+      ).toBeNull(),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Quadro de Investigação/ }),
+    );
+    expect(
+      document.querySelector('[data-clue-board-modal="true"]'),
+    ).not.toBeNull();
+  });
+
+  it("manages chalkboard notes threads colors and drag", async () => {
+    const harness = createHarness({ viewerRole: "gm", userId: "user-gm" });
     harness.state.board = [
-      createBoardEntry({ clueId: "clue-1", title: "Carta na mesa" }),
+      createBoardEntry({
+        clueId: "clue-1",
+        title: "Carta na mesa",
+        content: {
+          type: "doc",
+          content: [
+            {
+              type: "paragraph",
+              content: [{ type: "text", text: "Trecho visível da carta" }],
+            },
+          ],
+        },
+      }),
       createBoardEntry({
         clueId: "clue-gm-2",
         kind: "image",
         title: "Foto da capela",
         style: null,
         content: null,
+        positionX: 320,
+        positionY: 20,
       }),
     ];
-    fake.trigger("boardUpdated", {
-      campaignId: CAMPAIGN_ID,
-      clueId: "clue-gm-2",
-      action: "published",
-    });
+    harness.install(apiFetch);
+    await renderWorkspace();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Quadro de Investigação/ }),
+    );
+    const modal = document.querySelector(
+      '[data-clue-board-modal="true"]',
+    ) as HTMLElement;
     expect(
-      await within(boardSection).findByRole("heading", {
-        name: "Foto da capela",
-      }),
+      within(modal).getByText("Trecho visível da carta"),
     ).toBeInTheDocument();
     expect(
-      harness.requestsFor("GET", `/campaigns/${CAMPAIGN_ID}/clue-board`).length,
-    ).toBeGreaterThanOrEqual(2);
+      within(modal).getByRole("img", { name: "Foto da capela" }),
+    ).toHaveAttribute(
+      "src",
+      expect.stringContaining(
+        `/campaigns/${CAMPAIGN_ID}/clue-board/clue-gm-2/image`,
+      ),
+    );
 
-    fireEvent.change(
-      within(boardSection).getByLabelText("Pista para publicar"),
-      { target: { value: "clue-gm-3" } },
+    // Inspect clue inside native reader layered above chalkboard
+    fireEvent.click(
+      within(modal).getByRole("button", {
+        name: "Inspecionar pista Carta na mesa",
+      }),
+    );
+    await waitFor(() =>
+      expect(document.querySelector("dialog.play-clue-dialog")).not.toBeNull(),
     );
     fireEvent.click(
-      within(boardSection).getByRole("button", {
-        name: "Publicar selecionada",
-      }),
+      within(
+        document.querySelector("dialog.play-clue-dialog") as HTMLElement,
+      ).getByRole("button", { name: "Fechar" }),
+    );
+
+    // Pin unpinned clue from modal toolbar
+    fireEvent.change(within(modal).getByLabelText("Pista para publicar"), {
+      target: { value: "clue-gm-3" },
+    });
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "+ Colar Pista" }),
     );
     await waitFor(() =>
       expect(
         harness.requestsFor("POST", `/campaigns/${CAMPAIGN_ID}/clue-board`)[0]
-          ?.body,
-      ).toEqual({ clueId: "clue-gm-3" }),
+          ?.body.clueId,
+      ).toBe("clue-gm-3"),
     );
-    const published = await within(boardSection).findByRole("heading", {
-      name: "Mapa rasgado",
-    });
-    expect(published).toBeInTheDocument();
 
-    const publishedItem = published.closest("li");
-    if (!(publishedItem instanceof HTMLElement)) {
-      throw new Error("Published board item not found");
-    }
+    // Create Post-it and edit its text & color
     fireEvent.click(
-      within(publishedItem).getByRole("button", {
-        name: "Remover pista Mapa rasgado do quadro",
+      within(modal).getByRole("button", { name: "+ Novo Post-it" }),
+    );
+    await waitFor(() =>
+      expect(
+        harness.requestsFor(
+          "POST",
+          `/campaigns/${CAMPAIGN_ID}/clue-board/notes`,
+        ),
+      ).toHaveLength(1),
+    );
+    const noteId = harness.state.boardNotes[0]?.id ?? "";
+    const noteArea = await within(modal).findByLabelText("Texto do Post-it");
+    fireEvent.change(noteArea, { target: { value: "Ligação suspeita" } });
+    fireEvent.click(
+      within(modal).getByRole("button", {
+        name: "Cor do papel: Carmesim desbotado",
+      }),
+    );
+    fireEvent.click(within(modal).getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(
+        harness.requestsFor(
+          "PATCH",
+          `/campaigns/${CAMPAIGN_ID}/clue-board/notes/${noteId}`,
+        )[0]?.body,
+      ).toMatchObject({ text: "Ligação suspeita", paperColor: "#e5a3a3" }),
+    );
+
+    // Link clue-1 and note via pushpin clicks
+    fireEvent.click(
+      within(modal).getByRole("button", {
+        name: "Conectar fio a partir de Carta na mesa",
+      }),
+    );
+    fireEvent.click(
+      within(modal).getByRole("button", {
+        name: /Conectar fio a partir do Post-it/,
       }),
     );
     await waitFor(() =>
       expect(
         harness.requestsFor(
-          "DELETE",
-          `/campaigns/${CAMPAIGN_ID}/clue-board/clue-gm-3`,
+          "POST",
+          `/campaigns/${CAMPAIGN_ID}/clue-board/connections`,
         ),
       ).toHaveLength(1),
     );
+    const connId = harness.state.boardConnections[0]?.id ?? "";
+
+    // Edit thread label & color, then cut it
+    fireEvent.click(
+      await within(modal).findByRole("button", {
+        name: "Editar fio sem rótulo",
+      }),
+    );
+    const popover = within(modal).getByLabelText("Fio de investigação");
+    fireEvent.change(
+      within(popover).getByLabelText("Rótulo curto (opcional)"),
+      { target: { value: "mesmo símbolo" } },
+    );
+    fireEvent.click(
+      within(popover).getByRole("button", {
+        name: "Cor do fio: Conhecimento",
+      }),
+    );
+    fireEvent.click(within(popover).getByRole("button", { name: "Salvar" }));
     await waitFor(() =>
       expect(
-        within(boardSection).queryByRole("heading", { name: "Mapa rasgado" }),
-      ).not.toBeInTheDocument(),
+        harness.requestsFor(
+          "PATCH",
+          `/campaigns/${CAMPAIGN_ID}/clue-board/connections/${connId}`,
+        )[0]?.body,
+      ).toMatchObject({ label: "mesmo símbolo", threadColor: "#eab308" }),
     );
 
-    cleanup();
-    const emptyHarness = createHarness({ viewerRole: "gm" });
-    emptyHarness.install(apiFetch);
-    await renderWorkspace();
-    const emptyBoardSection = getSectionByHeading("Quadro de pistas");
-    expect(
-      within(emptyBoardSection).getByText("Nenhuma pista publicada no quadro."),
-    ).toBeInTheDocument();
-    expect(
-      within(emptyBoardSection).queryByText(/Rótulo ultrassecreto/),
-    ).not.toBeInTheDocument();
-
-    cleanup();
-    const playerHarness = createHarness({ viewerRole: "player" });
-    playerHarness.state.inventories["pc-1"] = createBaseInventory({
-      clues: [INVENTORY_TEXT_CLUE],
-    });
-    playerHarness.state.board = [
-      createBoardEntry({
-        clueId: "clue-1",
-        title: "Carta na mesa",
-        publishedByRole: "player",
-      }),
-      createBoardEntry({
-        clueId: "clue-gm-2",
-        title: "Foto da capela",
-        publishedByRole: "gm",
-      }),
-    ];
-    playerHarness.install(apiFetch);
-    await renderWorkspace();
-    const playerBoardSection = getSectionByHeading("Quadro de pistas");
-    expect(
-      await within(playerBoardSection).findByRole("button", {
-        name: "Remover pista Carta na mesa do quadro",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      within(playerBoardSection).queryByRole("button", {
-        name: "Remover pista Foto da capela do quadro",
-      }),
-    ).not.toBeInTheDocument();
+    // GM Clear confirmation
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Limpar lousa" }),
+    );
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Limpar Post-its e fios" }),
+    );
+    await waitFor(() =>
+      expect(
+        harness.requestsFor(
+          "POST",
+          `/campaigns/${CAMPAIGN_ID}/clue-board/clear`,
+        )[0]?.body,
+      ).toEqual({ scope: "notes-and-connections" }),
+    );
   });
 
   it("switches mobile tabs and applies initial tab query", async () => {

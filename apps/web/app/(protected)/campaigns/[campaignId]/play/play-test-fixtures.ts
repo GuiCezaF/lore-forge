@@ -3,7 +3,9 @@ import type { JSONContent } from "@tiptap/core";
 import type {
   CampaignRitual,
   ClueAlertEvent,
+  ClueBoardConnection,
   ClueBoardEntry,
+  ClueBoardNote,
   DiceRollResult,
   Encounter,
   EncounterCombatant,
@@ -65,6 +67,8 @@ export type HarnessState = {
   inventories: Record<string, PlayInventory>;
   characters: Record<string, PlayCharacter>;
   board: ClueBoardEntry[];
+  boardNotes: ClueBoardNote[];
+  boardConnections: ClueBoardConnection[];
   rules: PlayRulesCatalog;
   gmClues: GmClueSummary[];
   monsters: MonsterOption[];
@@ -217,8 +221,12 @@ export function createBoardEntry(
     altText: null,
     transcription: null,
     image: null,
+    publishedByUserId: "user-gm",
     publishedByRole: "gm",
+    positionX: 0,
+    positionY: 0,
     publishedAt: DEFAULT_TIMESTAMP,
+    updatedAt: DEFAULT_TIMESTAMP,
     ...overrides,
   };
 }
@@ -501,6 +509,8 @@ export function createHarness(overrides: HarnessOverrides = {}): Harness {
       }),
     },
     board: [],
+    boardNotes: [],
+    boardConnections: [],
     rules: createRules(),
     gmClues: viewerRole === "gm" ? createGmClues() : [],
     monsters: viewerRole === "gm" ? createMonsters() : [],
@@ -594,7 +604,11 @@ function handleRequest(
 
   if (path === `/campaigns/${CAMPAIGN_ID}/clue-board`) {
     if (method === "GET") {
-      return jsonResponse(state.board);
+      return jsonResponse({
+        clues: state.board,
+        notes: state.boardNotes,
+        connections: state.boardConnections,
+      });
     }
     if (method === "POST") {
       const clueId = typeof body.clueId === "string" ? body.clueId : "";
@@ -618,8 +632,12 @@ function handleRequest(
         content: detail?.content ?? EMPTY_DOC,
         altText: detail?.altText ?? null,
         transcription: detail?.transcription ?? null,
+        publishedByUserId: state.userId,
         publishedByRole: state.hub.viewerRole,
+        positionX: typeof body.positionX === "number" ? body.positionX : 0,
+        positionY: typeof body.positionY === "number" ? body.positionY : 0,
         publishedAt: nextTimestamp(state),
+        updatedAt: nextTimestamp(state),
       });
       state.board = [
         entry,
@@ -629,12 +647,193 @@ function handleRequest(
     }
   }
 
+  if (
+    method === "POST" &&
+    path === `/campaigns/${CAMPAIGN_ID}/clue-board/notes`
+  ) {
+    const now = nextTimestamp(state);
+    const note: ClueBoardNote = {
+      id: `note-${state.nextSequence}`,
+      authorUserId: state.userId,
+      authorName: state.authorName,
+      authorRole: state.hub.viewerRole,
+      text: typeof body.text === "string" ? body.text.trim() : "",
+      paperColor:
+        typeof body.paperColor === "string"
+          ? body.paperColor.toLowerCase()
+          : "#f5e1a4",
+      textColor:
+        typeof body.textColor === "string"
+          ? body.textColor.toLowerCase()
+          : "#1f1915",
+      positionX: typeof body.positionX === "number" ? body.positionX : 0,
+      positionY: typeof body.positionY === "number" ? body.positionY : 0,
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.nextSequence += 1;
+    state.boardNotes = [...state.boardNotes, note];
+    return jsonResponse(note, 201);
+  }
+
+  const noteMatch = new RegExp(
+    `^/campaigns/${CAMPAIGN_ID}/clue-board/notes/([^/]+)$`,
+  ).exec(path);
+  if (noteMatch) {
+    const noteId = decodeURIComponent(noteMatch[1] ?? "");
+    const existing = state.boardNotes.find((n) => n.id === noteId);
+    if (!existing) {
+      return notFound();
+    }
+    if (method === "PATCH") {
+      const updated: ClueBoardNote = {
+        ...existing,
+        ...(typeof body.text === "string" ? { text: body.text } : {}),
+        ...(typeof body.paperColor === "string"
+          ? { paperColor: body.paperColor.toLowerCase() }
+          : {}),
+        ...(typeof body.textColor === "string"
+          ? { textColor: body.textColor.toLowerCase() }
+          : {}),
+        ...(typeof body.positionX === "number"
+          ? { positionX: body.positionX }
+          : {}),
+        ...(typeof body.positionY === "number"
+          ? { positionY: body.positionY }
+          : {}),
+        updatedAt: nextTimestamp(state),
+      };
+      state.boardNotes = state.boardNotes.map((n) =>
+        n.id === noteId ? updated : n,
+      );
+      return jsonResponse(updated);
+    }
+    if (method === "DELETE") {
+      state.boardNotes = state.boardNotes.filter((n) => n.id !== noteId);
+      state.boardConnections = state.boardConnections.filter(
+        (c) =>
+          !(c.source.kind === "note" && c.source.id === noteId) &&
+          !(c.target.kind === "note" && c.target.id === noteId),
+      );
+      return jsonResponse({}, 204);
+    }
+  }
+
+  if (
+    method === "POST" &&
+    path === `/campaigns/${CAMPAIGN_ID}/clue-board/connections`
+  ) {
+    const now = nextTimestamp(state);
+    const conn: ClueBoardConnection = {
+      id: `conn-${state.nextSequence}`,
+      source: body.source as ClueBoardConnection["source"],
+      target: body.target as ClueBoardConnection["target"],
+      label: typeof body.label === "string" ? body.label : null,
+      threadColor:
+        typeof body.threadColor === "string"
+          ? body.threadColor.toLowerCase()
+          : "#b91c1c",
+      labelTextColor:
+        typeof body.labelTextColor === "string"
+          ? body.labelTextColor.toLowerCase()
+          : "#f5efe2",
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.nextSequence += 1;
+    state.boardConnections = [...state.boardConnections, conn];
+    return jsonResponse(conn, 201);
+  }
+
+  const connMatch = new RegExp(
+    `^/campaigns/${CAMPAIGN_ID}/clue-board/connections/([^/]+)$`,
+  ).exec(path);
+  if (connMatch) {
+    const connId = decodeURIComponent(connMatch[1] ?? "");
+    const existing = state.boardConnections.find((c) => c.id === connId);
+    if (!existing) {
+      return notFound();
+    }
+    if (method === "PATCH") {
+      const updated: ClueBoardConnection = {
+        ...existing,
+        ...(body.label === null || typeof body.label === "string"
+          ? { label: body.label }
+          : {}),
+        ...(typeof body.threadColor === "string"
+          ? { threadColor: body.threadColor.toLowerCase() }
+          : {}),
+        ...(typeof body.labelTextColor === "string"
+          ? { labelTextColor: body.labelTextColor.toLowerCase() }
+          : {}),
+        updatedAt: nextTimestamp(state),
+      };
+      state.boardConnections = state.boardConnections.map((c) =>
+        c.id === connId ? updated : c,
+      );
+      return jsonResponse(updated);
+    }
+    if (method === "DELETE") {
+      state.boardConnections = state.boardConnections.filter(
+        (c) => c.id !== connId,
+      );
+      return jsonResponse({}, 204);
+    }
+  }
+
+  if (
+    method === "POST" &&
+    path === `/campaigns/${CAMPAIGN_ID}/clue-board/clear`
+  ) {
+    state.boardConnections = [];
+    if (body.scope === "notes-and-connections") {
+      state.boardNotes = [];
+    }
+    return jsonResponse({
+      clues: state.board,
+      notes: state.boardNotes,
+      connections: state.boardConnections,
+    });
+  }
+
+  const boardMove = new RegExp(
+    `^/campaigns/${CAMPAIGN_ID}/clue-board/([^/]+)/position$`,
+  ).exec(path);
+  if (method === "PATCH" && boardMove) {
+    const clueId = decodeURIComponent(boardMove[1] ?? "");
+    const existing = state.board.find((entry) => entry.clueId === clueId);
+    if (!existing) {
+      return notFound();
+    }
+    const updated: ClueBoardEntry = {
+      ...existing,
+      positionX:
+        typeof body.positionX === "number"
+          ? body.positionX
+          : existing.positionX,
+      positionY:
+        typeof body.positionY === "number"
+          ? body.positionY
+          : existing.positionY,
+      updatedAt: nextTimestamp(state),
+    };
+    state.board = state.board.map((entry) =>
+      entry.clueId === clueId ? updated : entry,
+    );
+    return jsonResponse(updated);
+  }
+
   const boardDelete = new RegExp(
     `^/campaigns/${CAMPAIGN_ID}/clue-board/([^/]+)$`,
   ).exec(path);
   if (method === "DELETE" && boardDelete) {
     const clueId = decodeURIComponent(boardDelete[1] ?? "");
     state.board = state.board.filter((entry) => entry.clueId !== clueId);
+    state.boardConnections = state.boardConnections.filter(
+      (c) =>
+        !(c.source.kind === "clue" && c.source.id === clueId) &&
+        !(c.target.kind === "clue" && c.target.id === clueId),
+    );
     return jsonResponse({}, 204);
   }
 

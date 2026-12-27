@@ -20,6 +20,10 @@ export function PlaySessionHeader({
   connectionStatus,
   isRevoked,
   actionError,
+  clueCount,
+  noteCount,
+  hasUnreadBoardUpdates,
+  onOpenBoard,
   onStartSession,
   onEndSession,
 }: {
@@ -29,6 +33,10 @@ export function PlaySessionHeader({
   connectionStatus: ConnectionStatus;
   isRevoked: boolean;
   actionError: string | null;
+  clueCount: number;
+  noteCount: number;
+  hasUnreadBoardUpdates: boolean;
+  onOpenBoard: () => void;
   onStartSession: () => Promise<void>;
   onEndSession: () => Promise<void>;
 }) {
@@ -103,6 +111,26 @@ export function PlaySessionHeader({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className={`play-board-trigger ${hasUnreadBoardUpdates ? "play-board-trigger--unread" : ""}`.trim()}
+            data-board-unread={hasUnreadBoardUpdates ? "true" : "false"}
+            onClick={onOpenBoard}
+          >
+            {hasUnreadBoardUpdates ? (
+              <span
+                aria-hidden="true"
+                className="play-board-trigger__unread-dot"
+              />
+            ) : null}
+            <span>{t("boardHeaderButton")}</span>
+            <span className="play-board-trigger__count">
+              {t("boardCountsBadge", { clues: clueCount, notes: noteCount })}
+            </span>
+            {hasUnreadBoardUpdates ? (
+              <span className="sr-only">{t("boardUnreadSr")}</span>
+            ) : null}
+          </button>
           {isGm && !isSessionActive ? (
             <button
               type="button"

@@ -19,9 +19,16 @@ import {
 } from "@/lib/play-session-socket";
 import {
   collectSheetCandidates,
+  EMPTY_CLUE_BOARD_SNAPSHOT,
   mergeFeedEntries,
+  type ClearBoardScope,
+  type ClueBoardConnection,
   type ClueBoardEntry,
+  type ClueBoardNote,
+  type ClueBoardSnapshot,
   type ClueDialogTarget,
+  type CreateBoardConnectionInput,
+  type CreateBoardNoteInput,
   type EncounterCombatantDraft,
   type EncounterCombatantPatch,
   type FeedCommandInput,
@@ -36,6 +43,8 @@ import {
   type SessionListPayload,
   type SheetCandidate,
   type SheetRollInput,
+  type UpdateBoardConnectionPatch,
+  type UpdateBoardNotePatch,
 } from "./play-workspace-types";
 
 export type ConnectionStatus =
@@ -84,7 +93,19 @@ export function usePlaySession(campaignId: string) {
   );
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [encounter, setEncounter] = useState<Encounter | null>(null);
-  const [clueBoard, setClueBoard] = useState<ClueBoardEntry[]>([]);
+  const [clueBoard, setClueBoard] = useState<ClueBoardSnapshot>(
+    EMPTY_CLUE_BOARD_SNAPSHOT,
+  );
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [isBoardOpen, setIsBoardOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") {
+      return false;
+    }
+    return (
+      new URLSearchParams(window.location.search).get("tab") === "clue-board"
+    );
+  });
+  const [hasUnreadBoardUpdates, setHasUnreadBoardUpdates] = useState(false);
   const [playStates, setPlayStates] = useState<Record<string, PlayState>>({});
   const [inventories, setInventories] = useState<Record<string, PlayInventory>>(
     {},
@@ -127,6 +148,8 @@ export function usePlaySession(campaignId: string) {
   const loadingCharacterIdsRef = useRef<Set<string>>(new Set());
   const isRevokedRef = useRef(false);
   const seenRollIdsRef = useRef<Set<string>>(new Set());
+  const currentUserIdRef = useRef<string | null>(null);
+  const isBoardOpenRef = useRef(isBoardOpen);
 
   const announceRollIfNew = useCallback((entry: FeedEntry): void => {
     if (entry.kind !== "dice-roll" || !entry.roll) {
@@ -177,8 +200,8 @@ export function usePlaySession(campaignId: string) {
     if (!response.ok) {
       return;
     }
-    const entries = (await response.json()) as ClueBoardEntry[];
-    setClueBoard(entries);
+    const snapshot = (await response.json()) as ClueBoardSnapshot;
+    setClueBoard(snapshot);
   }, [apiUrl, campaignId]);
 
   const loadFeed = useCallback(
@@ -314,7 +337,8 @@ export function usePlaySession(campaignId: string) {
       setFeed([]);
       setNextBeforeSequence(null);
       setEncounter(null);
-      setClueBoard([]);
+      setClueBoard(EMPTY_CLUE_BOARD_SNAPSHOT);
+      setHasUnreadBoardUpdates(false);
       setPlayStates({});
       setInventories({});
       setCharacters({});
@@ -366,14 +390,16 @@ export function usePlaySession(campaignId: string) {
         if (isCancelled) {
           return;
         }
+        setCurrentUserId(me?.id ?? null);
+        currentUserIdRef.current = me?.id ?? null;
 
         setCampaign(hub);
         campaignRef.current = hub;
 
         if (boardResponse.ok) {
-          const boardEntries = (await boardResponse.json()) as ClueBoardEntry[];
+          const snapshot = (await boardResponse.json()) as ClueBoardSnapshot;
           if (!isCancelled) {
-            setClueBoard(boardEntries);
+            setClueBoard(snapshot);
           }
         }
 
@@ -589,8 +615,14 @@ export function usePlaySession(campaignId: string) {
       void refreshInventory(event.characterId);
     };
 
-    const handleBoardUpdated = (): void => {
+    const handleBoardUpdated = (event?: { actorUserId?: string }): void => {
       void loadBoard();
+      if (
+        !isBoardOpenRef.current &&
+        (!event?.actorUserId || event.actorUserId !== currentUserIdRef.current)
+      ) {
+        setHasUnreadBoardUpdates(true);
+      }
     };
 
     let isDisposed = false;
@@ -1054,15 +1086,23 @@ export function usePlaySession(campaignId: string) {
   );
 
   const publishClue = useCallback(
-    async (clueId: string): Promise<void> => {
+    async (
+      clueId: string,
+      coords?: { positionX: number; positionY: number },
+    ): Promise<void> => {
       setBoardError(null);
       try {
+        const body: Record<string, unknown> = { clueId };
+        if (coords) {
+          body.positionX = coords.positionX;
+          body.positionY = coords.positionY;
+        }
         const response = await apiFetch(
           `${apiUrl}/campaigns/${campaignId}/clue-board`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ clueId }),
+            body: JSON.stringify(body),
           },
         );
         if (!response.ok) {
@@ -1070,10 +1110,47 @@ export function usePlaySession(campaignId: string) {
           return;
         }
         const entry = (await response.json()) as ClueBoardEntry;
-        setClueBoard((previous) => [
-          entry,
-          ...previous.filter((item) => item.clueId !== entry.clueId),
-        ]);
+        setClueBoard((previous) => ({
+          ...previous,
+          clues: [
+            entry,
+            ...previous.clues.filter((item) => item.clueId !== entry.clueId),
+          ],
+        }));
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const moveClue = useCallback(
+    async (
+      clueId: string,
+      positionX: number,
+      positionY: number,
+    ): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/${clueId}/position`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ positionX, positionY }),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        const updated = (await response.json()) as ClueBoardEntry;
+        setClueBoard((previous) => ({
+          ...previous,
+          clues: previous.clues.map((item) =>
+            item.clueId === clueId ? updated : item,
+          ),
+        }));
       } catch {
         setBoardError(t("boardError"));
       }
@@ -1093,9 +1170,15 @@ export function usePlaySession(campaignId: string) {
           setBoardError(await readApiMessage(response, t("boardError")));
           return;
         }
-        setClueBoard((previous) =>
-          previous.filter((item) => item.clueId !== clueId),
-        );
+        setClueBoard((previous) => ({
+          ...previous,
+          clues: previous.clues.filter((item) => item.clueId !== clueId),
+          connections: previous.connections.filter(
+            (conn) =>
+              !(conn.source.kind === "clue" && conn.source.id === clueId) &&
+              !(conn.target.kind === "clue" && conn.target.id === clueId),
+          ),
+        }));
         setActiveClue((current) =>
           current?.source === "board" && current.entry.clueId === clueId
             ? null
@@ -1107,6 +1190,237 @@ export function usePlaySession(campaignId: string) {
     },
     [apiUrl, campaignId, t],
   );
+
+  const createNote = useCallback(
+    async (input: CreateBoardNoteInput): Promise<string | null> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/notes`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return null;
+        }
+        const note = (await response.json()) as ClueBoardNote;
+        setClueBoard((previous) => ({
+          ...previous,
+          notes: [...previous.notes.filter((n) => n.id !== note.id), note],
+        }));
+        return note.id;
+      } catch {
+        setBoardError(t("boardError"));
+        return null;
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const updateNote = useCallback(
+    async (noteId: string, patch: UpdateBoardNotePatch): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/notes/${noteId}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        const note = (await response.json()) as ClueBoardNote;
+        setClueBoard((previous) => ({
+          ...previous,
+          notes: previous.notes.map((n) => (n.id === note.id ? note : n)),
+        }));
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const deleteNote = useCallback(
+    async (noteId: string): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/notes/${noteId}`,
+          { method: "DELETE" },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        setClueBoard((previous) => ({
+          ...previous,
+          notes: previous.notes.filter((n) => n.id !== noteId),
+          connections: previous.connections.filter(
+            (conn) =>
+              !(conn.source.kind === "note" && conn.source.id === noteId) &&
+              !(conn.target.kind === "note" && conn.target.id === noteId),
+          ),
+        }));
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const createConnection = useCallback(
+    async (input: CreateBoardConnectionInput): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/connections`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        const conn = (await response.json()) as ClueBoardConnection;
+        setClueBoard((previous) => ({
+          ...previous,
+          connections: [
+            ...previous.connections.filter((c) => c.id !== conn.id),
+            conn,
+          ],
+        }));
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const updateConnection = useCallback(
+    async (
+      connectionId: string,
+      patch: UpdateBoardConnectionPatch,
+    ): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/connections/${connectionId}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        const conn = (await response.json()) as ClueBoardConnection;
+        setClueBoard((previous) => ({
+          ...previous,
+          connections: previous.connections.map((c) =>
+            c.id === conn.id ? conn : c,
+          ),
+        }));
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const deleteConnection = useCallback(
+    async (connectionId: string): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/connections/${connectionId}`,
+          { method: "DELETE" },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        setClueBoard((previous) => ({
+          ...previous,
+          connections: previous.connections.filter(
+            (c) => c.id !== connectionId,
+          ),
+        }));
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const clearBoard = useCallback(
+    async (scope: ClearBoardScope): Promise<void> => {
+      setBoardError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/campaigns/${campaignId}/clue-board/clear`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ scope }),
+          },
+        );
+        if (!response.ok) {
+          setBoardError(await readApiMessage(response, t("boardError")));
+          return;
+        }
+        const snapshot = (await response.json()) as ClueBoardSnapshot;
+        setClueBoard(snapshot);
+      } catch {
+        setBoardError(t("boardError"));
+      }
+    },
+    [apiUrl, campaignId, t],
+  );
+
+  const openBoard = useCallback((): void => {
+    isBoardOpenRef.current = true;
+    setIsBoardOpen(true);
+    setHasUnreadBoardUpdates(false);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "clue-board");
+      window.history.replaceState(
+        null,
+        "",
+        `${url.pathname}${url.search}${url.hash}`,
+      );
+    }
+  }, []);
+
+  const closeBoard = useCallback((): void => {
+    isBoardOpenRef.current = false;
+    setIsBoardOpen(false);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("tab") === "clue-board") {
+        url.searchParams.set("tab", "feed");
+        window.history.replaceState(
+          null,
+          "",
+          `${url.pathname}${url.search}${url.hash}`,
+        );
+      }
+    }
+  }, []);
 
   const encounterBase = useCallback((): string | null => {
     const current = sessionRef.current;
@@ -1355,6 +1669,9 @@ export function usePlaySession(campaignId: string) {
     isLoadingOlder,
     encounter,
     clueBoard,
+    currentUserId,
+    isBoardOpen,
+    hasUnreadBoardUpdates,
     playStates,
     inventories,
     characters,
@@ -1388,7 +1705,17 @@ export function usePlaySession(campaignId: string) {
     deleteRitual,
     deliverClue,
     publishClue,
+    moveClue,
     removeClue,
+    createNote,
+    updateNote,
+    deleteNote,
+    createConnection,
+    updateConnection,
+    deleteConnection,
+    clearBoard,
+    openBoard,
+    closeBoard,
     startEncounter,
     clearEncounter,
     addCombatant,

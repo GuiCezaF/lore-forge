@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { StampBadge } from "@/app/components/app-ui";
 import { DiceRollOverlay } from "@/app/components/dice-roll-overlay";
 import { Link } from "@/i18n/navigation";
+import { ClueBoardModal } from "./clue-board-modal";
 import { PlayClueBoardPanel } from "./play-clue-board-panel";
 import { PlayClueDialog } from "./play-clue-dialog";
 import { PlayEncounterPanel } from "./play-encounter-panel";
@@ -55,6 +56,10 @@ export default function PlaySessionPage() {
 
   function selectTab(nextTab: PlayTab, shouldFocus = false): void {
     setActiveTab(nextTab);
+    if (nextTab === "clue-board") {
+      controller.openBoard();
+      return;
+    }
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.set("tab", nextTab);
@@ -139,7 +144,9 @@ export default function PlaySessionPage() {
     ? controller.inventories[selectedCharacterId]
     : undefined;
 
-  const publishedClueIds = controller.clueBoard.map((entry) => entry.clueId);
+  const publishedClueIds = controller.clueBoard.clues.map(
+    (entry) => entry.clueId,
+  );
   const ownedClueIds = Array.from(
     new Set(
       Object.values(controller.inventories).flatMap((inventory) =>
@@ -182,6 +189,10 @@ export default function PlaySessionPage() {
         connectionStatus={controller.connectionStatus}
         isRevoked={controller.isRevoked}
         actionError={controller.sessionActionError}
+        clueCount={controller.clueBoard.clues.length}
+        noteCount={controller.clueBoard.notes.length}
+        hasUnreadBoardUpdates={controller.hasUnreadBoardUpdates}
+        onOpenBoard={controller.openBoard}
         onStartSession={controller.startSession}
         onEndSession={controller.endSession}
       />
@@ -353,19 +364,41 @@ export default function PlaySessionPage() {
           data-mobile-active={activeTab === "clue-board" ? "true" : "false"}
         >
           <PlayClueBoardPanel
-            campaign={campaign}
-            entries={controller.clueBoard}
+            snapshot={controller.clueBoard}
             publishableClues={publishableClues}
-            ownedClueIds={ownedClueIds}
+            hasUnreadUpdates={controller.hasUnreadBoardUpdates}
             error={controller.boardError}
-            onOpenClue={(entry) =>
-              controller.openClue({ source: "board", entry })
-            }
-            onRemoveClue={controller.removeClue}
+            onOpenBoard={controller.openBoard}
             onPublishClue={controller.publishClue}
           />
         </div>
       </div>
+
+      <ClueBoardModal
+        isOpen={controller.isBoardOpen}
+        isInspectorOpen={controller.activeClue !== null}
+        campaign={campaign}
+        apiUrl={controller.apiUrl}
+        currentUserId={controller.currentUserId}
+        snapshot={controller.clueBoard}
+        publishableClues={publishableClues}
+        ownedClueIds={ownedClueIds}
+        error={controller.boardError}
+        onClose={controller.closeBoard}
+        onInspectClue={(entry) =>
+          controller.openClue({ source: "board", entry })
+        }
+        onPublishClue={controller.publishClue}
+        onMoveClue={controller.moveClue}
+        onRemoveClue={controller.removeClue}
+        onCreateNote={controller.createNote}
+        onUpdateNote={controller.updateNote}
+        onDeleteNote={controller.deleteNote}
+        onCreateConnection={controller.createConnection}
+        onUpdateConnection={controller.updateConnection}
+        onDeleteConnection={controller.deleteConnection}
+        onClearBoard={controller.clearBoard}
+      />
 
       <PlayClueDialog
         campaignId={campaign.id}

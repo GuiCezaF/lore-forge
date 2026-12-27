@@ -446,18 +446,44 @@ describe("live tabletop flow", () => {
       cy.contains("button", "Entregar pista").scrollIntoView().click();
       cy.contains("Pista entregue.").should("exist");
     });
-    cy.get('#play-panel-clue-board select[aria-label="Pista para publicar"]')
-      .should("exist")
-      .select(clueTitle, { force: true });
     cy.get("#play-panel-clue-board").within(() => {
-      cy.contains("button", "Publicar selecionada").click();
-      cy.contains("li", clueTitle)
-        .should("be.visible")
-        .within(() => {
-          cy.contains("Publicada pelo Mestre").should("be.visible");
-          cy.contains("Texto").should("be.visible");
-        });
+      cy.contains("h3", clueTitle).should("not.exist");
+      cy.contains("button", "Publicar selecionada").should("be.visible");
     });
+    cy.contains("button", /Quadro de Investigação/).click();
+    cy.get("dialog.clue-board-modal")
+      .should("be.visible")
+      .within(() => {
+        cy.get('select[aria-label="Pista para publicar"]').select(clueTitle);
+        cy.contains("button", "+ Colar Pista").click();
+        cy.contains("h3", clueTitle).should("be.visible");
+
+        cy.contains("button", "+ Novo Post-it").click();
+        cy.contains("label", "Texto do Post-it")
+          .invoke("attr", "for")
+          .then((id) => {
+            cy.get(`#${id}`).clear().type("Suspeita principal");
+          });
+        cy.get('button[aria-label="Cor do papel: Carmesim desbotado"]').click();
+        cy.contains("button", "Salvar").click();
+        cy.contains("Suspeita principal").should("be.visible");
+
+        cy.get(
+          `button[aria-label="Conectar fio a partir de ${clueTitle}"]`,
+        ).click();
+        cy.get(
+          'button[aria-label*="Conectar fio a partir do Post-it"]',
+        ).click();
+        cy.get('button[aria-label="Editar fio sem rótulo"]').click();
+        cy.contains("label", "Rótulo curto (opcional)")
+          .find("input")
+          .type("mesmo símbolo");
+        cy.get('button[aria-label="Cor do fio: Conhecimento"]').click();
+        cy.contains("button", "Salvar").click();
+        cy.contains("button", "mesmo símbolo").should("be.visible");
+        cy.contains("button", "Fechar").click();
+      });
+    cy.get("dialog.clue-board-modal").should("not.exist");
 
     loginWithProfile(BYPASS_PROFILE.PLAYER);
     cy.then(() => {
@@ -487,17 +513,19 @@ describe("live tabletop flow", () => {
     cy.get('[data-dice-overlay="true"]').should("be.visible");
     cy.get('button[aria-label="Fechar resultado da rolagem"]').click();
 
-    cy.get("#play-panel-clue-board").within(() => {
-      cy.contains("h3", clueTitle).scrollIntoView().should("be.visible");
-      cy.contains("Publicada pelo Mestre").should("be.visible");
-      cy.contains(clueLabel).should("not.exist");
-      cy.contains("Notas privadas").should("not.exist");
-      cy.contains("button", "Publicar selecionada").should("not.exist");
-      cy.get('select[aria-label="Pista para publicar"]').should("not.exist");
-      cy.get(`button[aria-label="Ler pista ${clueTitle}"]`)
-        .scrollIntoView()
-        .click();
-    });
+    cy.contains("button", /Quadro de Investigação/).click();
+    cy.get("dialog.clue-board-modal")
+      .should("be.visible")
+      .within(() => {
+        cy.contains("h3", clueTitle).should("be.visible");
+        cy.contains("Suspeita principal").should("be.visible");
+        cy.contains("button", "mesmo símbolo").should("be.visible");
+        cy.contains(clueLabel).should("not.exist");
+        cy.contains("Notas privadas").should("not.exist");
+        cy.contains("button", "+ Colar Pista").should("not.exist");
+        cy.contains("button", "Limpar lousa").should("not.exist");
+        cy.get(`button[aria-label="Inspecionar pista ${clueTitle}"]`).click();
+      });
     cy.get("dialog.play-clue-dialog")
       .should("be.visible")
       .within(() => {
@@ -508,6 +536,10 @@ describe("live tabletop flow", () => {
         cy.contains("button", "Fechar").click();
       });
     cy.get("dialog.play-clue-dialog").should("not.exist");
+    cy.get("dialog.clue-board-modal").within(() => {
+      cy.contains("button", "Fechar").click();
+    });
+    cy.get("dialog.clue-board-modal").should("not.exist");
 
     cy.get("#play-panel-encounter").within(() => {
       cy.contains("li.play-combatant", monsterName).within(() => {

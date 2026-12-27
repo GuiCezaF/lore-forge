@@ -148,6 +148,11 @@ export type GmClueSummary = {
   };
 };
 
+export type BoardNodeRef = {
+  kind: "clue" | "note";
+  id: string;
+};
+
 export type ClueBoardEntry = {
   clueId: string;
   kind: "text" | "image";
@@ -162,8 +167,81 @@ export type ClueBoardEntry = {
     width: number;
     height: number;
   } | null;
+  publishedByUserId: string;
   publishedByRole: "gm" | "player";
+  positionX: number;
+  positionY: number;
   publishedAt: string;
+  updatedAt: string;
+};
+
+export type ClueBoardNote = {
+  id: string;
+  authorUserId: string;
+  authorName: string;
+  authorRole: "gm" | "player";
+  text: string;
+  paperColor: string;
+  textColor: string;
+  positionX: number;
+  positionY: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ClueBoardConnection = {
+  id: string;
+  source: BoardNodeRef;
+  target: BoardNodeRef;
+  label: string | null;
+  threadColor: string;
+  labelTextColor: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ClueBoardSnapshot = {
+  clues: ClueBoardEntry[];
+  notes: ClueBoardNote[];
+  connections: ClueBoardConnection[];
+};
+
+export type CreateBoardNoteInput = {
+  text: string;
+  paperColor?: string;
+  textColor?: string;
+  positionX?: number;
+  positionY?: number;
+};
+
+export type UpdateBoardNotePatch = {
+  text?: string;
+  paperColor?: string;
+  textColor?: string;
+  positionX?: number;
+  positionY?: number;
+};
+
+export type CreateBoardConnectionInput = {
+  source: BoardNodeRef;
+  target: BoardNodeRef;
+  label?: string | null;
+  threadColor?: string;
+  labelTextColor?: string;
+};
+
+export type UpdateBoardConnectionPatch = {
+  label?: string | null;
+  threadColor?: string;
+  labelTextColor?: string;
+};
+
+export type ClearBoardScope = "notes-and-connections" | "connections-only";
+
+export const EMPTY_CLUE_BOARD_SNAPSHOT: ClueBoardSnapshot = {
+  clues: [],
+  notes: [],
+  connections: [],
 };
 
 export type GrantedClueDetail = {
