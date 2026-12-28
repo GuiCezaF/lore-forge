@@ -6,6 +6,7 @@ interface CampaignStatePatch {
   currentEp?: number;
   conditions?: string;
   temporaryEffects?: string;
+  gmNotes?: string | null;
 }
 
 const campaignResourceKeys: CampaignResourceKey[] = [
@@ -22,6 +23,9 @@ export function normalizeCampaignStatePatch(
     ...(patch.conditions !== undefined ? { conditions: patch.conditions } : {}),
     ...(patch.temporaryEffects !== undefined
       ? { temporaryEffects: patch.temporaryEffects }
+      : {}),
+    ...(patch.gmNotes !== undefined
+      ? { gmNotes: patch.gmNotes === '' ? null : patch.gmNotes }
       : {}),
   };
   for (const key of campaignResourceKeys) {

@@ -985,4 +985,141 @@ describe('CharactersService creation, campaign GM edit, and copies', () => {
       service.updateCampaignState(otherPlayerId, charId, { currentHp: 5 }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
+
+  function createPlayStateHarness(campaignOwnerUserId: string) {
+    const campaignPc = {
+      id: charId,
+      ownerUserId: userId,
+      campaignId,
+      kind: 'pc',
+      status: 'active',
+      rulesetVersion: 'op-rpg-1.3',
+      name: 'Tobias',
+      characterClass: 'combatente',
+      nex: 5,
+      agility: 1,
+      strength: 2,
+      intellect: 1,
+      presence: 2,
+      vigor: 2,
+      maxHp: 22,
+      maxSan: 14,
+      maxEp: 4,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      deletedAt: null,
+    };
+    const storedState: Record<string, unknown> = {
+      characterId: charId,
+      currentHp: 22,
+      currentSan: 14,
+      currentEp: 4,
+      conditions: '',
+      temporaryEffects: '',
+      gmNotes: 'Segredo antigo',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    };
+    let selectCount = 0;
+    const db = {
+      select: jest.fn(() => ({
+        from: jest.fn(() => ({
+          where: jest.fn(() => {
+            selectCount += 1;
+            const slot = selectCount % 3;
+            if (slot === 1) return Promise.resolve([campaignPc]);
+            if (slot === 2) return Promise.resolve([{ ...storedState }]);
+            return Promise.resolve([]);
+          }),
+        })),
+      })),
+      insert: jest.fn(() => ({
+        values: jest.fn((value: Record<string, unknown>) => ({
+          onConflictDoUpdate: jest.fn(
+            (config: { set: Record<string, unknown> }) => {
+              Object.assign(storedState, value, config.set);
+              return Promise.resolve(undefined);
+            },
+          ),
+        })),
+      })),
+    };
+    const campaignsService = {
+      getCampaign: jest.fn().mockResolvedValue({
+        ownerUserId: campaignOwnerUserId,
+        members: [
+          { userId: campaignOwnerUserId, role: 'gm' },
+          { userId, role: 'player' },
+        ],
+      }),
+    };
+    const rulesService = {
+      getCatalog: jest.fn().mockResolvedValue({
+        nex: { min: 5, max: 99, step: 5 },
+        origins: [],
+        classes: [
+          {
+            slug: 'combatente',
+            name: 'Combatente',
+            baseHp: 20,
+            hpPerNex: 4,
+            baseSan: 12,
+            sanPerNex: 3,
+            baseEp: 2,
+            epPerNex: 2,
+            trainedSkills: 1,
+            grantedSkills: [],
+            skillChoices: [],
+            paths: [],
+          },
+        ],
+        skills: [],
+        powers: [],
+        rituals: [],
+      }),
+    };
+    const realtime = {
+      emitCampaignStateUpdated: jest.fn(),
+    };
+    const service = new CharactersService(
+      db as never,
+      campaignsService as never,
+      rulesService as never,
+      {} as never,
+      undefined,
+      realtime as never,
+    );
+    return { service, storedState, realtime };
+  }
+
+  it('lets the campaign GM edit and clear private gmNotes', async () => {
+    const { service, storedState, realtime } = createPlayStateHarness(gmUserId);
+
+    const updated = await service.updateCampaignState(gmUserId, charId, {
+      gmNotes: 'Novo segredo',
+    });
+    expect(updated.gmNotes).toBe('Novo segredo');
+    expect(storedState.gmNotes).toBe('Novo segredo');
+    expect(realtime.emitCampaignStateUpdated).toHaveBeenCalledTimes(1);
+
+    const cleared = await service.updateCampaignState(gmUserId, charId, {
+      gmNotes: '',
+    });
+    expect(cleared.gmNotes).toBeNull();
+    expect(storedState.gmNotes).toBeNull();
+    expect(realtime.emitCampaignStateUpdated).toHaveBeenCalledTimes(2);
+  });
+
+  it('forbids a non-GM PC owner from editing private gmNotes', async () => {
+    const { service, storedState, realtime } = createPlayStateHarness(gmUserId);
+
+    await expect(
+      service.updateCampaignState(userId, charId, {
+        gmNotes: 'Tentativa do jogador',
+      }),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: 'Only the campaign GM can edit private notes',
+    });
+    expect(storedState.gmNotes).toBe('Segredo antigo');
+    expect(realtime.emitCampaignStateUpdated).not.toHaveBeenCalled();
+  });
 });

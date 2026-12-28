@@ -15,4 +15,7 @@ export class UpdateCampaignPlayStateDto {
 
   @ApiPropertyOptional()
   temporaryEffects?: string;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 4000 })
+  gmNotes?: string | null;
 }

@@ -1198,6 +1198,7 @@ export class CharactersService {
   ): Promise<CampaignPlayStateDto> {
     const character = await this.getAccessibleCharacter(userId, characterId);
     await this.ensureCanEditCampaignState(userId, character);
+    const isGm = await this.isCampaignManager(userId, character.campaignId!);
     const maximums = await this.getCampaignResourceMaximums(character);
     const applicableResources = this.getApplicableCampaignResources(character);
     const patch = normalizeCampaignStatePatch(
@@ -1205,6 +1206,7 @@ export class CharactersService {
         body,
         applicableResources,
         character.kind === 'pc',
+        isGm,
       ),
       maximums,
     );
@@ -1216,6 +1218,7 @@ export class CharactersService {
       currentEp: patch.currentEp ?? maximums.currentEp,
       conditions: patch.conditions ?? '',
       temporaryEffects: patch.temporaryEffects ?? '',
+      gmNotes: patch.gmNotes ?? null,
       updatedAt: now,
     };
     const updateState = {
@@ -1231,6 +1234,7 @@ export class CharactersService {
       ...(patch.temporaryEffects !== undefined
         ? { temporaryEffects: patch.temporaryEffects }
         : {}),
+      ...(patch.gmNotes !== undefined ? { gmNotes: patch.gmNotes } : {}),
     };
     await this.db
       .insert(campaignCharacterStates)
@@ -1241,7 +1245,6 @@ export class CharactersService {
       });
     const fullState = await this.loadCampaignPlayState(character, true);
     this.emitCampaignStateUpdated(character, fullState);
-    const isGm = await this.isCampaignManager(userId, character.campaignId!);
     return isGm ? fullState : { ...fullState, gmNotes: null };
   }
 
