@@ -1131,6 +1131,12 @@ export function usePlaySession(campaignId: string) {
       positionY: number,
     ): Promise<void> => {
       setBoardError(null);
+      setClueBoard((previous) => ({
+        ...previous,
+        clues: previous.clues.map((item) =>
+          item.clueId === clueId ? { ...item, positionX, positionY } : item,
+        ),
+      }));
       try {
         const response = await apiFetch(
           `${apiUrl}/campaigns/${campaignId}/clue-board/${clueId}/position`,
@@ -1142,6 +1148,7 @@ export function usePlaySession(campaignId: string) {
         );
         if (!response.ok) {
           setBoardError(await readApiMessage(response, t("boardError")));
+          void loadBoard();
           return;
         }
         const updated = (await response.json()) as ClueBoardEntry;
@@ -1153,9 +1160,10 @@ export function usePlaySession(campaignId: string) {
         }));
       } catch {
         setBoardError(t("boardError"));
+        void loadBoard();
       }
     },
-    [apiUrl, campaignId, t],
+    [apiUrl, campaignId, loadBoard, t],
   );
 
   const removeClue = useCallback(
@@ -1224,6 +1232,12 @@ export function usePlaySession(campaignId: string) {
   const updateNote = useCallback(
     async (noteId: string, patch: UpdateBoardNotePatch): Promise<void> => {
       setBoardError(null);
+      setClueBoard((previous) => ({
+        ...previous,
+        notes: previous.notes.map((n) =>
+          n.id === noteId ? { ...n, ...patch } : n,
+        ),
+      }));
       try {
         const response = await apiFetch(
           `${apiUrl}/campaigns/${campaignId}/clue-board/notes/${noteId}`,
@@ -1235,6 +1249,7 @@ export function usePlaySession(campaignId: string) {
         );
         if (!response.ok) {
           setBoardError(await readApiMessage(response, t("boardError")));
+          void loadBoard();
           return;
         }
         const note = (await response.json()) as ClueBoardNote;
@@ -1244,9 +1259,10 @@ export function usePlaySession(campaignId: string) {
         }));
       } catch {
         setBoardError(t("boardError"));
+        void loadBoard();
       }
     },
-    [apiUrl, campaignId, t],
+    [apiUrl, campaignId, loadBoard, t],
   );
 
   const deleteNote = useCallback(

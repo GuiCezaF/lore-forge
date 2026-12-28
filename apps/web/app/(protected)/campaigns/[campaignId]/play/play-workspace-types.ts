@@ -11,14 +11,9 @@ import type {
   PlayState,
 } from "@/lib/play-session-socket";
 
-export type PlayTab = "feed" | "sheet" | "encounter" | "clue-board";
+export type PlayTab = "feed" | "sheet" | "encounter";
 
-export const playTabs: readonly PlayTab[] = [
-  "feed",
-  "sheet",
-  "encounter",
-  "clue-board",
-];
+export const playTabs: readonly PlayTab[] = ["feed", "sheet", "encounter"];
 
 export const LOW_RESOURCE_RATIO = 0.25;
 
@@ -274,7 +269,12 @@ export type MonsterOption = {
 export type PlayStatePatch = Partial<
   Pick<
     PlayState,
-    "currentHp" | "currentSan" | "currentEp" | "conditions" | "temporaryEffects"
+    | "currentHp"
+    | "currentSan"
+    | "currentEp"
+    | "conditions"
+    | "temporaryEffects"
+    | "gmNotes"
   >
 >;
 

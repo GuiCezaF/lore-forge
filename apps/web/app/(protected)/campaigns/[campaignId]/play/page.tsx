@@ -7,30 +7,26 @@ import { StampBadge } from "@/app/components/app-ui";
 import { DiceRollOverlay } from "@/app/components/dice-roll-overlay";
 import { Link } from "@/i18n/navigation";
 import { ClueBoardModal } from "./clue-board-modal";
-import { PlayClueBoardPanel } from "./play-clue-board-panel";
 import { PlayClueDialog } from "./play-clue-dialog";
 import { PlayEncounterPanel } from "./play-encounter-panel";
 import { PlayFeedPanel } from "./play-feed-panel";
 import { PlaySessionHeader } from "./play-session-header";
+import { PlaySheetModal } from "./play-sheet-modal";
 import { PlaySheetPanel } from "./play-sheet-panel";
 import { usePlaySession } from "./use-play-session";
 import { isPlayTab, playTabs, type PlayTab } from "./play-workspace-types";
 
-const TAB_LABEL_KEYS: Record<
-  PlayTab,
-  "tabFeed" | "tabSheet" | "tabEncounter" | "tabClueBoard"
-> = {
-  feed: "tabFeed",
-  sheet: "tabSheet",
-  encounter: "tabEncounter",
-  "clue-board": "tabClueBoard",
-};
+const TAB_LABEL_KEYS: Record<PlayTab, "tabFeed" | "tabSheet" | "tabEncounter"> =
+  {
+    feed: "tabFeed",
+    sheet: "tabSheet",
+    encounter: "tabEncounter",
+  };
 
 const AREA_CLASS_NAMES: Record<PlayTab, string> = {
   feed: "play-area-feed",
   sheet: "play-area-sheet",
   encounter: "play-area-encounter",
-  "clue-board": "play-area-board",
 };
 
 function getInitialTab(): PlayTab {
@@ -50,16 +46,14 @@ export default function PlaySessionPage() {
     : (rawCampaignId ?? "");
   const controller = usePlaySession(campaignId);
   const [activeTab, setActiveTab] = useState<PlayTab>(getInitialTab);
+  const [isSheetModalOpen, setIsSheetModalOpen] = useState(false);
+  const [isEncounterVisible, setIsEncounterVisible] = useState(false);
   const tabRefs = useRef<Partial<Record<PlayTab, HTMLButtonElement | null>>>(
     {},
   );
 
   function selectTab(nextTab: PlayTab, shouldFocus = false): void {
     setActiveTab(nextTab);
-    if (nextTab === "clue-board") {
-      controller.openBoard();
-      return;
-    }
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
       url.searchParams.set("tab", nextTab);
@@ -77,20 +71,24 @@ export default function PlaySessionPage() {
   function handleTabKeyDown(
     event: KeyboardEvent<HTMLButtonElement>,
     index: number,
+    tabs: readonly PlayTab[],
   ): void {
+    if (tabs.length === 0) {
+      return;
+    }
     let nextIndex = index;
     if (event.key === "ArrowRight") {
-      nextIndex = (index + 1) % playTabs.length;
+      nextIndex = (index + 1) % tabs.length;
     } else if (event.key === "ArrowLeft") {
-      nextIndex = (index - 1 + playTabs.length) % playTabs.length;
+      nextIndex = (index - 1 + tabs.length) % tabs.length;
     } else if (event.key === "Home") {
       nextIndex = 0;
     } else if (event.key === "End") {
-      nextIndex = playTabs.length - 1;
+      nextIndex = tabs.length - 1;
     } else {
       return;
     }
-    const nextTab = playTabs[nextIndex];
+    const nextTab = tabs[nextIndex];
     if (!nextTab) {
       return;
     }
@@ -133,6 +131,21 @@ export default function PlaySessionPage() {
   }
 
   const campaign = controller.campaign;
+  const isGm = campaign.viewerRole === "gm";
+  const showEncounterPanel = !isGm || isEncounterVisible;
+  const availableMobileTabs: readonly PlayTab[] = isGm
+    ? isEncounterVisible
+      ? ["feed", "encounter"]
+      : ["feed"]
+    : playTabs;
+  const effectiveActiveTab: PlayTab = availableMobileTabs.includes(activeTab)
+    ? activeTab
+    : "feed";
+  const layoutClassName = isGm
+    ? isEncounterVisible
+      ? "play-layout play-layout--gm-with-encounter"
+      : "play-layout play-layout--gm-feed-only"
+    : "play-layout";
   const selectedCharacterId = controller.selectedCharacterId;
   const selectedCharacter = selectedCharacterId
     ? controller.characters[selectedCharacterId]
@@ -174,7 +187,7 @@ export default function PlaySessionPage() {
   );
 
   const mobilePanelClass = (tab: PlayTab): string =>
-    activeTab === tab ? "block" : "hidden md:block";
+    effectiveActiveTab === tab ? "block" : "hidden md:block";
 
   const clueAlertTitle = controller.clueAlert?.title ?? t("clueNamedFallback");
   const reclaimedTitle =
@@ -192,7 +205,17 @@ export default function PlaySessionPage() {
         clueCount={controller.clueBoard.clues.length}
         noteCount={controller.clueBoard.notes.length}
         hasUnreadBoardUpdates={controller.hasUnreadBoardUpdates}
+        isSheetModalOpen={isSheetModalOpen}
+        isEncounterVisible={isEncounterVisible}
+        hasActiveEncounter={controller.encounter !== null}
         onOpenBoard={controller.openBoard}
+        onOpenSheetModal={() => setIsSheetModalOpen(true)}
+        onToggleEncounter={() => {
+          setIsEncounterVisible((current) => !current);
+          setActiveTab((current) =>
+            current === "encounter" ? "feed" : current,
+          );
+        }}
         onStartSession={controller.startSession}
         onEndSession={controller.endSession}
       />
@@ -262,36 +285,40 @@ export default function PlaySessionPage() {
         </div>
       ) : null}
 
-      <nav
-        aria-label={t("tabsLabel")}
-        className="flex flex-wrap items-center gap-2 md:hidden"
-      >
-        {playTabs.map((tab, index) => {
-          const isActive = activeTab === tab;
-          return (
-            <button
-              key={tab}
-              ref={(element) => {
-                tabRefs.current[tab] = element;
-              }}
-              type="button"
-              aria-pressed={isActive}
-              aria-controls={`play-panel-${tab}`}
-              className="play-tab"
-              onClick={() => selectTab(tab)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-            >
-              {t(TAB_LABEL_KEYS[tab])}
-            </button>
-          );
-        })}
-      </nav>
+      {availableMobileTabs.length > 1 ? (
+        <nav
+          aria-label={t("tabsLabel")}
+          className="flex flex-wrap items-center gap-2 md:hidden"
+        >
+          {availableMobileTabs.map((tab, index) => {
+            const isActive = effectiveActiveTab === tab;
+            return (
+              <button
+                key={tab}
+                ref={(element) => {
+                  tabRefs.current[tab] = element;
+                }}
+                type="button"
+                aria-pressed={isActive}
+                aria-controls={`play-panel-${tab}`}
+                className="play-tab"
+                onClick={() => selectTab(tab)}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(event, index, availableMobileTabs)
+                }
+              >
+                {t(TAB_LABEL_KEYS[tab])}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
 
-      <div className="play-layout">
+      <div className={layoutClassName}>
         <div
           id="play-panel-feed"
           className={`${AREA_CLASS_NAMES.feed} ${mobilePanelClass("feed")}`}
-          data-mobile-active={activeTab === "feed" ? "true" : "false"}
+          data-mobile-active={effectiveActiveTab === "feed" ? "true" : "false"}
         >
           <PlayFeedPanel
             session={controller.session}
@@ -306,73 +333,94 @@ export default function PlaySessionPage() {
           />
         </div>
 
-        <div
-          id="play-panel-sheet"
-          className={`${AREA_CLASS_NAMES.sheet} ${mobilePanelClass("sheet")}`}
-          data-mobile-active={activeTab === "sheet" ? "true" : "false"}
-        >
-          <PlaySheetPanel
-            campaign={campaign}
-            session={controller.session}
-            candidates={controller.sheetCandidates}
-            selectedCharacterId={selectedCharacterId}
-            character={selectedCharacter}
-            playState={selectedPlayState}
-            inventory={selectedInventory}
-            rules={controller.rules}
-            gmClues={controller.gmClues}
-            publishedClueIds={publishedClueIds}
-            error={controller.sheetError}
-            deliverNotice={controller.deliverNotice}
-            onSelectCharacter={controller.selectCharacter}
-            onRoll={controller.rollCharacter}
-            onUpdateState={controller.updatePlayState}
-            onPutRitual={controller.putRitual}
-            onDeleteRitual={controller.deleteRitual}
-            onOpenClue={controller.openClue}
-            onPublishClue={controller.publishClue}
-            onDeliverClue={controller.deliverClue}
-          />
-        </div>
+        {!isGm ? (
+          <div
+            id="play-panel-sheet"
+            className={`${AREA_CLASS_NAMES.sheet} ${mobilePanelClass("sheet")}`}
+            data-mobile-active={
+              effectiveActiveTab === "sheet" ? "true" : "false"
+            }
+          >
+            <PlaySheetPanel
+              campaign={campaign}
+              session={controller.session}
+              candidates={controller.sheetCandidates}
+              selectedCharacterId={selectedCharacterId}
+              character={selectedCharacter}
+              playState={selectedPlayState}
+              inventory={selectedInventory}
+              rules={controller.rules}
+              gmClues={controller.gmClues}
+              publishedClueIds={publishedClueIds}
+              error={controller.sheetError}
+              deliverNotice={controller.deliverNotice}
+              onSelectCharacter={controller.selectCharacter}
+              onRoll={controller.rollCharacter}
+              onUpdateState={controller.updatePlayState}
+              onPutRitual={controller.putRitual}
+              onDeleteRitual={controller.deleteRitual}
+              onOpenClue={controller.openClue}
+              onPublishClue={controller.publishClue}
+              onDeliverClue={controller.deliverClue}
+            />
+          </div>
+        ) : null}
 
-        <div
-          id="play-panel-encounter"
-          className={`${AREA_CLASS_NAMES.encounter} ${mobilePanelClass("encounter")}`}
-          data-mobile-active={activeTab === "encounter" ? "true" : "false"}
-        >
-          <PlayEncounterPanel
-            campaign={campaign}
-            session={controller.session}
-            encounter={controller.encounter}
-            monsters={controller.monsters}
-            candidates={controller.sheetCandidates}
-            error={controller.encounterError}
-            onStartEncounter={controller.startEncounter}
-            onClearEncounter={controller.clearEncounter}
-            onAddCombatant={controller.addCombatant}
-            onUpdateCombatant={controller.updateCombatant}
-            onRemoveCombatant={controller.removeCombatant}
-            onRollInitiative={controller.rollInitiative}
-            onAdvanceTurn={controller.advanceTurn}
-            onAttack={controller.attack}
-          />
-        </div>
-
-        <div
-          id="play-panel-clue-board"
-          className={`${AREA_CLASS_NAMES["clue-board"]} ${mobilePanelClass("clue-board")}`}
-          data-mobile-active={activeTab === "clue-board" ? "true" : "false"}
-        >
-          <PlayClueBoardPanel
-            snapshot={controller.clueBoard}
-            publishableClues={publishableClues}
-            hasUnreadUpdates={controller.hasUnreadBoardUpdates}
-            error={controller.boardError}
-            onOpenBoard={controller.openBoard}
-            onPublishClue={controller.publishClue}
-          />
-        </div>
+        {showEncounterPanel ? (
+          <div
+            id="play-panel-encounter"
+            className={`${AREA_CLASS_NAMES.encounter} ${mobilePanelClass("encounter")}`}
+            data-mobile-active={
+              effectiveActiveTab === "encounter" ? "true" : "false"
+            }
+          >
+            <PlayEncounterPanel
+              campaign={campaign}
+              session={controller.session}
+              encounter={controller.encounter}
+              monsters={controller.monsters}
+              candidates={controller.sheetCandidates}
+              error={controller.encounterError}
+              onStartEncounter={controller.startEncounter}
+              onClearEncounter={controller.clearEncounter}
+              onAddCombatant={controller.addCombatant}
+              onUpdateCombatant={controller.updateCombatant}
+              onRemoveCombatant={controller.removeCombatant}
+              onRollInitiative={controller.rollInitiative}
+              onAdvanceTurn={controller.advanceTurn}
+              onAttack={controller.attack}
+            />
+          </div>
+        ) : null}
       </div>
+
+      {isGm ? (
+        <PlaySheetModal
+          isOpen={isSheetModalOpen}
+          isClueDialogOpen={controller.activeClue !== null}
+          campaign={campaign}
+          session={controller.session}
+          candidates={controller.sheetCandidates}
+          selectedCharacterId={selectedCharacterId}
+          character={selectedCharacter}
+          playState={selectedPlayState}
+          inventory={selectedInventory}
+          rules={controller.rules}
+          gmClues={controller.gmClues}
+          publishedClueIds={publishedClueIds}
+          error={controller.sheetError}
+          deliverNotice={controller.deliverNotice}
+          onClose={() => setIsSheetModalOpen(false)}
+          onSelectCharacter={controller.selectCharacter}
+          onRoll={controller.rollCharacter}
+          onUpdateState={controller.updatePlayState}
+          onPutRitual={controller.putRitual}
+          onDeleteRitual={controller.deleteRitual}
+          onOpenClue={controller.openClue}
+          onPublishClue={controller.publishClue}
+          onDeliverClue={controller.deliverClue}
+        />
+      ) : null}
 
       <ClueBoardModal
         isOpen={controller.isBoardOpen}

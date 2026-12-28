@@ -301,7 +301,7 @@ describe("live tabletop flow", () => {
         .should("be.visible")
         .within(() => {
           cy.contains("Total").should("be.visible");
-          cy.contains("GM-ONLY · RESTRITO").should("be.visible");
+          cy.contains("SOMENTE MESTRE · RESTRITO").should("be.visible");
         });
     });
     cy.get('[data-dice-overlay="true"]').should("be.visible");
@@ -318,7 +318,7 @@ describe("live tabletop flow", () => {
         .within(() => {
           cy.contains("Total").should("be.visible");
           cy.contains("Termos").should("be.visible");
-          cy.contains("GM-ONLY · RESTRITO").should("be.visible");
+          cy.contains("SOMENTE MESTRE · RESTRITO").should("be.visible");
           cy.contains("li", /2d20\s*=\s*\d+/).should("be.visible");
           cy.contains("li", "5 = 5").should("be.visible");
         });
@@ -334,14 +334,18 @@ describe("live tabletop flow", () => {
         .scrollIntoView()
         .should("be.visible")
         .within(() => {
-          cy.contains("GM-ONLY · RESTRITO").should("be.visible");
+          cy.contains("SOMENTE MESTRE · RESTRITO").should("be.visible");
         });
     });
     cy.get('button[aria-label="Fechar resultado da rolagem"]').click();
 
+    cy.get("#play-panel-encounter").should("not.exist");
+    cy.contains("button", "Combate").click();
     cy.get("#play-panel-encounter").within(() => {
       cy.contains("button", "Iniciar encontro").click();
-      cy.contains("h3", "Adicionar combatente").should("be.visible");
+      cy.contains("h3", "Adicionar combatente").should("not.exist");
+      cy.contains("button", "+ Adicionar combatente").click();
+      cy.get('input[aria-label="Rótulo (opcional)"]').should("not.exist");
       cy.get('select[aria-label="Tipo de combatente"]').select("pc");
       cy.get('select[aria-label="Selecionar personagem"]').select(pcName);
       cy.contains("button", "Adicionar combatente").click();
@@ -356,6 +360,7 @@ describe("live tabletop flow", () => {
       cy.get("ol li.play-combatant")
         .should("have.length", 2)
         .and("contain", monsterName);
+      cy.contains("button", "Ocultar formulário").click();
       cy.contains("li.play-combatant", monsterName).within(() => {
         cy.contains(`${monsterName} #1`).should("be.visible");
         cy.contains("Monstro").should("be.visible");
@@ -363,10 +368,10 @@ describe("live tabletop flow", () => {
           .find('input[type="checkbox"]')
           .should("not.be.checked");
         cy.get('input[type="number"]').should("have.value", "30");
-        cy.contains("Enigma do Medo").should("be.visible");
-        cy.contains(monsterFear).should("be.visible");
-        cy.contains("Ataques").should("be.visible");
-        cy.contains("button", attackName).should("be.visible");
+        cy.contains("Enigma do Medo").scrollIntoView().should("be.visible");
+        cy.contains(monsterFear).scrollIntoView().should("be.visible");
+        cy.contains("Ataques").scrollIntoView().should("be.visible");
+        cy.contains("button", attackName).scrollIntoView().should("be.visible");
       });
       cy.contains("button", "Rolar iniciativa").click();
       cy.get("li.play-combatant").should(($cards) => {
@@ -406,7 +411,7 @@ describe("live tabletop flow", () => {
       .and("contain", "Cortante");
     cy.get('#play-panel-feed article[data-entry-kind="dice-roll"]')
       .last()
-      .should("contain", "GM-ONLY · RESTRITO");
+      .should("contain", "SOMENTE MESTRE · RESTRITO");
 
     cy.contains("a", "Voltar à campanha").scrollIntoView().click();
     cy.contains("h1", campaignName).should("be.visible");
@@ -439,17 +444,43 @@ describe("live tabletop flow", () => {
       cy.visit(`/campaigns/${state.campaignId}/play`);
     });
     cy.contains("h1", campaignName).should("be.visible");
-    cy.get("#play-panel-sheet").within(() => {
-      cy.contains("h4", "Entregar pista").scrollIntoView().should("be.visible");
-      cy.get('select[aria-label="Pista"]').should("contain.text", clueLabel);
-      cy.get('select[aria-label="Personagem"]').select(pcName);
-      cy.contains("button", "Entregar pista").scrollIntoView().click();
-      cy.contains("Pista entregue.").should("exist");
-    });
-    cy.get("#play-panel-clue-board").within(() => {
-      cy.contains("h3", clueTitle).should("not.exist");
-      cy.contains("button", "Publicar selecionada").should("be.visible");
-    });
+    cy.get("#play-panel-sheet").should("not.exist");
+    cy.contains("button", "Fichas").click();
+    cy.get("dialog.play-sheet-modal")
+      .should("be.visible")
+      .within(() => {
+        cy.contains("h4", "Entregar pista")
+          .scrollIntoView()
+          .should("be.visible");
+        cy.get('select[aria-label="Pista"]').should("contain.text", clueLabel);
+        cy.get('select[aria-label="Personagem"]').select(pcName);
+        cy.contains("button", "Entregar pista").scrollIntoView().click();
+        cy.contains("Pista entregue.").should("exist");
+        cy.contains("label", "Notas privadas do Mestre")
+          .invoke("attr", "for")
+          .then((id) => {
+            cy.get(`#${id}`)
+              .scrollIntoView()
+              .clear()
+              .type("Plano privado em jogo");
+          });
+        cy.wait(400);
+        cy.contains("button", "Fechar").click();
+      });
+    cy.get("dialog.play-sheet-modal").should("not.exist");
+    cy.contains("button", "Fichas").click();
+    cy.get("dialog.play-sheet-modal")
+      .should("be.visible")
+      .within(() => {
+        cy.contains("label", "Notas privadas do Mestre")
+          .invoke("attr", "for")
+          .then((id) => {
+            cy.get(`#${id}`).should("have.value", "Plano privado em jogo");
+          });
+        cy.contains("button", "Fechar").click();
+      });
+    cy.get("dialog.play-sheet-modal").should("not.exist");
+    cy.get("#play-panel-clue-board").should("not.exist");
     cy.contains("button", /Quadro de Investigação/).click();
     cy.get("dialog.clue-board-modal")
       .should("be.visible")
@@ -459,14 +490,65 @@ describe("live tabletop flow", () => {
         cy.contains("h3", clueTitle).should("be.visible");
 
         cy.contains("button", "+ Novo Post-it").click();
+        cy.contains("button", "Salvar").should("not.exist");
         cy.contains("label", "Texto do Post-it")
           .invoke("attr", "for")
           .then((id) => {
-            cy.get(`#${id}`).clear().type("Suspeita principal");
+            cy.get(`#${id}`).as("noteTextarea");
           });
+        cy.get("@noteTextarea")
+          .should("have.css", "background-color", "rgba(0, 0, 0, 0)")
+          .clear()
+          .type("Suspeita principal");
+
+        cy.get('button[aria-label="Opções do Post-it"]').click();
         cy.get('button[aria-label="Cor do papel: Carmesim desbotado"]').click();
-        cy.contains("button", "Salvar").click();
-        cy.contains("Suspeita principal").should("be.visible");
+        cy.get('button[aria-label="Cor do texto: Giz claro"]').click();
+        cy.get("@noteTextarea")
+          .should("have.css", "background-color", "rgba(0, 0, 0, 0)")
+          .and("have.css", "color", "rgb(244, 238, 226)");
+        cy.wait(450);
+        cy.get('button[aria-label="Opções do Post-it"]').click();
+
+        cy.get("[data-note-drag-handle]")
+          .first()
+          .then(($handle) => {
+            const handleEl = $handle[0];
+            const cardEl = handleEl?.closest("article");
+            const beforeTransform = cardEl?.style.transform ?? "";
+            const rect = handleEl.getBoundingClientRect();
+            const startX = rect.left + rect.width / 2;
+            const startY = rect.top + rect.height / 2;
+            cy.wrap($handle).trigger("pointerdown", {
+              button: 0,
+              pointerId: 1,
+              clientX: startX,
+              clientY: startY,
+              force: true,
+            });
+            cy.window().trigger("pointermove", {
+              button: 0,
+              pointerId: 1,
+              clientX: startX + 120,
+              clientY: startY + 70,
+              force: true,
+            });
+            cy.window().trigger("pointerup", {
+              button: 0,
+              pointerId: 1,
+              clientX: startX + 120,
+              clientY: startY + 70,
+              force: true,
+            });
+            cy.get("[data-note-drag-handle]")
+              .first()
+              .closest("article")
+              .should(($afterCard) => {
+                expect($afterCard[0]?.style.transform).to.not.eq(
+                  beforeTransform,
+                );
+              });
+          });
 
         cy.get(
           `button[aria-label="Conectar fio a partir de ${clueTitle}"]`,
@@ -503,7 +585,7 @@ describe("live tabletop flow", () => {
       cy.contains(tableFormula).should("not.exist");
       cy.contains(secretFormula).should("not.exist");
       cy.contains("2d6+4").should("not.exist");
-      cy.contains("GM-ONLY · RESTRITO").should("not.exist");
+      cy.contains("SOMENTE MESTRE · RESTRITO").should("not.exist");
       cy.contains("Rolagens do Mestre: privadas").should("not.exist");
       cy.get('button[data-die-sides="20"]').click();
       cy.contains('article[data-entry-kind="dice-roll"]', "1d20")
@@ -556,6 +638,11 @@ describe("live tabletop flow", () => {
       cy.contains("PV visível para jogadores").should("not.exist");
     });
     cy.contains("h4", "Notas privadas do Mestre").should("not.exist");
+    cy.contains("label", "Notas privadas do Mestre").should("not.exist");
+    cy.get('textarea[aria-label="Notas privadas do Mestre"]').should(
+      "not.exist",
+    );
+    cy.contains("Plano privado em jogo").should("not.exist");
     cy.contains("button", "Encerrar sessão").should("not.exist");
     cy.contains("button", "Iniciar encontro").should("not.exist");
     cy.contains("button", "Encerrar encontro").should("not.exist");

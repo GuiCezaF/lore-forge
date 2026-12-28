@@ -224,7 +224,18 @@ describe("PlaySessionPage", () => {
 
     await screen.findByText("Depois da queda");
     expect(screen.getByText("Rodada 2")).toBeInTheDocument();
-    expect(screen.getByText("Pista ressincronizada")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /Quadro de Investigação/ }),
+      ).toHaveTextContent("1 pistas · 0 notas"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Quadro de Investigação/ }),
+    );
+    expect(
+      await screen.findByText("Pista ressincronizada"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() =>
       expect(screen.getByLabelText("Valor atual de PV")).toHaveValue(4),
     );
@@ -265,7 +276,16 @@ describe("PlaySessionPage", () => {
     fake.trigger("connect");
     fireEvent.click(screen.getByRole("button", { name: "Iniciar sessão" }));
 
-    await screen.findByRole("button", { name: "Encerrar sessão" });
+    const endSessionButton = await screen.findByRole("button", {
+      name: "Encerrar sessão",
+    });
+    expect(endSessionButton.className).toContain("border-blood");
+    expect(endSessionButton.className).toContain("bg-blood-deep/90");
+    expect(endSessionButton.className).toContain("hover:bg-blood-hover");
+    expect(endSessionButton.className).toContain("font-semibold");
+    expect(
+      document.querySelector('[data-session-end-divider="true"]'),
+    ).not.toBeNull();
     const startRequest = harness.requestsFor(
       "POST",
       `/campaigns/${CAMPAIGN_ID}/play-sessions`,
@@ -328,6 +348,9 @@ describe("PlaySessionPage", () => {
       screen.queryByRole("button", { name: "Adicionar combatente" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Segredo do mestre")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Notas privadas do Mestre"),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Item secreto")).not.toBeInTheDocument();
 
     fake.trigger("revoked", { reason: "removed" });
@@ -602,7 +625,14 @@ describe("PlaySessionPage", () => {
     playerHarness.install(apiFetch);
     await renderWorkspace();
     expect(
-      screen.queryByLabelText("Mensagem privada (GM)"),
+      screen.queryByLabelText("Mensagem privada (Mestre)"),
+    ).not.toBeInTheDocument();
+    const playerHeader = document.querySelector("header") as HTMLElement;
+    expect(
+      within(playerHeader).queryByRole("button", { name: "Fichas" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(playerHeader).queryByRole("button", { name: "Combate" }),
     ).not.toBeInTheDocument();
 
     cleanup();
@@ -631,11 +661,12 @@ describe("PlaySessionPage", () => {
       visibility: "gm-only",
     });
     expect(
-      (await screen.findAllByText("GM-ONLY · RESTRITO")).length,
+      (await screen.findAllByText("SOMENTE MESTRE · RESTRITO")).length,
     ).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText(/GM-ONLY/i)).not.toBeInTheDocument();
     expect(document.querySelector('[data-dice-overlay="true"]')).not.toBeNull();
 
-    fireEvent.click(screen.getByLabelText("Mensagem privada (GM)"));
+    fireEvent.click(screen.getByLabelText("Mensagem privada (Mestre)"));
     fireEvent.change(screen.getByLabelText("Mensagem ou comando de rolagem"), {
       target: { value: "Nota secreta do mestre" },
     });
@@ -897,17 +928,68 @@ describe("PlaySessionPage", () => {
     harness.install(apiFetch);
     await renderWorkspace();
     fake.trigger("connect");
-    await screen.findByRole("button", { name: "Rolar Agilidade" });
-    expect(await screen.findByText("Segredo do mestre")).toBeInTheDocument();
-    expect(await screen.findByText(/Item secreto/)).toBeInTheDocument();
+    expect(document.getElementById("play-panel-sheet")).toBeNull();
+    expect(document.querySelector('[data-play-sheet-modal="true"]')).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Pista"), {
+    fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+    const sheetModal = document.querySelector(
+      '[data-play-sheet-modal="true"]',
+    ) as HTMLElement;
+    expect(sheetModal).not.toBeNull();
+    await within(sheetModal).findByRole("button", { name: "Rolar Agilidade" });
+    expect(
+      within(sheetModal).getByRole("navigation", { name: "Fichas do dossiê" }),
+    ).toBeInTheDocument();
+    expect(
+      within(sheetModal).getByLabelText("Notas privadas do Mestre"),
+    ).toHaveValue("Segredo do mestre");
+    expect(
+      await within(sheetModal).findByText(/Item secreto/),
+    ).toBeInTheDocument();
+
+    const rafaelTab = within(sheetModal).getByRole("button", {
+      name: /Agente Rafael/,
+    });
+    const juliaTab = within(sheetModal).getByRole("button", {
+      name: /Detetive Júlia/,
+    });
+    expect(rafaelTab).toHaveAttribute("aria-pressed", "true");
+    expect(juliaTab).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(juliaTab);
+    await waitFor(() =>
+      expect(juliaTab).toHaveAttribute("aria-pressed", "true"),
+    );
+    await waitFor(() =>
+      expect(within(sheetModal).getByLabelText("Ficha exibida")).toHaveValue(
+        "pc-2",
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        within(sheetModal).getByLabelText("Notas privadas do Mestre"),
+      ).toHaveValue("Notas da Júlia"),
+    );
+
+    fireEvent.click(rafaelTab);
+    await waitFor(() =>
+      expect(rafaelTab).toHaveAttribute("aria-pressed", "true"),
+    );
+    await waitFor(() =>
+      expect(
+        within(sheetModal).getByLabelText("Notas privadas do Mestre"),
+      ).toHaveValue("Segredo do mestre"),
+    );
+
+    fireEvent.change(within(sheetModal).getByLabelText("Pista"), {
       target: { value: "clue-gm-2" },
     });
-    fireEvent.change(screen.getByLabelText("Personagem"), {
+    fireEvent.change(within(sheetModal).getByLabelText("Personagem"), {
       target: { value: "pc-1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Entregar pista" }));
+    fireEvent.click(
+      within(sheetModal).getByRole("button", { name: "Entregar pista" }),
+    );
     await waitFor(() =>
       expect(
         harness.requestsFor(
@@ -916,15 +998,93 @@ describe("PlaySessionPage", () => {
         )[0]?.body,
       ).toEqual({ action: "deliver", toCharacterId: "pc-1" }),
     );
-    expect(await screen.findByText("Pista entregue.")).toBeInTheDocument();
+    expect(
+      await within(sheetModal).findByText("Pista entregue."),
+    ).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Ficha exibida"), {
+    fireEvent.change(within(sheetModal).getByLabelText("Ficha exibida"), {
       target: { value: "npc-threat-1" },
     });
-    expect(await screen.findByText("Segredo da ameaça")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(sheetModal).getByLabelText("Notas privadas do Mestre"),
+      ).toHaveValue("Segredo da ameaça"),
+    );
+    expect(
+      within(sheetModal).getByRole("button", { name: /Zelador Sombrio/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(
       harness.requestsFor("GET", "/characters/npc-threat-1").length,
     ).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(within(sheetModal).getByRole("button", { name: "Fechar" }));
+    expect(document.querySelector('[data-play-sheet-modal="true"]')).toBeNull();
+  });
+
+  it("autosaves gm private notes from the dossier sheet and flushes on blur", async () => {
+    const harness = createHarness({ viewerRole: "gm" });
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+    const sheetModal = document.querySelector(
+      '[data-play-sheet-modal="true"]',
+    ) as HTMLElement;
+    const notesField = await within(sheetModal).findByLabelText(
+      "Notas privadas do Mestre",
+    );
+    expect(notesField).toHaveAttribute("maxlength", "4000");
+
+    fireEvent.change(notesField, {
+      target: { value: "Plano secreto da mesa" },
+    });
+    expect(
+      harness.requestsFor("PATCH", "/characters/pc-1/play-state"),
+    ).toHaveLength(0);
+    await waitFor(
+      () => {
+        expect(
+          harness.requestsFor("PATCH", "/characters/pc-1/play-state")[0]?.body,
+        ).toEqual({ gmNotes: "Plano secreto da mesa" });
+      },
+      { timeout: 1500 },
+    );
+    expect(harness.state.playStates["pc-1"]?.gmNotes).toBe(
+      "Plano secreto da mesa",
+    );
+
+    fireEvent.change(notesField, { target: { value: "Ajuste final" } });
+    fireEvent.blur(notesField);
+    await waitFor(() =>
+      expect(
+        harness
+          .requestsFor("PATCH", "/characters/pc-1/play-state")
+          .some(
+            (request) =>
+              (request.body as { gmNotes?: string }).gmNotes === "Ajuste final",
+          ),
+      ).toBe(true),
+    );
+
+    const latestNotesField = within(sheetModal).getByLabelText(
+      "Notas privadas do Mestre",
+    );
+    fireEvent.change(latestNotesField, {
+      target: { value: "Salvo ao fechar" },
+    });
+    fireEvent.click(within(sheetModal).getByRole("button", { name: "Fechar" }));
+    await waitFor(() =>
+      expect(
+        harness
+          .requestsFor("PATCH", "/characters/pc-1/play-state")
+          .some(
+            (request) =>
+              (request.body as { gmNotes?: string }).gmNotes ===
+              "Salvo ao fechar",
+          ),
+      ).toBe(true),
+    );
   });
 
   it("lets gm manage encounter monster instances and turns", async () => {
@@ -932,6 +1092,18 @@ describe("PlaySessionPage", () => {
     harness.install(apiFetch);
     await renderWorkspace();
     fake.trigger("connect");
+    expect(document.getElementById("play-panel-encounter")).toBeNull();
+
+    const encounterToggle = screen.getByRole("button", { name: "Combate" });
+    expect(encounterToggle).toHaveAttribute("data-encounter-active", "false");
+    expect(encounterToggle).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(encounterToggle);
+    expect(encounterToggle).toHaveAttribute("data-encounter-active", "true");
+    expect(encounterToggle).toHaveAttribute("aria-pressed", "true");
+    expect(encounterToggle).toHaveTextContent("Ativo");
+    expect(encounterToggle.className).toContain("border-hazard");
+    expect(encounterToggle.className).toContain("bg-hazard-deep");
+    expect(encounterToggle.className).toContain("font-bold");
     const section = getSectionByHeading("Combate");
 
     fireEvent.click(
@@ -941,6 +1113,19 @@ describe("PlaySessionPage", () => {
     expect(
       harness.requestsFor("POST", `/play-sessions/${SESSION_ID}/encounter`),
     ).toHaveLength(1);
+    expect(
+      within(section).queryByLabelText("Tipo de combatente"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(section).queryByLabelText("Rótulo (opcional)"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(
+      within(section).getByRole("button", { name: "+ Adicionar combatente" }),
+    );
+    expect(
+      within(section).queryByLabelText("Rótulo (opcional)"),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(
       within(section).getByRole("button", { name: "Adicionar combatente" }),
@@ -1130,6 +1315,7 @@ describe("PlaySessionPage", () => {
     harness.install(apiFetch);
     await renderWorkspace();
     fake.trigger("connect");
+    fireEvent.click(screen.getByRole("button", { name: "Combate" }));
 
     const monsterCard = screen
       .getByRole("button", { name: "Rolar Mordida" })
@@ -1153,7 +1339,7 @@ describe("PlaySessionPage", () => {
     ).not.toBeInTheDocument();
     expect(
       within(monsterCard).getByText(
-        "Ataques do Mestre são sempre privados (GM-only).",
+        "Ataques do Mestre são sempre privados (somente Mestre).",
       ),
     ).toBeInTheDocument();
     fireEvent.click(
@@ -1575,11 +1761,9 @@ describe("PlaySessionPage", () => {
       expect(trigger).toHaveAttribute("data-board-unread", "true"),
     );
 
-    const boardSection = getSectionByHeading("Quadro de pistas");
-    expect(
-      within(boardSection).getByRole("button", { name: "Abrir Lousa" }),
-    ).toBeInTheDocument();
-    expect(within(boardSection).getByText("Novidades")).toBeInTheDocument();
+    expect(document.getElementById("play-panel-clue-board")).toBeNull();
+    expect(screen.queryByText("Quadro de pistas")).not.toBeInTheDocument();
+    expect(within(trigger).getByText("1 pistas · 1 notas")).toBeInTheDocument();
 
     // Opening clears unread indicator
     fireEvent.click(trigger);
@@ -1701,7 +1885,7 @@ describe("PlaySessionPage", () => {
       ).toBe("clue-gm-3"),
     );
 
-    // Create Post-it and edit its text & color
+    // Create Post-it: text-first, no Salvar button, options hidden in menu, 250ms autosave
     fireEvent.click(
       within(modal).getByRole("button", { name: "+ Novo Post-it" }),
     );
@@ -1714,21 +1898,100 @@ describe("PlaySessionPage", () => {
       ).toHaveLength(1),
     );
     const noteId = harness.state.boardNotes[0]?.id ?? "";
+    expect(
+      within(modal).queryByRole("button", { name: "Salvar" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(modal).queryByRole("button", {
+        name: "Cor do papel: Carmesim desbotado",
+      }),
+    ).not.toBeInTheDocument();
     const noteArea = await within(modal).findByLabelText("Texto do Post-it");
     fireEvent.change(noteArea, { target: { value: "Ligação suspeita" } });
+
+    // Open customization menu (⋯) and change paper & text colors
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Opções do Post-it" }),
+    );
     fireEvent.click(
       within(modal).getByRole("button", {
         name: "Cor do papel: Carmesim desbotado",
       }),
     );
-    fireEvent.click(within(modal).getByRole("button", { name: "Salvar" }));
+    fireEvent.click(
+      within(modal).getByRole("button", {
+        name: "Cor do texto: Giz claro",
+      }),
+    );
+    // Debounced 250ms autosave persists text + both colors automatically
+    await waitFor(
+      () =>
+        expect(
+          harness.requestsFor(
+            "PATCH",
+            `/campaigns/${CAMPAIGN_ID}/clue-board/notes/${noteId}`,
+          )[0]?.body,
+        ).toMatchObject({
+          text: "Ligação suspeita",
+          paperColor: "#e5a3a3",
+          textColor: "#f4eee2",
+        }),
+      { timeout: 1500 },
+    );
+    // Close options menu
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "Opções do Post-it" }),
+    );
+
+    // Drag Post-it freely via header handle and window pointer events
+    const dragHandle = modal.querySelector(
+      `[data-note-drag-handle="${noteId}"]`,
+    ) as HTMLElement;
+    const noteBefore = harness.state.boardNotes[0];
+    const startX = noteBefore?.positionX ?? 0;
+    const startY = noteBefore?.positionY ?? 0;
+    fireEvent(
+      dragHandle,
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+      }),
+    );
+    fireEvent(
+      window,
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        button: 0,
+        clientX: 190,
+        clientY: 150,
+      }),
+    );
+    fireEvent(
+      window,
+      new MouseEvent("pointerup", {
+        bubbles: true,
+        button: 0,
+        clientX: 190,
+        clientY: 150,
+      }),
+    );
     await waitFor(() =>
       expect(
-        harness.requestsFor(
-          "PATCH",
-          `/campaigns/${CAMPAIGN_ID}/clue-board/notes/${noteId}`,
-        )[0]?.body,
-      ).toMatchObject({ text: "Ligação suspeita", paperColor: "#e5a3a3" }),
+        harness
+          .requestsFor(
+            "PATCH",
+            `/campaigns/${CAMPAIGN_ID}/clue-board/notes/${noteId}`,
+          )
+          .some(
+            (req) =>
+              typeof req.body.positionX === "number" &&
+              typeof req.body.positionY === "number" &&
+              (req.body.positionX !== startX || req.body.positionY !== startY),
+          ),
+      ).toBe(true),
     );
 
     // Link clue-1 and note via pushpin clicks
@@ -1799,7 +2062,7 @@ describe("PlaySessionPage", () => {
     window.history.replaceState(
       null,
       "",
-      `/campaigns/${CAMPAIGN_ID}/play?tab=clue-board`,
+      `/campaigns/${CAMPAIGN_ID}/play?tab=sheet`,
     );
     const harness = createHarness({ viewerRole: "player" });
     harness.install(apiFetch);
@@ -1808,15 +2071,18 @@ describe("PlaySessionPage", () => {
     const feedTab = screen.getByRole("button", { name: "Feed" });
     const sheetTab = screen.getByRole("button", { name: "Ficha" });
     const encounterTab = screen.getByRole("button", { name: "Combate" });
-    const boardTab = screen.getByRole("button", { name: "Quadro" });
+
+    expect(
+      screen.queryByRole("button", { name: "Quadro" }),
+    ).not.toBeInTheDocument();
+    expect(document.getElementById("play-panel-clue-board")).toBeNull();
 
     await waitFor(() =>
-      expect(boardTab).toHaveAttribute("aria-pressed", "true"),
+      expect(sheetTab).toHaveAttribute("aria-pressed", "true"),
     );
     expect(feedTab).toHaveAttribute("aria-pressed", "false");
-    expect(sheetTab).toHaveAttribute("aria-pressed", "false");
     expect(encounterTab).toHaveAttribute("aria-pressed", "false");
-    expect(document.getElementById("play-panel-clue-board")).toHaveAttribute(
+    expect(document.getElementById("play-panel-sheet")).toHaveAttribute(
       "data-mobile-active",
       "true",
     );
@@ -1825,22 +2091,27 @@ describe("PlaySessionPage", () => {
       "false",
     );
     expect(new URLSearchParams(window.location.search).get("tab")).toBe(
-      "clue-board",
-    );
-
-    fireEvent.click(sheetTab);
-    expect(sheetTab).toHaveAttribute("aria-pressed", "true");
-    expect(boardTab).toHaveAttribute("aria-pressed", "false");
-    expect(new URLSearchParams(window.location.search).get("tab")).toBe(
       "sheet",
     );
-    expect(document.getElementById("play-panel-sheet")).toHaveAttribute(
+
+    fireEvent.click(feedTab);
+    expect(feedTab).toHaveAttribute("aria-pressed", "true");
+    expect(sheetTab).toHaveAttribute("aria-pressed", "false");
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe("feed");
+    expect(document.getElementById("play-panel-feed")).toHaveAttribute(
       "data-mobile-active",
       "true",
     );
-    expect(document.getElementById("play-panel-clue-board")).toHaveAttribute(
+    expect(document.getElementById("play-panel-sheet")).toHaveAttribute(
       "data-mobile-active",
       "false",
+    );
+
+    fireEvent.keyDown(feedTab, { key: "ArrowRight" });
+    expect(sheetTab).toHaveAttribute("aria-pressed", "true");
+    expect(sheetTab).toHaveFocus();
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe(
+      "sheet",
     );
 
     fireEvent.keyDown(sheetTab, { key: "ArrowRight" });
@@ -1861,6 +2132,33 @@ describe("PlaySessionPage", () => {
     expect(css).toMatch(/:focus-visible/);
     expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
     expect(css).toMatch(/min-height:\s*(44px|2\.75rem)/);
+  });
+
+  it("navigates gm mobile tabs by keyboard between feed and encounter", async () => {
+    window.history.replaceState(null, "", `/campaigns/${CAMPAIGN_ID}/play`);
+    const harness = createHarness({ viewerRole: "gm" });
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+
+    fireEvent.click(screen.getByRole("button", { name: "Combate" }));
+    const feedTab = screen.getByRole("button", { name: "Feed" });
+    const encounterTab = screen.getByRole("button", { name: "Combate" });
+    expect(feedTab).toHaveAttribute("aria-pressed", "true");
+    expect(encounterTab).toHaveAttribute("aria-pressed", "false");
+
+    feedTab.focus();
+    fireEvent.keyDown(feedTab, { key: "ArrowRight" });
+    expect(encounterTab).toHaveAttribute("aria-pressed", "true");
+    expect(encounterTab).toHaveFocus();
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe(
+      "encounter",
+    );
+
+    fireEvent.keyDown(encounterTab, { key: "ArrowRight" });
+    expect(feedTab).toHaveAttribute("aria-pressed", "true");
+    expect(feedTab).toHaveFocus();
+    expect(new URLSearchParams(window.location.search).get("tab")).toBe("feed");
   });
 
   it("shows unauthorized and not found workspace errors", async () => {

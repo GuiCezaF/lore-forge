@@ -1,6 +1,12 @@
 "use client";
 
-import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   NOTE_PAPER_SWATCHES,
@@ -13,16 +19,28 @@ import type {
   UpdateBoardNotePatch,
 } from "./play-workspace-types";
 
+const NOTE_AUTOSAVE_DEBOUNCE_MS = 250;
+const NOTE_MAX_TEXT_LENGTH = 300;
+
+type NoteDraft = {
+  text: string;
+  paperColor: string;
+  textColor: string;
+};
+
 export function ClueBoardNoteCard({
   note,
   positionX,
   positionY,
   canEdit,
+  isMenuOpen,
   isLinkingSource,
   isLinkTarget,
   isLinkingActive,
   startEditing,
   onClearStartEditing,
+  onToggleMenu,
+  onCloseMenu,
   onPinPointerDown,
   onPinClick,
   onCardPointerDown,
@@ -34,11 +52,14 @@ export function ClueBoardNoteCard({
   positionX: number;
   positionY: number;
   canEdit: boolean;
+  isMenuOpen: boolean;
   isLinkingSource: boolean;
   isLinkTarget: boolean;
   isLinkingActive: boolean;
   startEditing: boolean;
   onClearStartEditing?: () => void;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
   onPinPointerDown: (
     event: ReactPointerEvent<HTMLButtonElement>,
     ref: BoardNodeRef,
@@ -56,46 +77,186 @@ export function ClueBoardNoteCard({
 }) {
   const t = useTranslations("playSession");
   const nodeRef: BoardNodeRef = { kind: "note", id: note.id };
-  const [isEditing, setIsEditing] = useState(startEditing);
-  const [textDraft, setTextDraft] = useState(note.text);
-  const [paperColorDraft, setPaperColorDraft] = useState(note.paperColor);
-  const [textColorDraft, setTextColorDraft] = useState(note.textColor);
-  const [isSaving, setIsSaving] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const autosaveTimerRef = useRef<number | null>(null);
+  const pendingDraftRef = useRef<NoteDraft | null>(null);
+  const lastCommittedRef = useRef<NoteDraft>({
+    text: note.text,
+    paperColor: note.paperColor,
+    textColor: note.textColor,
+  });
+  const onUpdateRef = useRef(onUpdate);
+  const onClearStartEditingRef = useRef(onClearStartEditing);
 
-  const effectiveEditing = isEditing || startEditing;
+  const [localText, setLocalText] = useState<string | null>(null);
+  const [localPaperColor, setLocalPaperColor] = useState<string | null>(null);
+  const [localTextColor, setLocalTextColor] = useState<string | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
+  const [isAutosaving, setIsAutosaving] = useState(false);
+
+  const activeText = localText ?? note.text;
+  const activePaperColor = localPaperColor ?? note.paperColor;
+  const activeTextColor = localTextColor ?? note.textColor;
+
+  useEffect(() => {
+    onUpdateRef.current = onUpdate;
+  }, [onUpdate]);
+
+  useEffect(() => {
+    onClearStartEditingRef.current = onClearStartEditing;
+  }, [onClearStartEditing]);
+
+  useEffect(() => {
+    if (pendingDraftRef.current === null) {
+      lastCommittedRef.current = {
+        text: note.text,
+        paperColor: note.paperColor,
+        textColor: note.textColor,
+      };
+    }
+  }, [note.text, note.paperColor, note.textColor]);
+
+  function flushAutosave(): void {
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    const pending = pendingDraftRef.current;
+    pendingDraftRef.current = null;
+    if (!pending) {
+      setIsAutosaving(false);
+      return;
+    }
+    const patch: UpdateBoardNotePatch = {};
+    const trimmed = pending.text.trim();
+    const committed = lastCommittedRef.current;
+    if (
+      trimmed.length > 0 &&
+      trimmed.length <= NOTE_MAX_TEXT_LENGTH &&
+      trimmed !== committed.text
+    ) {
+      patch.text = trimmed;
+    }
+    const normalizedPaper = normalizeHexInput(pending.paperColor);
+    if (normalizedPaper && normalizedPaper !== committed.paperColor) {
+      patch.paperColor = normalizedPaper;
+    }
+    const normalizedText = normalizeHexInput(pending.textColor);
+    if (normalizedText && normalizedText !== committed.textColor) {
+      patch.textColor = normalizedText;
+    }
+    if (Object.keys(patch).length === 0) {
+      setIsAutosaving(false);
+      return;
+    }
+    lastCommittedRef.current = {
+      text: patch.text ?? committed.text,
+      paperColor: patch.paperColor ?? committed.paperColor,
+      textColor: patch.textColor ?? committed.textColor,
+    };
+    void onUpdateRef.current(note.id, patch);
+    setIsAutosaving(false);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (autosaveTimerRef.current !== null) {
+        window.clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      const pending = pendingDraftRef.current;
+      pendingDraftRef.current = null;
+      if (!pending) {
+        return;
+      }
+      const patch: UpdateBoardNotePatch = {};
+      const trimmed = pending.text.trim();
+      const committed = lastCommittedRef.current;
+      if (
+        trimmed.length > 0 &&
+        trimmed.length <= NOTE_MAX_TEXT_LENGTH &&
+        trimmed !== committed.text
+      ) {
+        patch.text = trimmed;
+      }
+      const normalizedPaper = normalizeHexInput(pending.paperColor);
+      if (normalizedPaper && normalizedPaper !== committed.paperColor) {
+        patch.paperColor = normalizedPaper;
+      }
+      const normalizedText = normalizeHexInput(pending.textColor);
+      if (normalizedText && normalizedText !== committed.textColor) {
+        patch.textColor = normalizedText;
+      }
+      if (Object.keys(patch).length > 0) {
+        void onUpdateRef.current(note.id, patch);
+      }
+    };
+  }, [note.id]);
+
+  useEffect(() => {
+    if (!startEditing || !canEdit) {
+      return;
+    }
+    textareaRef.current?.focus();
+    textareaRef.current?.select();
+    onClearStartEditingRef.current?.();
+  }, [startEditing, canEdit]);
+
+  function scheduleAutosave(next: NoteDraft): void {
+    pendingDraftRef.current = next;
+    setIsAutosaving(true);
+    if (autosaveTimerRef.current !== null) {
+      window.clearTimeout(autosaveTimerRef.current);
+    }
+    autosaveTimerRef.current = window.setTimeout(() => {
+      flushAutosave();
+    }, NOTE_AUTOSAVE_DEBOUNCE_MS);
+  }
+
+  function handleTextChange(event: ChangeEvent<HTMLTextAreaElement>): void {
+    const nextText = event.target.value;
+    setLocalText(nextText);
+    scheduleAutosave({
+      text: nextText,
+      paperColor: activePaperColor,
+      textColor: activeTextColor,
+    });
+  }
+
+  function handlePaperColorChange(hex: string): void {
+    setLocalPaperColor(hex);
+    scheduleAutosave({
+      text: activeText,
+      paperColor: hex,
+      textColor: activeTextColor,
+    });
+  }
+
+  function handleTextColorChange(hex: string): void {
+    setLocalTextColor(hex);
+    scheduleAutosave({
+      text: activeText,
+      paperColor: activePaperColor,
+      textColor: hex,
+    });
+  }
+
+  function handleTextBlur(): void {
+    setIsFocused(false);
+    const shouldClearLocalText = activeText.trim().length > 0;
+    flushAutosave();
+    if (shouldClearLocalText) {
+      setLocalText(null);
+    }
+  }
+
   const authorLabel =
     note.authorRole === "gm" ? t("gmPresence") : note.authorName;
 
-  async function handleSave(): Promise<void> {
-    const trimmed = textDraft.trim();
-    if (!trimmed || trimmed.length > 300 || isSaving) {
-      return;
-    }
-    setIsSaving(true);
-    try {
-      await onUpdate(note.id, {
-        text: trimmed,
-        paperColor: normalizeHexInput(paperColorDraft) ?? note.paperColor,
-        textColor: normalizeHexInput(textColorDraft) ?? note.textColor,
-      });
-      setIsEditing(false);
-      onClearStartEditing?.();
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  function handleCancel(): void {
-    setTextDraft(note.text);
-    setPaperColorDraft(note.paperColor);
-    setTextColorDraft(note.textColor);
-    setIsEditing(false);
-    onClearStartEditing?.();
-  }
-
   const className = [
     "clue-board-note",
-    effectiveEditing ? "clue-board-note--editing" : "",
+    isMenuOpen ? "clue-board-note--menu-open" : "",
+    isFocused ? "clue-board-note--focused" : "",
     isLinkTarget ? "clue-board-card--link-target" : "",
   ]
     .filter(Boolean)
@@ -104,17 +265,14 @@ export function ClueBoardNoteCard({
   return (
     <article
       className={className}
+      draggable={false}
       style={{
-        transform: `translate3d(${positionX}px, ${positionY}px, 0)${effectiveEditing ? "" : " rotate(-1.2deg)"}`,
-        backgroundColor: effectiveEditing ? paperColorDraft : note.paperColor,
-        color: effectiveEditing ? textColorDraft : note.textColor,
+        transform: `translate3d(${positionX}px, ${positionY}px, 0)${isFocused || isMenuOpen ? "" : " rotate(-1.2deg)"}`,
+        backgroundColor: activePaperColor,
+        color: activeTextColor,
       }}
       data-board-node={`note:${note.id}`}
       onPointerDown={(event) => {
-        if (effectiveEditing) {
-          event.stopPropagation();
-          return;
-        }
         if (isLinkingActive && !isLinkingSource) {
           event.stopPropagation();
           onCardClickForLink(nodeRef);
@@ -139,37 +297,86 @@ export function ClueBoardNoteCard({
         }}
       />
 
-      {effectiveEditing ? (
-        <div
-          className="space-y-2"
-          onPointerDown={(event) => event.stopPropagation()}
-        >
+      <div className="clue-board-note__header" data-note-drag-handle={note.id}>
+        <span className="clue-board-note__drag-info">
+          <span aria-hidden="true" className="clue-board-note__grip">
+            ⋮⋮
+          </span>
+          <span className="clue-board-note__author">— {authorLabel}</span>
+        </span>
+        {canEdit ? (
+          <button
+            type="button"
+            className="clue-board-note__menu-btn"
+            aria-label={t("boardNoteOptionsLabel")}
+            aria-expanded={isMenuOpen}
+            aria-haspopup="menu"
+            data-note-menu-trigger={note.id}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleMenu();
+            }}
+          >
+            ⋯
+          </button>
+        ) : null}
+      </div>
+
+      {canEdit ? (
+        <>
           <label className="sr-only" htmlFor={`note-text-${note.id}`}>
             {t("boardNoteTextLabel")}
           </label>
           <textarea
+            ref={textareaRef}
             id={`note-text-${note.id}`}
             className="clue-board-note__textarea"
-            maxLength={300}
-            value={textDraft}
-            autoFocus
-            onChange={(event) => setTextDraft(event.target.value)}
+            maxLength={NOTE_MAX_TEXT_LENGTH}
+            value={activeText}
+            placeholder={t("boardNotePlaceholder")}
+            onPointerDown={(event) => event.stopPropagation()}
+            onChange={handleTextChange}
+            onFocus={() => setIsFocused(true)}
+            onBlur={handleTextBlur}
           />
-          <p className="font-mono text-[0.62rem] opacity-75">
-            {textDraft.trim().length}/300
-          </p>
+          {isFocused || isAutosaving ? (
+            <p className="clue-board-note__status" aria-live="polite">
+              {isAutosaving
+                ? t("boardNoteAutosaving")
+                : `${activeText.trim().length}/${NOTE_MAX_TEXT_LENGTH}`}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="clue-board-note__text">{note.text}</p>
+      )}
 
-          <fieldset className="space-y-1.5">
-            <legend className="font-mono text-[0.62rem] font-bold uppercase tracking-[0.08em]">
+      {canEdit && isMenuOpen ? (
+        <div
+          role="menu"
+          aria-label={t("boardNoteOptionsLabel")}
+          className="clue-board-note__menu"
+          onPointerDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              onCloseMenu();
+            }
+          }}
+        >
+          <fieldset className="space-y-2">
+            <legend className="font-mono text-[0.62rem] font-bold uppercase tracking-[0.08em] text-[#cbbda6]">
               {t("boardNotePaletteLegend")}
             </legend>
             <div className="space-y-1">
-              <span className="block text-[0.65rem] font-semibold">
+              <span className="block text-[0.65rem] font-semibold text-[#f4eee2]">
                 {t("boardPaperColor")}
               </span>
               <div className="clue-board-swatches">
                 {NOTE_PAPER_SWATCHES.map((swatch) => {
-                  const selected = paperColorDraft.toLowerCase() === swatch.hex;
+                  const selected =
+                    activePaperColor.toLowerCase() === swatch.hex;
                   return (
                     <button
                       key={swatch.hex}
@@ -178,7 +385,7 @@ export function ClueBoardNoteCard({
                       style={{ backgroundColor: swatch.hex }}
                       aria-label={`${t("boardPaperColor")}: ${swatch.label}`}
                       aria-pressed={selected}
-                      onClick={() => setPaperColorDraft(swatch.hex)}
+                      onClick={() => handlePaperColorChange(swatch.hex)}
                     >
                       {selected ? (
                         <span
@@ -194,20 +401,22 @@ export function ClueBoardNoteCard({
                 <input
                   type="color"
                   aria-label={`${t("boardPaperColor")} (HEX)`}
-                  value={normalizeHexInput(paperColorDraft) ?? "#f5e1a4"}
-                  onChange={(event) => setPaperColorDraft(event.target.value)}
+                  value={normalizeHexInput(activePaperColor) ?? "#f5e1a4"}
+                  onChange={(event) =>
+                    handlePaperColorChange(event.target.value)
+                  }
                   className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <span className="block text-[0.65rem] font-semibold">
+              <span className="block text-[0.65rem] font-semibold text-[#f4eee2]">
                 {t("boardTextColor")}
               </span>
               <div className="clue-board-swatches">
                 {NOTE_TEXT_SWATCHES.map((swatch) => {
-                  const selected = textColorDraft.toLowerCase() === swatch.hex;
+                  const selected = activeTextColor.toLowerCase() === swatch.hex;
                   return (
                     <button
                       key={swatch.hex}
@@ -216,7 +425,7 @@ export function ClueBoardNoteCard({
                       style={{ backgroundColor: swatch.hex }}
                       aria-label={`${t("boardTextColor")}: ${swatch.label}`}
                       aria-pressed={selected}
-                      onClick={() => setTextColorDraft(swatch.hex)}
+                      onClick={() => handleTextColorChange(swatch.hex)}
                     >
                       {selected ? (
                         <span
@@ -232,71 +441,32 @@ export function ClueBoardNoteCard({
                 <input
                   type="color"
                   aria-label={`${t("boardTextColor")} (HEX)`}
-                  value={normalizeHexInput(textColorDraft) ?? "#1f1915"}
-                  onChange={(event) => setTextColorDraft(event.target.value)}
+                  value={normalizeHexInput(activeTextColor) ?? "#1f1915"}
+                  onChange={(event) =>
+                    handleTextColorChange(event.target.value)
+                  }
                   className="h-6 w-7 cursor-pointer border-0 bg-transparent p-0"
                 />
               </div>
             </div>
           </fieldset>
 
-          <div className="flex flex-wrap gap-1.5 pt-1">
+          <div className="border-t border-[#766758]/50 pt-2">
             <button
               type="button"
-              className="clue-board-card__action"
-              disabled={!textDraft.trim() || isSaving}
+              role="menuitem"
+              className="clue-board-btn clue-board-btn--danger min-h-9 w-full justify-center"
+              aria-label={t("boardDeleteNoteLabel")}
               onClick={() => {
-                void handleSave();
+                onCloseMenu();
+                void onDelete(note.id);
               }}
             >
-              {t("boardSave")}
-            </button>
-            <button
-              type="button"
-              className="clue-board-card__action"
-              onClick={handleCancel}
-            >
-              {t("cancel")}
+              {t("boardDelete")}
             </button>
           </div>
         </div>
-      ) : (
-        <>
-          <p className="clue-board-note__text">{note.text}</p>
-          <p className="clue-board-note__author">— {authorLabel}</p>
-          {canEdit ? (
-            <div className="clue-board-card__footer">
-              <button
-                type="button"
-                className="clue-board-card__action"
-                aria-label={t("boardEditNoteLabel")}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setTextDraft(note.text);
-                  setPaperColorDraft(note.paperColor);
-                  setTextColorDraft(note.textColor);
-                  setIsEditing(true);
-                }}
-              >
-                {t("boardEdit")}
-              </button>
-              <button
-                type="button"
-                className="clue-board-card__action clue-board-card__action--danger"
-                aria-label={t("boardDeleteNoteLabel")}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void onDelete(note.id);
-                }}
-              >
-                {t("boardDelete")}
-              </button>
-            </div>
-          ) : null}
-        </>
-      )}
+      ) : null}
     </article>
   );
 }

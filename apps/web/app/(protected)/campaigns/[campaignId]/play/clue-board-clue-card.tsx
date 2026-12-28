@@ -63,6 +63,7 @@ export function ClueBoardClueCard({
   return (
     <article
       className={className}
+      draggable={false}
       style={{ transform: `translate3d(${positionX}px, ${positionY}px, 0)` }}
       data-board-node={`clue:${entry.clueId}`}
       data-board-clue-kind={entry.kind}

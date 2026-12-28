@@ -1252,6 +1252,12 @@ function handleRequest(
       return jsonResponse(current);
     }
     if (method === "PATCH") {
+      if ("gmNotes" in body && state.hub.viewerRole !== "gm") {
+        return jsonResponse(
+          { message: "Only the campaign GM can edit private notes" },
+          403,
+        );
+      }
       const updated: PlayState = {
         ...current,
         ...(typeof body.currentHp === "number"
@@ -1268,6 +1274,9 @@ function handleRequest(
           : {}),
         ...(typeof body.temporaryEffects === "string"
           ? { temporaryEffects: body.temporaryEffects }
+          : {}),
+        ...(body.gmNotes === null || typeof body.gmNotes === "string"
+          ? { gmNotes: body.gmNotes === "" ? null : body.gmNotes }
           : {}),
         updatedAt: nextTimestamp(state),
       };

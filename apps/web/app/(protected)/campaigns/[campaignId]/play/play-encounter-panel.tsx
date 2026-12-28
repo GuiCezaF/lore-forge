@@ -374,7 +374,7 @@ export function PlayEncounterPanel({
   const [selectedPcId, setSelectedPcId] = useState("");
   const [selectedNpcId, setSelectedNpcId] = useState("");
   const [selectedMonsterId, setSelectedMonsterId] = useState("");
-  const [labelDraft, setLabelDraft] = useState("");
+  const [isAddCombatantOpen, setIsAddCombatantOpen] = useState(false);
 
   const effectivePcId = pcCandidates.some((item) => item.id === selectedPcId)
     ? selectedPcId
@@ -403,12 +403,7 @@ export function PlayEncounterPanel({
     if (!draft) {
       return;
     }
-    const trimmedLabel = labelDraft.trim();
-    if (trimmedLabel) {
-      draft = { ...draft, label: trimmedLabel };
-    }
     void onAddCombatant(draft);
-    setLabelDraft("");
   }
 
   const canAdd =
@@ -452,6 +447,16 @@ export function PlayEncounterPanel({
 
         {canManage && encounter ? (
           <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              className={secondaryButtonClassName}
+              aria-expanded={isAddCombatantOpen}
+              onClick={() => setIsAddCombatantOpen((current) => !current)}
+            >
+              {isAddCombatantOpen
+                ? t("gmHideAddCombatant")
+                : t("gmToggleAddCombatant")}
+            </button>
             <button
               type="button"
               className={`${secondaryButtonClassName} gap-1.5`}
@@ -511,7 +516,7 @@ export function PlayEncounterPanel({
           </p>
         ) : (
           <>
-            {canManage ? (
+            {canManage && isAddCombatantOpen ? (
               <div className="space-y-2 border border-rule/70 bg-ink/50 p-2.5">
                 <h3 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
                   {t("addCombatantTitle")}
@@ -601,13 +606,6 @@ export function PlayEncounterPanel({
                   </>
                 )}
 
-                <input
-                  aria-label={t("combatantLabel")}
-                  className={`${inputClassName} py-1.5 text-xs`}
-                  placeholder={t("combatantLabel")}
-                  value={labelDraft}
-                  onChange={(event) => setLabelDraft(event.target.value)}
-                />
                 <button
                   type="button"
                   className={secondaryButtonClassName}

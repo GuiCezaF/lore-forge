@@ -524,7 +524,7 @@ describe("CampaignHubPage", () => {
     }
     expect(screen.getByText("Quadro disponível")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Abrir quadro de pistas" }),
+      screen.getByRole("link", { name: "Abrir Quadro de Investigação" }),
     ).toHaveAttribute("href", "/campaigns/camp-1/play?tab=clue-board");
 
     cleanup();
@@ -547,7 +547,7 @@ describe("CampaignHubPage", () => {
     ).toHaveAttribute("href", "/campaigns/camp-1/play");
     expect(screen.getByText("Aguardando ativação")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Abrir quadro de pistas" }),
+      screen.getByRole("link", { name: "Abrir Quadro de Investigação" }),
     ).toHaveAttribute("href", "/campaigns/camp-1/play?tab=clue-board");
   });
 

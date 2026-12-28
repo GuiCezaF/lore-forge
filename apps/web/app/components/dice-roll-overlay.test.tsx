@@ -66,7 +66,7 @@ describe("DiceRollOverlay", () => {
     const overlay = document.querySelector('[data-dice-overlay="true"]');
     expect(overlay).toHaveAttribute("data-dice-phase", "rolling");
     expect(screen.getByText("Rolando dados…")).toBeInTheDocument();
-    expect(screen.getByText("GM-ONLY · RESTRITO")).toBeInTheDocument();
+    expect(screen.getByText("SOMENTE MESTRE · RESTRITO")).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(760);

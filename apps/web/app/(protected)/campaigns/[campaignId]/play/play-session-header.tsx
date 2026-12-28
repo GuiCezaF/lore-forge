@@ -23,7 +23,12 @@ export function PlaySessionHeader({
   clueCount,
   noteCount,
   hasUnreadBoardUpdates,
+  isSheetModalOpen,
+  isEncounterVisible,
+  hasActiveEncounter,
   onOpenBoard,
+  onOpenSheetModal,
+  onToggleEncounter,
   onStartSession,
   onEndSession,
 }: {
@@ -36,7 +41,12 @@ export function PlaySessionHeader({
   clueCount: number;
   noteCount: number;
   hasUnreadBoardUpdates: boolean;
+  isSheetModalOpen: boolean;
+  isEncounterVisible: boolean;
+  hasActiveEncounter: boolean;
   onOpenBoard: () => void;
+  onOpenSheetModal: () => void;
+  onToggleEncounter: () => void;
   onStartSession: () => Promise<void>;
   onEndSession: () => Promise<void>;
 }) {
@@ -46,6 +56,11 @@ export function PlaySessionHeader({
   const [isEndDialogOpen, setIsEndDialogOpen] = useState(false);
   const isGm = campaign.viewerRole === "gm";
   const isSessionActive = session?.status === "active";
+  const encounterToggleClassName = isEncounterVisible
+    ? "inline-flex min-h-9 items-center justify-center gap-2 rounded-sm border-2 border-hazard bg-hazard-deep px-3 py-2 text-xs font-bold text-hazard shadow-[0_0_0_2px_rgba(229,176,35,0.32)] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+    : secondaryButtonClassName;
+  const endSessionButtonClassName =
+    "inline-flex min-h-9 items-center justify-center gap-2 rounded-sm border border-blood bg-blood-deep/90 px-3 py-2 text-xs font-semibold text-paper transition-colors hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]";
 
   useEffect(() => {
     if (!isEndDialogOpen) {
@@ -131,6 +146,39 @@ export function PlaySessionHeader({
               <span className="sr-only">{t("boardUnreadSr")}</span>
             ) : null}
           </button>
+          {isGm ? (
+            <>
+              <button
+                type="button"
+                className={secondaryButtonClassName}
+                aria-haspopup="dialog"
+                aria-expanded={isSheetModalOpen}
+                onClick={onOpenSheetModal}
+              >
+                {t("gmSheetsButton")}
+              </button>
+              <button
+                type="button"
+                className={encounterToggleClassName}
+                aria-pressed={isEncounterVisible}
+                data-encounter-active={isEncounterVisible ? "true" : "false"}
+                onClick={onToggleEncounter}
+              >
+                {hasActiveEncounter ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-hazard"
+                  />
+                ) : null}
+                <span>{t("gmEncounterToggle")}</span>
+                {isEncounterVisible ? (
+                  <span className="rounded-sm bg-hazard px-1.5 py-0.5 font-mono text-[0.6rem] font-bold uppercase tracking-[0.08em] text-[#141015]">
+                    {t("encounterActiveBadge")}
+                  </span>
+                ) : null}
+              </button>
+            </>
+          ) : null}
           {isGm && !isSessionActive ? (
             <button
               type="button"
@@ -144,13 +192,20 @@ export function PlaySessionHeader({
             </button>
           ) : null}
           {isGm && isSessionActive ? (
-            <button
-              type="button"
-              className={secondaryButtonClassName}
-              onClick={() => setIsEndDialogOpen(true)}
-            >
-              {t("endSession")}
-            </button>
+            <>
+              <span
+                aria-hidden="true"
+                data-session-end-divider="true"
+                className="mx-1 hidden h-6 w-px self-center bg-rule/70 sm:inline-block"
+              />
+              <button
+                type="button"
+                className={endSessionButtonClassName}
+                onClick={() => setIsEndDialogOpen(true)}
+              >
+                {t("endSession")}
+              </button>
+            </>
           ) : null}
         </div>
       </div>

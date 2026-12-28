@@ -22,11 +22,10 @@ import {
   getViewportCenterWorldCoords,
   NOTE_CARD_WIDTH,
   normalizeHexInput,
-  THREAD_LABEL_SWATCHES,
-  THREAD_SWATCHES,
   type BoardCamera,
   type Point2D,
 } from "./clue-board-helpers";
+import { ClueBoardThreadPopover } from "./clue-board-thread-popover";
 import {
   ClueBoardThreadsSvg,
   type RenderedThread,
@@ -124,11 +123,23 @@ export function ClueBoardModal({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const snapshotRef = useRef<ClueBoardSnapshot>(snapshot);
   const justHandledPinPressRef = useRef<string | null>(null);
+  const dragStateRef = useRef<DragState | null>(null);
+  const cameraZoomRef = useRef<number>(1);
+  const onMoveClueRef = useRef(onMoveClue);
+  const onUpdateNoteRef = useRef(onUpdateNote);
   const isGm = campaign.viewerRole === "gm";
 
   useEffect(() => {
     snapshotRef.current = snapshot;
   }, [snapshot]);
+
+  useEffect(() => {
+    onMoveClueRef.current = onMoveClue;
+  }, [onMoveClue]);
+
+  useEffect(() => {
+    onUpdateNoteRef.current = onUpdateNote;
+  }, [onUpdateNote]);
 
   const [camera, setCamera] = useState<BoardCamera>({
     panX: 360,
@@ -136,6 +147,7 @@ export function ClueBoardModal({
     zoom: 1,
   });
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [openMenuNoteId, setOpenMenuNoteId] = useState<string | null>(null);
   const [linkingFrom, setLinkingFrom] = useState<BoardNodeRef | null>(null);
   const [pointerWorld, setPointerWorld] = useState<Point2D | null>(null);
   const [selectedPublishId, setSelectedPublishId] = useState("");
@@ -221,26 +233,117 @@ export function ClueBoardModal({
     handleZoomBy(factor);
   }
 
+  useEffect(() => {
+    dragStateRef.current = dragState;
+  }, [dragState]);
+
+  useEffect(() => {
+    cameraZoomRef.current = camera.zoom;
+  }, [camera.zoom]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    function handleWindowPointerMove(event: PointerEvent): void {
+      const current = dragStateRef.current;
+      if (!current) {
+        return;
+      }
+      if (current.kind === "pan") {
+        const dx = event.clientX - current.startClientX;
+        const dy = event.clientY - current.startClientY;
+        setCamera((prev) => ({
+          ...prev,
+          panX: Math.round(current.originPanX + dx),
+          panY: Math.round(current.originPanY + dy),
+        }));
+        return;
+      }
+      const zoom = cameraZoomRef.current;
+      const dx = (event.clientX - current.startClientX) / zoom;
+      const dy = (event.clientY - current.startClientY) / zoom;
+      const next: DragState = {
+        ...current,
+        currentX: clampBoardCoord(current.originX + dx),
+        currentY: clampBoardCoord(current.originY + dy),
+      };
+      dragStateRef.current = next;
+      setDragState(next);
+    }
+
+    function handleWindowPointerEnd(event: PointerEvent): void {
+      const vp = viewportRef.current;
+      try {
+        if (vp?.hasPointerCapture?.(event.pointerId)) {
+          vp.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // Ignore release errors when capture was never established.
+      }
+      const finished = dragStateRef.current;
+      dragStateRef.current = null;
+      setDragState(null);
+      if (
+        finished &&
+        finished.kind === "node" &&
+        (finished.currentX !== finished.originX ||
+          finished.currentY !== finished.originY)
+      ) {
+        if (finished.ref.kind === "clue") {
+          void onMoveClueRef.current(
+            finished.ref.id,
+            finished.currentX,
+            finished.currentY,
+          );
+        } else {
+          void onUpdateNoteRef.current(finished.ref.id, {
+            positionX: finished.currentX,
+            positionY: finished.currentY,
+          });
+        }
+      }
+    }
+
+    window.addEventListener("pointermove", handleWindowPointerMove);
+    window.addEventListener("pointerup", handleWindowPointerEnd);
+    window.addEventListener("pointercancel", handleWindowPointerEnd);
+    return () => {
+      window.removeEventListener("pointermove", handleWindowPointerMove);
+      window.removeEventListener("pointerup", handleWindowPointerEnd);
+      window.removeEventListener("pointercancel", handleWindowPointerEnd);
+      dragStateRef.current = null;
+      setDragState(null);
+    };
+  }, [isOpen]);
+
   function handleViewportPointerDown(
     event: ReactPointerEvent<HTMLDivElement>,
   ): void {
     if (event.button !== 0) {
       return;
     }
+    setOpenMenuNoteId(null);
     if (linkingFrom) {
       setLinkingFrom(null);
       setPointerWorld(null);
       return;
     }
     setSelectedThread(null);
-    event.currentTarget.setPointerCapture?.(event.pointerId);
-    setDragState({
+    try {
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Fall back to window pointer listeners.
+    }
+    const next: DragState = {
       kind: "pan",
       startClientX: event.clientX,
       startClientY: event.clientY,
       originPanX: camera.panX,
       originPanY: camera.panY,
-    });
+    };
+    dragStateRef.current = next;
+    setDragState(next);
   }
 
   function handleViewportPointerMove(
@@ -248,53 +351,6 @@ export function ClueBoardModal({
   ): void {
     if (linkingFrom) {
       setPointerWorld(clientToWorld(event.clientX, event.clientY));
-    }
-    if (!dragState) {
-      return;
-    }
-    if (dragState.kind === "pan") {
-      const dx = event.clientX - dragState.startClientX;
-      const dy = event.clientY - dragState.startClientY;
-      setCamera((current) => ({
-        ...current,
-        panX: Math.round(dragState.originPanX + dx),
-        panY: Math.round(dragState.originPanY + dy),
-      }));
-      return;
-    }
-    const dx = (event.clientX - dragState.startClientX) / camera.zoom;
-    const dy = (event.clientY - dragState.startClientY) / camera.zoom;
-    setDragState({
-      ...dragState,
-      currentX: clampBoardCoord(dragState.originX + dx),
-      currentY: clampBoardCoord(dragState.originY + dy),
-    });
-  }
-
-  function handleViewportPointerUp(
-    event: ReactPointerEvent<HTMLDivElement>,
-  ): void {
-    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
-      event.currentTarget.releasePointerCapture?.(event.pointerId);
-    }
-    if (!dragState) {
-      return;
-    }
-    const finished = dragState;
-    setDragState(null);
-    if (
-      finished.kind === "node" &&
-      (finished.currentX !== finished.originX ||
-        finished.currentY !== finished.originY)
-    ) {
-      if (finished.ref.kind === "clue") {
-        void onMoveClue(finished.ref.id, finished.currentX, finished.currentY);
-      } else {
-        void onUpdateNote(finished.ref.id, {
-          positionX: finished.currentX,
-          positionY: finished.currentY,
-        });
-      }
     }
   }
 
@@ -307,9 +363,15 @@ export function ClueBoardModal({
     if (event.button !== 0) {
       return;
     }
+    event.preventDefault();
     event.stopPropagation();
-    viewportRef.current?.setPointerCapture?.(event.pointerId);
-    setDragState({
+    setOpenMenuNoteId(null);
+    try {
+      viewportRef.current?.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Fall back to window pointer listeners.
+    }
+    const next: DragState = {
       kind: "node",
       ref,
       startClientX: event.clientX,
@@ -318,7 +380,9 @@ export function ClueBoardModal({
       originY: currentY,
       currentX,
       currentY,
-    });
+    };
+    dragStateRef.current = next;
+    setDragState(next);
   }
 
   function completeLinkTo(target: BoardNodeRef): void {
@@ -404,6 +468,7 @@ export function ClueBoardModal({
   }
 
   function handleOpenThreadPopover(connection: ClueBoardConnection): void {
+    setOpenMenuNoteId(null);
     setSelectedThread(connection);
     setThreadLabelDraft(connection.label ?? "");
     setThreadColorDraft(connection.threadColor);
@@ -491,6 +556,10 @@ export function ClueBoardModal({
           return;
         }
         event.preventDefault();
+        if (openMenuNoteId) {
+          setOpenMenuNoteId(null);
+          return;
+        }
         if (linkingFrom) {
           setLinkingFrom(null);
           setPointerWorld(null);
@@ -506,7 +575,9 @@ export function ClueBoardModal({
         if (event.key === "Escape" && !isInspectorOpen) {
           event.stopPropagation();
           event.preventDefault();
-          if (linkingFrom) {
+          if (openMenuNoteId) {
+            setOpenMenuNoteId(null);
+          } else if (linkingFrom) {
             setLinkingFrom(null);
             setPointerWorld(null);
           } else if (selectedThread) {
@@ -708,7 +779,6 @@ export function ClueBoardModal({
           data-board-viewport="true"
           onPointerDown={handleViewportPointerDown}
           onPointerMove={handleViewportPointerMove}
-          onPointerUp={handleViewportPointerUp}
           onWheel={handleWheel}
         >
           {snapshot.clues.length === 0 && snapshot.notes.length === 0 ? (
@@ -796,11 +866,18 @@ export function ClueBoardModal({
                   positionX={pos.x}
                   positionY={pos.y}
                   canEdit={canEdit}
+                  isMenuOpen={openMenuNoteId === note.id}
                   isLinkingSource={isSource}
                   isLinkTarget={isTarget}
                   isLinkingActive={linkingFrom !== null}
                   startEditing={autoEditNoteId === note.id}
                   onClearStartEditing={() => setAutoEditNoteId(null)}
+                  onToggleMenu={() =>
+                    setOpenMenuNoteId((current) =>
+                      current === note.id ? null : note.id,
+                    )
+                  }
+                  onCloseMenu={() => setOpenMenuNoteId(null)}
                   onPinPointerDown={handlePinPointerDown}
                   onPinClick={handlePinClick}
                   onCardPointerDown={handleCardPointerDown}
@@ -814,127 +891,17 @@ export function ClueBoardModal({
         </div>
 
         {selectedThread ? (
-          <aside
-            aria-label={t("boardThreadPopoverTitle")}
-            className="clue-board-popover space-y-3"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-display text-base font-semibold text-paper">
-                {t("boardThreadPopoverTitle")}
-              </h3>
-              <button
-                type="button"
-                className="clue-board-btn min-h-9 px-2 py-1"
-                onClick={() => setSelectedThread(null)}
-              >
-                ×
-              </button>
-            </div>
-
-            <label className="block space-y-1 text-xs text-muted">
-              <span>{t("boardThreadLabelInput")}</span>
-              <input
-                type="text"
-                maxLength={60}
-                value={threadLabelDraft}
-                onChange={(event) => setThreadLabelDraft(event.target.value)}
-                placeholder={t("boardThreadLabelPlaceholder")}
-                className="w-full rounded-sm border border-rule bg-ink px-2.5 py-1.5 text-sm text-paper"
-              />
-            </label>
-
-            <fieldset className="space-y-2">
-              <legend className="font-mono text-[0.65rem] font-bold uppercase tracking-[0.1em] text-muted">
-                {t("boardThreadPaletteLegend")}
-              </legend>
-              <div className="space-y-1">
-                <span className="block text-[0.68rem] text-muted">
-                  {t("boardThreadColor")}
-                </span>
-                <div className="clue-board-swatches">
-                  {THREAD_SWATCHES.map((swatch) => {
-                    const selected =
-                      threadColorDraft.toLowerCase() === swatch.hex;
-                    return (
-                      <button
-                        key={swatch.hex}
-                        type="button"
-                        className={`clue-board-swatch ${selected ? "clue-board-swatch--selected" : ""}`.trim()}
-                        style={{ backgroundColor: swatch.hex }}
-                        aria-label={`${t("boardThreadColor")}: ${swatch.label}`}
-                        aria-pressed={selected}
-                        onClick={() => setThreadColorDraft(swatch.hex)}
-                      />
-                    );
-                  })}
-                  <input
-                    type="color"
-                    aria-label={`${t("boardThreadColor")} (HEX)`}
-                    value={normalizeHexInput(threadColorDraft) ?? "#b91c1c"}
-                    onChange={(event) =>
-                      setThreadColorDraft(event.target.value)
-                    }
-                    className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <span className="block text-[0.68rem] text-muted">
-                  {t("boardThreadLabelColor")}
-                </span>
-                <div className="clue-board-swatches">
-                  {THREAD_LABEL_SWATCHES.map((swatch) => {
-                    const selected =
-                      threadLabelColorDraft.toLowerCase() === swatch.hex;
-                    return (
-                      <button
-                        key={swatch.hex}
-                        type="button"
-                        className={`clue-board-swatch ${selected ? "clue-board-swatch--selected" : ""}`.trim()}
-                        style={{ backgroundColor: swatch.hex }}
-                        aria-label={`${t("boardThreadLabelColor")}: ${swatch.label}`}
-                        aria-pressed={selected}
-                        onClick={() => setThreadLabelColorDraft(swatch.hex)}
-                      />
-                    );
-                  })}
-                  <input
-                    type="color"
-                    aria-label={`${t("boardThreadLabelColor")} (HEX)`}
-                    value={
-                      normalizeHexInput(threadLabelColorDraft) ?? "#f5efe2"
-                    }
-                    onChange={(event) =>
-                      setThreadLabelColorDraft(event.target.value)
-                    }
-                    className="h-6 w-8 cursor-pointer border-0 bg-transparent p-0"
-                  />
-                </div>
-              </div>
-            </fieldset>
-
-            <div className="flex flex-wrap justify-between gap-2 pt-1">
-              <button
-                type="button"
-                className="clue-board-btn clue-board-btn--danger"
-                onClick={() => {
-                  void handleCutThread();
-                }}
-              >
-                {t("boardCutThread")}
-              </button>
-              <button
-                type="button"
-                className="clue-board-btn clue-board-btn--primary"
-                onClick={() => {
-                  void handleSaveThread();
-                }}
-              >
-                {t("boardSave")}
-              </button>
-            </div>
-          </aside>
+          <ClueBoardThreadPopover
+            labelDraft={threadLabelDraft}
+            threadColorDraft={threadColorDraft}
+            labelColorDraft={threadLabelColorDraft}
+            onLabelChange={setThreadLabelDraft}
+            onThreadColorChange={setThreadColorDraft}
+            onLabelColorChange={setThreadLabelColorDraft}
+            onSave={handleSaveThread}
+            onCut={handleCutThread}
+            onClose={() => setSelectedThread(null)}
+          />
         ) : null}
 
         <footer className="clue-board-status-bar">

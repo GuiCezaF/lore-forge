@@ -12,6 +12,7 @@ import {
 } from "@/app/components/app-ui";
 import { DiceIcon } from "@/app/components/dice-icon";
 import type { PlaySessionSummary, PlayState } from "@/lib/play-session-socket";
+import { PlayGmNotesEditor } from "./play-gm-notes-editor";
 import {
   formatSigned,
   getResourceStatus,
@@ -241,6 +242,7 @@ function EffectsEditor({
 }
 
 export function PlaySheetPanel({
+  variant = "panel",
   campaign,
   session,
   candidates,
@@ -262,6 +264,7 @@ export function PlaySheetPanel({
   onPublishClue,
   onDeliverClue,
 }: {
+  variant?: "panel" | "modal";
   campaign: PlayCampaign;
   session: PlaySessionSummary | null;
   candidates: SheetCandidate[];
@@ -293,6 +296,7 @@ export function PlaySheetPanel({
   onDeliverClue: (clueId: string, toCharacterId: string) => Promise<void>;
 }) {
   const t = useTranslations("playSession");
+  const isModal = variant === "modal";
   const headingId = useId();
   const modifiersId = useId();
   const isGm = campaign.viewerRole === "gm";
@@ -410,33 +414,37 @@ export function PlaySheetPanel({
         </p>
       ) : null}
 
-      <div className="play-panel__scroll space-y-4">
+      <div className={isModal ? "space-y-4" : "play-panel__scroll space-y-4"}>
         {candidates.length === 0 ? (
           <p className="text-sm text-muted">{t("sheetEmpty")}</p>
         ) : !selectedCharacterId || !character ? (
           <p className="text-sm text-muted">{t("sheetLoading")}</p>
         ) : (
-          <>
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-lg text-paper">
-                  {character.name}
-                </h3>
-                <StampBadge
-                  variant={character.kind === "npc" ? "danger" : "classified"}
-                >
-                  {character.kind === "npc"
-                    ? t("combatantNpc")
-                    : t("combatantPc")}
-                </StampBadge>
+          <div
+            className={
+              isModal ? "grid grid-cols-1 gap-6 lg:grid-cols-2" : "space-y-4"
+            }
+          >
+            <div className="space-y-4">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-lg text-paper">
+                    {character.name}
+                  </h3>
+                  <StampBadge
+                    variant={character.kind === "npc" ? "danger" : "classified"}
+                  >
+                    {character.kind === "npc"
+                      ? t("combatantNpc")
+                      : t("combatantPc")}
+                  </StampBadge>
+                </div>
+                {character.concept ? (
+                  <p className="text-xs text-muted">{character.concept}</p>
+                ) : null}
               </div>
-              {character.concept ? (
-                <p className="text-xs text-muted">{character.concept}</p>
-              ) : null}
-            </div>
 
-            {playState ? (
-              <>
+              {playState ? (
                 <div className="grid gap-2 sm:grid-cols-1">
                   {(
                     [
@@ -481,452 +489,466 @@ export function PlaySheetPanel({
                     />
                   ))}
                 </div>
-
-                <EffectsEditor
-                  key={`${character.id}:${playState.updatedAt}`}
-                  characterId={character.id}
-                  conditions={playState.conditions}
-                  temporaryEffects={playState.temporaryEffects}
-                  canEdit={canEditState}
-                  onUpdateState={onUpdateState}
-                />
-
-                {isGm ? (
-                  <section className="space-y-1 border border-rule bg-ink/70 p-3">
-                    <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                      {t("gmPrivateNotes")}
-                    </h4>
-                    <p className="whitespace-pre-wrap text-xs text-paper">
-                      {playState.gmNotes || "—"}
-                    </p>
-                  </section>
-                ) : null}
-              </>
-            ) : (
-              <p className="text-sm text-muted">{t("sheetLoading")}</p>
-            )}
-
-            <section className="space-y-2" aria-labelledby={modifiersId}>
-              <h4
-                id={modifiersId}
-                className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted"
-              >
-                {t("rollModifiersTitle")}
-              </h4>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div className="space-y-1 text-[0.7rem] text-muted">
-                  <span>{t("bonusDice")}</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
-                      aria-label={`- ${t("bonusDice")}`}
-                      onClick={() =>
-                        setBonusDice((current) => Math.max(0, current - 1))
-                      }
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      aria-label={t("bonusDice")}
-                      className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
-                      value={bonusDice}
-                      min={0}
-                      onChange={(event) =>
-                        setBonusDice(
-                          Math.max(0, Number(event.target.value) || 0),
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
-                      aria-label={`+ ${t("bonusDice")}`}
-                      onClick={() => setBonusDice((current) => current + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1 text-[0.7rem] text-muted">
-                  <span>{t("penaltyDice")}</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
-                      aria-label={`- ${t("penaltyDice")}`}
-                      onClick={() =>
-                        setPenaltyDice((current) => Math.max(0, current - 1))
-                      }
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      aria-label={t("penaltyDice")}
-                      className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
-                      value={penaltyDice}
-                      min={0}
-                      onChange={(event) =>
-                        setPenaltyDice(
-                          Math.max(0, Number(event.target.value) || 0),
-                        )
-                      }
-                    />
-                    <button
-                      type="button"
-                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
-                      aria-label={`+ ${t("penaltyDice")}`}
-                      onClick={() => setPenaltyDice((current) => current + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-1 text-[0.7rem] text-muted">
-                  <span>{t("flatModifier")}</span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
-                      aria-label={`- ${t("flatModifier")}`}
-                      onClick={() => setFlatModifier((current) => current - 1)}
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      aria-label={t("flatModifier")}
-                      className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
-                      value={flatModifier}
-                      onChange={(event) =>
-                        setFlatModifier(Number(event.target.value) || 0)
-                      }
-                    />
-                    <button
-                      type="button"
-                      className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
-                      aria-label={`+ ${t("flatModifier")}`}
-                      onClick={() => setFlatModifier((current) => current + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            <section className="space-y-2">
-              <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                {t("attributesTitle")}
-              </h4>
-              <div className="grid grid-cols-2 gap-2">
-                {ATTRIBUTE_DEFINITIONS.map((attribute) => {
-                  const label = t(attribute.labelKey);
-                  return (
-                    <button
-                      key={attribute.key}
-                      type="button"
-                      aria-label={t("rollAttribute", { name: label })}
-                      className={`${secondaryButtonClassName} min-h-11 justify-between`}
-                      disabled={!canRoll}
-                      onClick={() =>
-                        handleRoll({
-                          mode: "attribute",
-                          attribute: attribute.key,
-                        })
-                      }
-                    >
-                      <span className="inline-flex items-center gap-1.5">
-                        <DiceIcon sides={20} size="sm" />
-                        <span>{label}</span>
-                      </span>
-                      <span className="font-mono text-paper">
-                        {formatSigned(character.attributes[attribute.key])}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="space-y-2">
-              <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                {t("skillsTitle")}
-              </h4>
-              {character.skills.length === 0 ? (
-                <p className="text-xs text-muted">—</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
-                  {character.skills.map((skill) => (
-                    <button
-                      key={skill.name}
-                      type="button"
-                      aria-label={t("rollSkill", { name: skill.name })}
-                      className={`${secondaryButtonClassName} min-h-11 gap-1.5`}
-                      disabled={!canRoll}
-                      onClick={() =>
-                        handleRoll({
-                          mode: "skill",
-                          skillSlug: resolveSkillSlug(skill.name),
-                        })
-                      }
-                    >
-                      <DiceIcon sides={20} size="sm" />
-                      <span>{skill.name}</span>
-                    </button>
-                  ))}
-                </div>
+                <p className="text-sm text-muted">{t("sheetLoading")}</p>
               )}
-            </section>
 
-            {playState ? (
+              <section className="space-y-2" aria-labelledby={modifiersId}>
+                <h4
+                  id={modifiersId}
+                  className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted"
+                >
+                  {t("rollModifiersTitle")}
+                </h4>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="space-y-1 text-[0.7rem] text-muted">
+                    <span>{t("bonusDice")}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                        aria-label={`- ${t("bonusDice")}`}
+                        onClick={() =>
+                          setBonusDice((current) => Math.max(0, current - 1))
+                        }
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        aria-label={t("bonusDice")}
+                        className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
+                        value={bonusDice}
+                        min={0}
+                        onChange={(event) =>
+                          setBonusDice(
+                            Math.max(0, Number(event.target.value) || 0),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                        aria-label={`+ ${t("bonusDice")}`}
+                        onClick={() => setBonusDice((current) => current + 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-1 text-[0.7rem] text-muted">
+                    <span>{t("penaltyDice")}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                        aria-label={`- ${t("penaltyDice")}`}
+                        onClick={() =>
+                          setPenaltyDice((current) => Math.max(0, current - 1))
+                        }
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        aria-label={t("penaltyDice")}
+                        className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
+                        value={penaltyDice}
+                        min={0}
+                        onChange={(event) =>
+                          setPenaltyDice(
+                            Math.max(0, Number(event.target.value) || 0),
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                        aria-label={`+ ${t("penaltyDice")}`}
+                        onClick={() => setPenaltyDice((current) => current + 1)}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="space-y-1 text-[0.7rem] text-muted">
+                    <span>{t("flatModifier")}</span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                        aria-label={`- ${t("flatModifier")}`}
+                        onClick={() =>
+                          setFlatModifier((current) => current - 1)
+                        }
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        aria-label={t("flatModifier")}
+                        className={`${inputClassName} min-w-0 flex-1 py-1.5 text-center`}
+                        value={flatModifier}
+                        onChange={(event) =>
+                          setFlatModifier(Number(event.target.value) || 0)
+                        }
+                      />
+                      <button
+                        type="button"
+                        className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+                        aria-label={`+ ${t("flatModifier")}`}
+                        onClick={() =>
+                          setFlatModifier((current) => current + 1)
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               <section className="space-y-2">
                 <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                  {t("ritualsTitle")}
+                  {t("attributesTitle")}
                 </h4>
-                {playState.rituals.length === 0 ? (
-                  <p className="text-xs text-muted">—</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {playState.rituals.map((ritual) => (
-                      <li
-                        key={ritual.slug}
-                        className="flex items-center justify-between gap-2 border border-rule/70 bg-ink/60 px-2.5 py-1.5 text-xs"
-                      >
-                        <span className="text-paper">
-                          {ritual.name}{" "}
-                          <span className="font-mono text-muted">
-                            {ritual.rank}/{ritual.maxRank}
-                          </span>
-                        </span>
-                        {canManageRituals ? (
-                          <button
-                            type="button"
-                            className={secondaryButtonClassName}
-                            aria-label={`${t("ritualRemove")} ${ritual.name}`}
-                            onClick={() => {
-                              void onDeleteRitual(character.id, ritual.slug);
-                            }}
-                          >
-                            {t("ritualRemove")}
-                          </button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {canManageRituals && availableRituals.length > 0 ? (
-                  <div className="flex flex-wrap items-end gap-2">
-                    <label className="min-w-0 flex-1 space-y-1 text-[0.7rem] text-muted">
-                      <span>{t("ritualSelect")}</span>
-                      <select
-                        aria-label={t("ritualSelect")}
-                        className={`${selectClassName} py-1.5 text-xs`}
-                        value={selectedRitualSlug}
-                        onChange={(event) =>
-                          setSelectedRitual({
-                            characterId: character.id,
-                            slug: event.target.value,
+                <div className="grid grid-cols-2 gap-2">
+                  {ATTRIBUTE_DEFINITIONS.map((attribute) => {
+                    const label = t(attribute.labelKey);
+                    return (
+                      <button
+                        key={attribute.key}
+                        type="button"
+                        aria-label={t("rollAttribute", { name: label })}
+                        className={`${secondaryButtonClassName} min-h-11 justify-between`}
+                        disabled={!canRoll}
+                        onClick={() =>
+                          handleRoll({
+                            mode: "attribute",
+                            attribute: attribute.key,
                           })
                         }
                       >
-                        <option value="">—</option>
-                        {availableRituals.map((ritual) => (
-                          <option key={ritual.slug} value={ritual.slug}>
-                            {ritual.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      className={secondaryButtonClassName}
-                      disabled={!selectedRitualSlug}
-                      onClick={() => {
-                        if (!selectedRitualSlug) {
-                          return;
-                        }
-                        void onPutRitual(character.id, selectedRitualSlug, 1);
-                        setSelectedRitual({
-                          characterId: character.id,
-                          slug: "",
-                        });
-                      }}
-                    >
-                      {t("ritualAdd")}
-                    </button>
-                  </div>
-                ) : null}
-              </section>
-            ) : null}
-
-            {inventory ? (
-              <section className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                    {t("inventoryTitle")}
-                  </h4>
-                  <span className="font-mono text-[0.68rem] text-muted">
-                    {t("inventoryLoad", {
-                      used: inventory.load.used,
-                      capacity: inventory.load.capacity,
-                    })}
-                  </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <DiceIcon sides={20} size="sm" />
+                          <span>{label}</span>
+                        </span>
+                        <span className="font-mono text-paper">
+                          {formatSigned(character.attributes[attribute.key])}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                {inventory.items.length === 0 ? (
-                  <p className="text-xs text-muted">{t("inventoryEmpty")}</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {inventory.items.map((item) => (
-                      <li
-                        key={item.id}
-                        className="border border-rule/70 bg-ink/60 px-2.5 py-1.5 text-xs"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-paper">
-                            {item.name} ×{item.quantity}
-                          </span>
-                          {item.isEquipped ? (
-                            <StampBadge variant="classified">
-                              {t("equippedLabel")}
-                            </StampBadge>
-                          ) : null}
-                        </div>
-                        {item.visibleNotes ? (
-                          <p className="mt-1 text-muted">{item.visibleNotes}</p>
-                        ) : null}
-                        {isGm && item.gmNotes ? (
-                          <p className="mt-1 border-l-2 border-blood pl-2 text-blood">
-                            {t("gmNotes")}: {item.gmNotes}
-                          </p>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              </section>
 
-                <h4 className="pt-1 font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                  {t("cluesTitle")}
+              <section className="space-y-2">
+                <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
+                  {t("skillsTitle")}
                 </h4>
-                {inventory.clues.length === 0 ? (
-                  <p className="text-xs text-muted">{t("cluesEmpty")}</p>
+                {character.skills.length === 0 ? (
+                  <p className="text-xs text-muted">—</p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {inventory.clues.map((clue) => {
-                      const title = clue.title || t("clueNamedFallback");
-                      const isPublished = publishedClueIds.includes(clue.id);
-                      return (
+                  <div className="flex flex-wrap gap-2">
+                    {character.skills.map((skill) => (
+                      <button
+                        key={skill.name}
+                        type="button"
+                        aria-label={t("rollSkill", { name: skill.name })}
+                        className={`${secondaryButtonClassName} min-h-11 gap-1.5`}
+                        disabled={!canRoll}
+                        onClick={() =>
+                          handleRoll({
+                            mode: "skill",
+                            skillSlug: resolveSkillSlug(skill.name),
+                          })
+                        }
+                      >
+                        <DiceIcon sides={20} size="sm" />
+                        <span>{skill.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="space-y-4">
+              {playState ? (
+                <>
+                  <EffectsEditor
+                    key={`${character.id}:${playState.updatedAt}`}
+                    characterId={character.id}
+                    conditions={playState.conditions}
+                    temporaryEffects={playState.temporaryEffects}
+                    canEdit={canEditState}
+                    onUpdateState={onUpdateState}
+                  />
+
+                  {isGm ? (
+                    <PlayGmNotesEditor
+                      key={character.id}
+                      characterId={character.id}
+                      gmNotes={playState.gmNotes}
+                      onUpdateState={onUpdateState}
+                    />
+                  ) : null}
+                </>
+              ) : null}
+
+              {playState ? (
+                <section className="space-y-2">
+                  <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
+                    {t("ritualsTitle")}
+                  </h4>
+                  {playState.rituals.length === 0 ? (
+                    <p className="text-xs text-muted">—</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {playState.rituals.map((ritual) => (
                         <li
-                          key={clue.id}
-                          className="space-y-2 border border-rule/70 bg-ink/60 px-2.5 py-2 text-xs"
+                          key={ritual.slug}
+                          className="flex items-center justify-between gap-2 border border-rule/70 bg-ink/60 px-2.5 py-1.5 text-xs"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-paper">{title}</span>
-                            <span className="font-mono text-[0.65rem] uppercase text-muted">
-                              {clue.kind === "image"
-                                ? t("clueKindImage")
-                                : t("clueKindText")}
+                          <span className="text-paper">
+                            {ritual.name}{" "}
+                            <span className="font-mono text-muted">
+                              {ritual.rank}/{ritual.maxRank}
                             </span>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
+                          </span>
+                          {canManageRituals ? (
                             <button
                               type="button"
                               className={secondaryButtonClassName}
-                              aria-label={t("clueOpen", { title })}
-                              onClick={() =>
-                                onOpenClue({
-                                  source: "inventory",
-                                  characterId: character.id,
-                                  clueId: clue.id,
-                                  fallbackTitle: title,
-                                })
-                              }
+                              aria-label={`${t("ritualRemove")} ${ritual.name}`}
+                              onClick={() => {
+                                void onDeleteRitual(character.id, ritual.slug);
+                              }}
                             >
-                              {t("openClueButton")}
+                              {t("ritualRemove")}
                             </button>
-                            {isPublished ? (
-                              <span className="inline-flex items-center text-[0.7rem] text-muted">
-                                {t("publishedClue")}
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {canManageRituals && availableRituals.length > 0 ? (
+                    <div className="flex flex-wrap items-end gap-2">
+                      <label className="min-w-0 flex-1 space-y-1 text-[0.7rem] text-muted">
+                        <span>{t("ritualSelect")}</span>
+                        <select
+                          aria-label={t("ritualSelect")}
+                          className={`${selectClassName} py-1.5 text-xs`}
+                          value={selectedRitualSlug}
+                          onChange={(event) =>
+                            setSelectedRitual({
+                              characterId: character.id,
+                              slug: event.target.value,
+                            })
+                          }
+                        >
+                          <option value="">—</option>
+                          {availableRituals.map((ritual) => (
+                            <option key={ritual.slug} value={ritual.slug}>
+                              {ritual.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className={secondaryButtonClassName}
+                        disabled={!selectedRitualSlug}
+                        onClick={() => {
+                          if (!selectedRitualSlug) {
+                            return;
+                          }
+                          void onPutRitual(character.id, selectedRitualSlug, 1);
+                          setSelectedRitual({
+                            characterId: character.id,
+                            slug: "",
+                          });
+                        }}
+                      >
+                        {t("ritualAdd")}
+                      </button>
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
+              {inventory ? (
+                <section className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
+                      {t("inventoryTitle")}
+                    </h4>
+                    <span className="font-mono text-[0.68rem] text-muted">
+                      {t("inventoryLoad", {
+                        used: inventory.load.used,
+                        capacity: inventory.load.capacity,
+                      })}
+                    </span>
+                  </div>
+                  {inventory.items.length === 0 ? (
+                    <p className="text-xs text-muted">{t("inventoryEmpty")}</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {inventory.items.map((item) => (
+                        <li
+                          key={item.id}
+                          className="border border-rule/70 bg-ink/60 px-2.5 py-1.5 text-xs"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-paper">
+                              {item.name} ×{item.quantity}
+                            </span>
+                            {item.isEquipped ? (
+                              <StampBadge variant="classified">
+                                {t("equippedLabel")}
+                              </StampBadge>
+                            ) : null}
+                          </div>
+                          {item.visibleNotes ? (
+                            <p className="mt-1 text-muted">
+                              {item.visibleNotes}
+                            </p>
+                          ) : null}
+                          {isGm && item.gmNotes ? (
+                            <p className="mt-1 border-l-2 border-blood pl-2 text-blood">
+                              {t("gmNotes")}: {item.gmNotes}
+                            </p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <h4 className="pt-1 font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
+                    {t("cluesTitle")}
+                  </h4>
+                  {inventory.clues.length === 0 ? (
+                    <p className="text-xs text-muted">{t("cluesEmpty")}</p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {inventory.clues.map((clue) => {
+                        const title = clue.title || t("clueNamedFallback");
+                        const isPublished = publishedClueIds.includes(clue.id);
+                        return (
+                          <li
+                            key={clue.id}
+                            className="space-y-2 border border-rule/70 bg-ink/60 px-2.5 py-2 text-xs"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-paper">{title}</span>
+                              <span className="font-mono text-[0.65rem] uppercase text-muted">
+                                {clue.kind === "image"
+                                  ? t("clueKindImage")
+                                  : t("clueKindText")}
                               </span>
-                            ) : (
+                            </div>
+                            <div className="flex flex-wrap gap-2">
                               <button
                                 type="button"
                                 className={secondaryButtonClassName}
-                                onClick={() => {
-                                  void onPublishClue(clue.id);
-                                }}
+                                aria-label={t("clueOpen", { title })}
+                                onClick={() =>
+                                  onOpenClue({
+                                    source: "inventory",
+                                    characterId: character.id,
+                                    clueId: clue.id,
+                                    fallbackTitle: title,
+                                  })
+                                }
                               >
-                                {t("publishClue")}
+                                {t("openClueButton")}
                               </button>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
-            ) : null}
-
-            {isGm ? (
-              <section className="space-y-2 border-t border-rule/70 pt-3">
-                <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                  {t("deliverTitle")}
-                </h4>
-                {deliverableClues.length === 0 ? (
-                  <p className="text-xs text-muted">{t("noCluesToDeliver")}</p>
-                ) : deliverableCharacters.length === 0 ? (
-                  <p className="text-xs text-muted">
-                    {t("noCharactersToDeliver")}
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    <select
-                      aria-label={t("deliverClueLabel")}
-                      className={`${selectClassName} py-1.5 text-xs`}
-                      value={effectiveDeliverClueId}
-                      onChange={(event) => setDeliverClueId(event.target.value)}
-                    >
-                      {deliverableClues.map((clue) => (
-                        <option key={clue.id} value={clue.id}>
-                          {clue.gmLabel}
-                          {clue.title ? ` — ${clue.title}` : ""}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      aria-label={t("deliverCharacterLabel")}
-                      className={`${selectClassName} py-1.5 text-xs`}
-                      value={effectiveDeliverCharacterId}
-                      onChange={(event) =>
-                        setDeliverCharacterId(event.target.value)
-                      }
-                    >
-                      {deliverableCharacters.map((candidate) => (
-                        <option key={candidate.id} value={candidate.id}>
-                          {candidate.name}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className={primaryButtonClassName}
-                      onClick={() => {
-                        void onDeliverClue(
-                          effectiveDeliverClueId,
-                          effectiveDeliverCharacterId,
+                              {isPublished ? (
+                                <span className="inline-flex items-center text-[0.7rem] text-muted">
+                                  {t("publishedClue")}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className={secondaryButtonClassName}
+                                  onClick={() => {
+                                    void onPublishClue(clue.id);
+                                  }}
+                                >
+                                  {t("publishClue")}
+                                </button>
+                              )}
+                            </div>
+                          </li>
                         );
-                      }}
-                    >
-                      {t("deliverSubmit")}
-                    </button>
-                  </div>
-                )}
-              </section>
-            ) : null}
-          </>
+                      })}
+                    </ul>
+                  )}
+                </section>
+              ) : null}
+
+              {isGm ? (
+                <section className="space-y-2 border-t border-rule/70 pt-3">
+                  <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
+                    {t("deliverTitle")}
+                  </h4>
+                  {deliverableClues.length === 0 ? (
+                    <p className="text-xs text-muted">
+                      {t("noCluesToDeliver")}
+                    </p>
+                  ) : deliverableCharacters.length === 0 ? (
+                    <p className="text-xs text-muted">
+                      {t("noCharactersToDeliver")}
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      <select
+                        aria-label={t("deliverClueLabel")}
+                        className={`${selectClassName} py-1.5 text-xs`}
+                        value={effectiveDeliverClueId}
+                        onChange={(event) =>
+                          setDeliverClueId(event.target.value)
+                        }
+                      >
+                        {deliverableClues.map((clue) => (
+                          <option key={clue.id} value={clue.id}>
+                            {clue.gmLabel}
+                            {clue.title ? ` — ${clue.title}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={t("deliverCharacterLabel")}
+                        className={`${selectClassName} py-1.5 text-xs`}
+                        value={effectiveDeliverCharacterId}
+                        onChange={(event) =>
+                          setDeliverCharacterId(event.target.value)
+                        }
+                      >
+                        {deliverableCharacters.map((candidate) => (
+                          <option key={candidate.id} value={candidate.id}>
+                            {candidate.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className={primaryButtonClassName}
+                        onClick={() => {
+                          void onDeliverClue(
+                            effectiveDeliverClueId,
+                            effectiveDeliverCharacterId,
+                          );
+                        }}
+                      >
+                        {t("deliverSubmit")}
+                      </button>
+                    </div>
+                  )}
+                </section>
+              ) : null}
+            </div>
+          </div>
         )}
       </div>
     </section>
