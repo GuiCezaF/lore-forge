@@ -1,9 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { CampaignClueKind, CampaignClueStyle } from '../database/schema';
+import { PatentLimitsSummaryDto } from '../characters/patent.dto';
 
 export class CampaignInventoryEntryDto {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
+  @ApiProperty({ minimum: 0, maximum: 4, type: 'integer' })
+  category!: number;
   @ApiProperty() quantity!: number;
   @ApiProperty() spacePerUnit!: number;
   @ApiProperty() totalSpace!: number;
@@ -21,6 +24,8 @@ export class CampaignInventoryDto {
     excess: number;
     isOverloaded: boolean;
   };
+  @ApiProperty({ type: PatentLimitsSummaryDto })
+  patent!: PatentLimitsSummaryDto;
   @ApiProperty({ type: CampaignInventoryEntryDto, isArray: true })
   items!: CampaignInventoryEntryDto[];
   @ApiProperty({ type: Object, isArray: true })
@@ -51,6 +56,8 @@ export class CreateCampaignInventoryDto {
   @ApiPropertyOptional() sourceItemId?: string;
   @ApiPropertyOptional() name?: string;
   @ApiPropertyOptional() spacePerUnit?: number;
+  @ApiPropertyOptional({ minimum: 0, maximum: 4, type: 'integer' })
+  category?: number;
   @ApiProperty() quantity!: number;
   @ApiProperty() isEquipped!: boolean;
   @ApiPropertyOptional({ nullable: true }) visibleNotes?: string | null;
@@ -60,6 +67,8 @@ export class CreateCampaignInventoryDto {
 export class UpdateCampaignInventoryDto {
   @ApiPropertyOptional() quantity?: number;
   @ApiPropertyOptional() spacePerUnit?: number;
+  @ApiPropertyOptional({ minimum: 0, maximum: 4, type: 'integer' })
+  category?: number;
   @ApiPropertyOptional() isEquipped?: boolean;
   @ApiPropertyOptional({ nullable: true }) visibleNotes?: string | null;
   @ApiPropertyOptional({ nullable: true }) gmNotes?: string | null;

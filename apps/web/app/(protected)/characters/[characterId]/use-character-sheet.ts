@@ -62,20 +62,20 @@ export function useCharacterSheet(id: string) {
       if (stateResponse.ok) {
         setPlayState((await stateResponse.json()) as PlayState);
       }
-      if (sheet.kind === "pc" && sheet.permissions.canViewCampaignState) {
-        const inventoryResponse = await apiFetch(
-          `${apiUrl}/characters/${id}/inventory`,
-        );
-        if (inventoryResponse.ok) {
-          setInventory((await inventoryResponse.json()) as CampaignInventory);
-        } else if ([401, 403, 404].includes(inventoryResponse.status)) {
-          setInventory(null);
-        }
-      } else {
+    } else {
+      setPlayState(null);
+    }
+    if (sheet.kind === "pc") {
+      const inventoryResponse = await apiFetch(
+        `${apiUrl}/characters/${id}/inventory`,
+      );
+      if (inventoryResponse.ok) {
+        setInventory((await inventoryResponse.json()) as CampaignInventory);
+      } else if ([401, 403, 404].includes(inventoryResponse.status)) {
         setInventory(null);
       }
     } else {
-      setPlayState(null);
+      setInventory(null);
     }
   }, [apiUrl, id, t]);
 
@@ -248,6 +248,10 @@ export function useCharacterSheet(id: string) {
     updateDraft((current) => ({ ...current, imageAssetId: asset.id }));
   }
 
+  function removePortrait() {
+    updateDraft((current) => ({ ...current, imageAssetId: null }));
+  }
+
   function queuePlayStateUpdate(patch: Record<string, string | number>) {
     const version = ++playStateVersion.current;
     const snapshot = playState;
@@ -336,6 +340,7 @@ export function useCharacterSheet(id: string) {
     publish,
     updateDraft,
     uploadPortrait,
+    removePortrait,
     queuePlayStateUpdate,
     putRitual,
     removeRitual,

@@ -173,6 +173,9 @@ export class MonsterThreatDataDto implements MonsterThreatData {
   @ApiProperty({ enum: MONSTER_ELEMENTS })
   element!: MonsterElement;
 
+  @ApiPropertyOptional({ enum: MONSTER_ELEMENTS, isArray: true })
+  secondaryElements!: MonsterElement[];
+
   @ApiProperty({
     minLength: MONSTER_LIMITS.creatureTypeMin,
     maxLength: MONSTER_LIMITS.creatureTypeMax,

@@ -1,7 +1,8 @@
 "use client";
 
-import Image from "next/image";
+import { useState } from "react";
 import type { useTranslations } from "next-intl";
+import { AttributeStepper } from "@/app/components/attribute-stepper";
 import {
   fieldCaptionClassName,
   fieldLabelClassName,
@@ -10,6 +11,13 @@ import {
   surfaceClassName,
   textareaClassName,
 } from "@/app/components/app-ui";
+import {
+  getAttributeBudget,
+  getAttributeCap,
+  getAttributeSpent,
+  getNexOptions,
+  normalizeAttributes,
+} from "@/lib/character-creation";
 import {
   attributeKeys,
   type Character,
@@ -25,115 +33,168 @@ export function SheetTab({
   rules,
   paths,
   onUpdate,
-  onUpload,
   t,
-  apiUrl,
 }: {
   character: Character | EditDraft;
   draft: EditDraft | null;
   rules: RulesCatalog | null;
   paths: Array<{ slug: string; name: string }>;
   onUpdate: (update: (current: EditDraft) => EditDraft) => void;
-  onUpload: (file: File) => Promise<void>;
   t: ReturnType<typeof useTranslations>;
-  apiUrl: string;
 }) {
   const editable = draft !== null;
+  const [attributeError, setAttributeError] = useState<string | null>(null);
+  const [attributeErrorField, setAttributeErrorField] = useState<
+    (typeof attributeKeys)[number] | "attributes" | null
+  >(null);
+  const nexOptions = getNexOptions(rules?.nex);
+  const attributeBudget = getAttributeBudget(character.nex);
+  const attributeCap = getAttributeCap(character.nex);
+  const attributeSpent = getAttributeSpent(character.attributes);
+  const attributeAvailable = attributeBudget - attributeSpent;
   const set = (key: keyof EditDraft, value: string | number | null) =>
     onUpdate((current) => ({ ...current, [key]: value }));
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-      <section className={`${surfaceClassName} p-5`}>
-        {character.imageAssetId ? (
-          <Image
-            src={`${apiUrl}/media/${character.imageAssetId}/file`}
-            alt={t("portrait")}
-            width={220}
-            height={176}
-            unoptimized
-            className="h-44 w-full rounded-sm object-cover"
-          />
-        ) : (
-          <div className="grid h-44 place-items-center rounded-sm border border-rule bg-dossier text-sm text-muted">
-            {t("portrait")}
-          </div>
-        )}
-        {editable ? (
-          <label className="mt-3 block space-y-2">
-            <span className={fieldCaptionClassName}>{t("portrait")}</span>
-            <input
-              className="block w-full text-xs text-paper"
-              type="file"
-              accept="image/*"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void onUpload(file);
-              }}
-            />
-          </label>
-        ) : null}
-      </section>
+  function handleAttributeChange(
+    key: (typeof attributeKeys)[number],
+    nextValue: number,
+  ) {
+    const currentValue = character.attributes[key];
+    if (
+      !Number.isInteger(nextValue) ||
+      nextValue < 0 ||
+      nextValue > attributeCap
+    ) {
+      setAttributeError(
+        t("attributeCapError", {
+          attribute: t(`attribute.${key}`),
+          cap: attributeCap,
+        }),
+      );
+      setAttributeErrorField(key);
+      return;
+    }
+    const nextAttributes = { ...character.attributes, [key]: nextValue };
+    const nextSpent = getAttributeSpent(nextAttributes);
+    if (nextValue > currentValue && nextSpent > attributeBudget) {
+      setAttributeError(
+        t("attributeBudgetError", {
+          attribute: t(`attribute.${key}`),
+          budget: attributeBudget,
+        }),
+      );
+      setAttributeErrorField(key);
+      return;
+    }
+    setAttributeError(null);
+    setAttributeErrorField(null);
+    onUpdate((current) => ({
+      ...current,
+      attributes: { ...current.attributes, [key]: nextValue },
+    }));
+  }
 
-      <section className={`${surfaceClassName} space-y-4 p-5`}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field
-            label={t("name")}
-            value={character.name}
-            editable={editable}
-            onChange={(value) => set("name", value)}
-          />
-          <SelectField
-            label={t("origin")}
-            value={character.origin ?? ""}
-            editable={editable}
-            options={rules?.origins ?? []}
-            onChange={(value) => set("origin", value || null)}
-          />
-          <SelectField
-            label={t("class")}
-            value={character.characterClass ?? ""}
-            editable={editable}
-            options={rules?.classes ?? []}
-            onChange={(value) => set("characterClass", value || null)}
-          />
-          <SelectField
-            label={t("path")}
-            value={character.path ?? ""}
-            editable={editable}
-            options={paths}
-            onChange={(value) => set("path", value || null)}
-          />
-          <Field
-            label={t("nex")}
-            value={String(character.nex)}
-            editable={editable}
-            type="number"
-            onChange={(value) => set("nex", Number(value))}
-          />
+  function handleNexChange(nextNex: number) {
+    const normalized = normalizeAttributes(character.attributes, nextNex);
+    const didNormalize = attributeKeys.some(
+      (key) => normalized[key] !== character.attributes[key],
+    );
+    setAttributeError(
+      didNormalize ? t("attributesNormalized", { nex: nextNex }) : null,
+    );
+    setAttributeErrorField(didNormalize ? "attributes" : null);
+    onUpdate((current) => ({
+      ...current,
+      nex: nextNex,
+      attributes: normalized,
+    }));
+  }
+
+  return (
+    <section className={`${surfaceClassName} space-y-5 p-5`}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field
+          label={t("name")}
+          value={character.name}
+          editable={editable}
+          onChange={(value) => set("name", value)}
+        />
+        <SelectField
+          label={t("origin")}
+          value={character.origin ?? ""}
+          editable={editable}
+          options={rules?.origins ?? []}
+          onChange={(value) => set("origin", value || null)}
+        />
+        <SelectField
+          label={t("class")}
+          value={character.characterClass ?? ""}
+          editable={editable}
+          options={rules?.classes ?? []}
+          onChange={(value) => set("characterClass", value || null)}
+        />
+        <SelectField
+          label={t("path")}
+          value={character.path ?? ""}
+          editable={editable}
+          options={paths}
+          onChange={(value) => set("path", value || null)}
+        />
+        <SelectField
+          label={t("nex")}
+          value={String(character.nex)}
+          editable={editable}
+          options={nexOptions.map((option) => ({
+            slug: String(option),
+            name: `${option}%`,
+          }))}
+          onChange={(value) => handleNexChange(Number(value))}
+        />
+      </div>
+      <div className="space-y-3 border-t border-[#b5a79e] pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold text-paper">
+            {t("attributes")}
+          </h2>
+          {editable ? (
+            <p className="font-mono text-xs text-[#4f4144]">
+              {t("attributeHelp", {
+                spent: attributeSpent,
+                budget: attributeBudget,
+                available: Math.max(0, attributeAvailable),
+                cap: attributeCap,
+              })}
+            </p>
+          ) : null}
         </div>
-        <h2 className="font-display text-xl font-semibold text-paper">
-          {t("attributes")}
-        </h2>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {editable && attributeError ? (
+          <p
+            role="alert"
+            className="rounded-sm border border-[#9d1d2b] bg-[#f8ecee] px-3 py-2 text-xs font-semibold text-[#7a1622]"
+          >
+            {attributeError}
+          </p>
+        ) : null}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
           {attributeKeys.map((key) => (
-            <Field
+            <AttributeStepper
               key={key}
               label={t(`attribute.${key}`)}
-              value={String(character.attributes[key])}
-              editable={editable}
-              type="number"
-              onChange={(value) =>
-                onUpdate((current) => ({
-                  ...current,
-                  attributes: { ...current.attributes, [key]: Number(value) },
-                }))
+              value={character.attributes[key]}
+              min={0}
+              max={attributeCap}
+              disableIncrement={
+                character.attributes[key] >= attributeCap ||
+                attributeAvailable <= 0
               }
+              hasError={attributeErrorField === key}
+              editable={editable}
+              onChange={(nextValue) => handleAttributeChange(key, nextValue)}
             />
           ))}
         </div>
-      </section>
-    </div>
+      </div>
+    </section>
   );
 }
 
@@ -289,15 +350,17 @@ export function DescriptionTab({
   character,
   draft,
   onUpdate,
+  showPlayerNotes = true,
   t,
 }: {
   character: Character | EditDraft;
   draft: EditDraft | null;
   onUpdate: (update: (current: EditDraft) => EditDraft) => void;
+  showPlayerNotes?: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const editable = draft !== null;
-  const fields: Array<[keyof EditDraft, string, boolean]> = [
+  const allFields: Array<[keyof EditDraft, string, boolean]> = [
     ["concept", t("concept"), false],
     ["gender", "Gênero", false],
     ["age", "Idade", false],
@@ -307,6 +370,9 @@ export function DescriptionTab({
     ["objective", "Objetivo", true],
     ["playerNotes", "Notas do jogador", true],
   ];
+  const fields = showPlayerNotes
+    ? allFields
+    : allFields.filter(([key]) => key !== "playerNotes");
   return (
     <section className={`${surfaceClassName} grid gap-4 p-5 sm:grid-cols-2`}>
       {fields.map(([key, label, multiline]) => (
@@ -356,22 +422,30 @@ function Field({
   editable,
   onChange,
   type = "text",
+  compactLabel = false,
 }: {
   label: string;
   value: string;
   editable: boolean;
   onChange: (value: string) => void;
   type?: string;
+  compactLabel?: boolean;
 }) {
   return (
-    <label className={fieldLabelClassName}>
-      <span className={fieldCaptionClassName}>{label}</span>
+    <label
+      className={`${fieldLabelClassName} flex h-full min-w-0 flex-col justify-between gap-1.5`}
+    >
+      <span
+        className={`${fieldCaptionClassName} ${compactLabel ? "whitespace-nowrap tracking-[0.06em]" : ""}`}
+      >
+        {label}
+      </span>
       <input
         type={type}
         value={value}
         readOnly={!editable}
         onChange={(event) => onChange(event.target.value)}
-        className={inputClassName}
+        className={`${inputClassName} min-w-0`}
       />
     </label>
   );
@@ -391,13 +465,15 @@ function SelectField({
   onChange: (value: string) => void;
 }) {
   return (
-    <label className={fieldLabelClassName}>
+    <label
+      className={`${fieldLabelClassName} flex h-full min-w-0 flex-col justify-between gap-1.5`}
+    >
       <span className={fieldCaptionClassName}>{label}</span>
       <select
         value={value}
         disabled={!editable}
         onChange={(event) => onChange(event.target.value)}
-        className={selectClassName}
+        className={`${selectClassName} min-w-0`}
       >
         <option value="">—</option>
         {options.map((option) => (

@@ -21,6 +21,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   if (contentType) {
     headers.set("content-type", contentType);
   }
+  const ifNoneMatch = request.headers.get("if-none-match");
+  if (ifNoneMatch) {
+    headers.set("if-none-match", ifNoneMatch);
+  }
 
   const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
   const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
@@ -51,9 +55,28 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
   const apiResponse = await fetch(targetUrl, init);
   const responseHeaders = new Headers();
-  const responseContentType = apiResponse.headers.get("content-type");
-  if (responseContentType) {
-    responseHeaders.set("content-type", responseContentType);
+  for (const headerName of [
+    "content-type",
+    "content-length",
+    "cache-control",
+    "vary",
+    "etag",
+  ]) {
+    const headerValue = apiResponse.headers.get(headerName);
+    if (headerValue) {
+      responseHeaders.set(headerName, headerValue);
+    }
+  }
+  if (
+    targetPath.endsWith("/image") &&
+    !targetPath.startsWith("spectator-access/")
+  ) {
+    if (!responseHeaders.has("cache-control")) {
+      responseHeaders.set("cache-control", "private, no-cache");
+    }
+    if (!responseHeaders.has("vary")) {
+      responseHeaders.set("vary", "Cookie, Authorization");
+    }
   }
   if (targetPath.startsWith("spectator-access/")) {
     responseHeaders.set("cache-control", "no-store");
@@ -61,7 +84,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     responseHeaders.set("x-content-type-options", "nosniff");
   }
 
-  const response = new NextResponse(apiResponse.body, {
+  const responseBody =
+    apiResponse.status === 204 || apiResponse.status === 304
+      ? null
+      : apiResponse.body;
+  const response = new NextResponse(responseBody, {
     status: apiResponse.status,
     headers: responseHeaders,
   });
@@ -89,6 +116,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         );
       }
     }
+  }
+
+  if (
+    targetPath === "auth/refresh" &&
+    (apiResponse.status === 401 || apiResponse.status === 403)
+  ) {
+    const clearOptions = clearSessionCookieOptions();
+    response.cookies.set(ACCESS_TOKEN_COOKIE, "", clearOptions);
+    response.cookies.set(REFRESH_TOKEN_COOKIE, "", clearOptions);
   }
 
   if (targetPath === "auth/logout" && apiResponse.status === 204) {

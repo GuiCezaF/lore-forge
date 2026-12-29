@@ -1,4 +1,8 @@
-import { NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { UsersService } from './users.service';
 import { InMemoryUserRepository } from '../modules/users/infrastructure/repositories/in-memory-user.repository';
 
@@ -59,15 +63,27 @@ describe('UsersService', () => {
       expect(found.shortCode).toBe(created.shortCode);
     });
 
-    it('updates name and picture', async () => {
+    it('trims the updated name and preserves the Google picture', async () => {
       const created = await service.upsertGoogleUser(googleProfile);
-      const profile = await service.updateProfile(created.id, {
-        name: 'New Name',
+      const changes: { name?: string; picture?: string | null } = {
+        name: '  New Name  ',
         picture: null,
-      });
+      };
+      const profile = await service.updateProfile(created.id, changes);
 
       expect(profile.name).toBe('New Name');
-      expect(profile.picture).toBeUndefined();
+      expect(profile.picture).toBe(googleProfile.picture);
+    });
+
+    it('rejects empty or overly long names', async () => {
+      const created = await service.upsertGoogleUser(googleProfile);
+
+      await expect(
+        service.updateProfile(created.id, { name: '   ' }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.updateProfile(created.id, { name: 'a'.repeat(121) }),
+      ).rejects.toThrow('Informe um nome válido.');
     });
 
     it('soft deletes account and blocks access after deletion', async () => {
@@ -80,6 +96,21 @@ describe('UsersService', () => {
       await expect(
         service.findPublicByShortCode(created.shortCode),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('increments token version and revokes realtime sessions on delete', async () => {
+      const created = await service.upsertGoogleUser(googleProfile);
+      const revokeUser = jest.fn();
+      const serviceWithRealtime = new UsersService(repo, undefined, {
+        revokeUser,
+      } as never);
+
+      await serviceWithRealtime.deleteAccount(created.id);
+
+      const deleted = await repo.findById(created.id);
+      expect(deleted?.tokenVersion).toBe(created.tokenVersion + 1);
+      expect(typeof deleted?.deletedAt).toBe('string');
+      expect(revokeUser).toHaveBeenCalledWith(created.id, 'account-deleted');
     });
   });
 });

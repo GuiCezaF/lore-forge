@@ -17,10 +17,13 @@ import {
   characters,
   clueCustodyEvents,
   clueGrants,
+  playSessions,
+  sessionFeedEntries,
   users,
   type CampaignClueKind,
 } from '../database/schema';
 import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
+import type { SessionFeedEntryDto } from '../play-sessions/play-sessions.dto';
 import { isRecord, isUuid } from '../play-sessions/play-sessions.validation';
 import type { ClueCustodyDto, ClueCustodyEventDto } from './campaign-clues.dto';
 import { deleteClueBoardEntryForClue } from './clue-board-cascade';
@@ -40,6 +43,7 @@ interface CustodyChangeResult {
   previousOwnerUserId: string | null;
   nextOwnerUserId: string | null;
   occurredAt: string;
+  feedEntry: SessionFeedEntryDto | null;
 }
 
 @Injectable()
@@ -144,6 +148,68 @@ export class ClueCustodyService {
         campaignId,
       );
 
+      let feedEntry: SessionFeedEntryDto | null = null;
+      if (parsed.action !== 'reclaim' && nextCharacterId) {
+        const [activeSession] = await tx
+          .select({ id: playSessions.id })
+          .from(playSessions)
+          .where(
+            and(
+              eq(playSessions.campaignId, campaignId),
+              eq(playSessions.status, 'active'),
+            ),
+          )
+          .for('share');
+        if (activeSession) {
+          const [author] = await tx
+            .select({ name: users.name })
+            .from(users)
+            .where(eq(users.id, userId));
+          const safeTitle = clue.title?.trim() || 'sem título';
+          const safeCharacterName = custody.characterName ?? 'investigador';
+          const clueEventMessage =
+            parsed.action === 'deliver'
+              ? `Pista "${safeTitle}" entregue a ${safeCharacterName}.`
+              : `Pista "${safeTitle}" transferida para ${safeCharacterName}.`;
+          const [createdFeedEntry] = await tx
+            .insert(sessionFeedEntries)
+            .values({
+              sessionId: activeSession.id,
+              campaignId,
+              authorUserId: userId,
+              characterId: nextCharacterId,
+              kind: 'clue-event',
+              visibility: 'table',
+              message: clueEventMessage,
+              payload: {
+                action: parsed.action,
+                clueId,
+                clueKind: clue.kind,
+                title: clue.title,
+                toCharacterId: nextCharacterId,
+              },
+            })
+            .returning();
+          if (createdFeedEntry) {
+            feedEntry = {
+              id: createdFeedEntry.id,
+              sessionId: createdFeedEntry.sessionId,
+              campaignId: createdFeedEntry.campaignId,
+              sequence: createdFeedEntry.sequence,
+              kind: createdFeedEntry.kind,
+              visibility: createdFeedEntry.visibility,
+              authorUserId: createdFeedEntry.authorUserId,
+              authorName: author?.name ?? '',
+              characterId: createdFeedEntry.characterId ?? null,
+              characterName: custody.characterName,
+              message: createdFeedEntry.message ?? null,
+              roll: null,
+              createdAt: createdFeedEntry.createdAt,
+            };
+          }
+        }
+      }
+
       return {
         custody,
         clueKind: clue.kind,
@@ -154,9 +220,13 @@ export class ClueCustodyService {
         previousOwnerUserId,
         nextOwnerUserId,
         occurredAt: event.createdAt,
+        feedEntry,
       } satisfies CustodyChangeResult;
     });
 
+    if (result.feedEntry) {
+      this.realtime?.emitFeedEntry(result.feedEntry);
+    }
     if (result.removedBoard) {
       this.realtime?.emitClueBoardUpdated(campaignId, {
         campaignId,

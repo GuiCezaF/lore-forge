@@ -3,91 +3,123 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { ItemsService } from './items.service';
-import { CloneItemDto, CreateItemDto, UpdateItemDto } from './item-input.dto';
+import {
+  CloneItemDto,
+  CreateItemDto,
+  ItemResponseDto,
+  UpdateItemDto,
+} from './item-input.dto';
+import { ItemsService, type ItemDto } from './items.service';
 
 @Controller('items')
 @ApiTags('items')
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: 'Authentication required' })
 export class ItemsController {
   constructor(private readonly itemsService: ItemsService) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Lista itens acessíveis' })
-  @ApiOkResponse({ description: 'Itens' })
-  list(@CurrentUser() user: AuthUser) {
+  @ApiOkResponse({ type: ItemResponseDto, isArray: true })
+  list(@CurrentUser() user: AuthUser): Promise<ItemDto[]> {
     return this.itemsService.listMyItems(user.id);
   }
 
   @Post()
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Cria um item' })
-  @ApiOkResponse({ description: 'Item criado' })
-  create(@CurrentUser() user: AuthUser, @Body() body: CreateItemDto) {
+  @ApiCreatedResponse({ type: ItemResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid item payload' })
+  @ApiForbiddenResponse({
+    description: 'Cannot create system or non-owned campaign items',
+  })
+  create(
+    @CurrentUser() user: AuthUser,
+    @Body() body: CreateItemDto,
+  ): Promise<ItemDto> {
     return this.itemsService.createItem(user.id, body);
   }
 
   @Get(':itemId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Detalha um item' })
-  @ApiOkResponse({ description: 'Item' })
-  get(@CurrentUser() user: AuthUser, @Param('itemId') itemId: string) {
+  @ApiOkResponse({ type: ItemResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid itemId UUID' })
+  @ApiNotFoundResponse({ description: 'Item not found' })
+  get(
+    @CurrentUser() user: AuthUser,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
+  ): Promise<ItemDto> {
     return this.itemsService.getItem(user.id, itemId);
   }
 
   @Patch(':itemId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Atualiza um item' })
-  @ApiOkResponse({ description: 'Item atualizado' })
+  @ApiOkResponse({ type: ItemResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid itemId or payload' })
+  @ApiForbiddenResponse({
+    description: 'System, locked, or unowned items cannot be edited',
+  })
+  @ApiNotFoundResponse({ description: 'Item not found' })
   update(
     @CurrentUser() user: AuthUser,
-    @Param('itemId') itemId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() body: UpdateItemDto,
-  ) {
+  ): Promise<ItemDto> {
     return this.itemsService.updateItem(user.id, itemId, body);
   }
 
   @Delete(':itemId')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Exclui um item' })
   @ApiNoContentResponse({ description: 'Item removido' })
+  @ApiBadRequestResponse({ description: 'Invalid itemId UUID' })
+  @ApiForbiddenResponse({
+    description: 'System, locked, or unowned items cannot be deleted',
+  })
+  @ApiNotFoundResponse({ description: 'Item not found' })
   async remove(
     @CurrentUser() user: AuthUser,
-    @Param('itemId') itemId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
   ): Promise<void> {
     await this.itemsService.deleteItem(user.id, itemId);
   }
 
   @Post(':itemId/clone')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
   @ApiOperation({ summary: 'Clona um item' })
-  @ApiOkResponse({ description: 'Item copiado' })
+  @ApiCreatedResponse({ type: ItemResponseDto })
+  @ApiBadRequestResponse({ description: 'Invalid itemId or clone payload' })
+  @ApiForbiddenResponse({
+    description: 'Cannot clone to system or non-owned campaign scope',
+  })
+  @ApiNotFoundResponse({ description: 'Item not found' })
   clone(
     @CurrentUser() user: AuthUser,
-    @Param('itemId') itemId: string,
+    @Param('itemId', ParseUUIDPipe) itemId: string,
     @Body() body: CloneItemDto,
-  ) {
+  ): Promise<ItemDto> {
     return this.itemsService.cloneItem(user.id, itemId, body);
   }
 }

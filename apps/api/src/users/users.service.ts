@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Inject,
   Optional,
   Injectable,
@@ -18,7 +19,9 @@ import {
   campaignMembers,
   campaigns,
   characters,
+  users,
 } from '../database/schema';
+import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
 @Injectable()
 export class UsersService {
@@ -28,6 +31,8 @@ export class UsersService {
     @Optional()
     @Inject(DATABASE)
     private readonly db?: Database,
+    @Optional()
+    private readonly realtime?: PlaySessionRealtimeService,
   ) {}
 
   async findPublicById(id: string): Promise<PublicUser> {
@@ -97,16 +102,23 @@ export class UsersService {
 
   async updateProfile(
     userId: string,
-    changes: { name?: string; picture?: string | null },
+    changes: { name?: string },
   ): Promise<PublicUser> {
     const user = await this.findExistingUserById(userId);
+    let name = user.name;
+    if (changes.name !== undefined) {
+      if (typeof changes.name !== 'string') {
+        throw new BadRequestException('Informe um nome válido.');
+      }
+      const trimmedName = changes.name.trim();
+      if (!trimmedName || trimmedName.length > 120) {
+        throw new BadRequestException('Informe um nome válido.');
+      }
+      name = trimmedName;
+    }
     const updated: UserRecord = {
       ...user,
-      name: changes.name ?? user.name,
-      picture:
-        changes.picture === undefined
-          ? user.picture
-          : (changes.picture ?? undefined),
+      name,
       updatedAt: new Date().toISOString(),
     };
     await this.userRepository.save(updated);
@@ -116,11 +128,20 @@ export class UsersService {
   async deleteAccount(userId: string): Promise<void> {
     const user = await this.findExistingUserById(userId);
     const now = new Date().toISOString();
-    await this.userRepository.softDelete(user.id, now);
     if (!this.db) {
+      await this.userRepository.softDelete(user.id, now);
+      this.realtime?.revokeUser(user.id, 'account-deleted');
       return;
     }
     await this.db.transaction(async (trx) => {
+      await trx
+        .update(users)
+        .set({
+          deletedAt: now,
+          updatedAt: now,
+          tokenVersion: sql`${users.tokenVersion} + 1`,
+        })
+        .where(eq(users.id, user.id));
       await trx.execute(
         sql`DELETE FROM campaign_spectator_access USING campaigns WHERE campaign_spectator_access.campaign_id = campaigns.id AND campaigns.owner_user_id = ${user.id}`,
       );
@@ -145,6 +166,7 @@ export class UsersService {
         })
         .where(eq(authSessions.userId, user.id));
     });
+    this.realtime?.revokeUser(user.id, 'account-deleted');
   }
 
   async updateLoginMetadata(userId: string): Promise<AuthUser> {

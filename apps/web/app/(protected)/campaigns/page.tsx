@@ -1,25 +1,23 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { FolderOpen, Plus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   EditorialMasthead,
   HazardBanner,
   PageBackLink,
   StampBadge,
-  fieldCaptionClassName,
-  fieldLabelClassName,
-  inputClassName,
   pageClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
   surfaceClassName,
-  textareaClassName,
 } from "@/app/components/app-ui";
+import { PlayCampaignButton } from "@/app/components/play-campaign-button";
 import { Link, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
+import { CampaignCreationBoard } from "./campaign-creation-board";
 
 type CampaignSummary = {
   id: string;
@@ -49,53 +47,94 @@ export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState<CampaignSummary[]>([]);
   const [invitations, setInvitations] = useState<InvitationSummary[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [linkedCounts, setLinkedCounts] = useState({
+    characters: 0,
+    monsters: 0,
+    items: 0,
+  });
   const [isLoading, setIsLoading] = useState(true);
   const [composerOpen, setComposerOpen] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [isCreating, setIsCreating] = useState(false);
+  const [isStartingPlay, setIsStartingPlay] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
     text: string;
   } | null>(null);
 
-  async function loadDirectory() {
-    setIsLoading(true);
-    try {
-      const [campaignsRes, invitationsRes, userRes] = await Promise.all([
-        apiFetch(`${apiUrl}/campaigns`),
-        apiFetch(`${apiUrl}/campaigns/invitations/mine`),
-        apiFetch(`${apiUrl}/auth/me`),
-      ]);
-      if (userRes.ok) {
-        const user = (await userRes.json()) as AuthUser;
-        setCurrentUserId(user.id);
-      }
-      if (invitationsRes.ok) {
-        const invData = (await invitationsRes.json()) as unknown;
-        setInvitations(Array.isArray(invData) ? invData : []);
-      }
-      if (!campaignsRes.ok) {
-        setNotice({ tone: "error", text: t("loadFailed") });
-        return;
-      }
-      const list = (await campaignsRes.json()) as unknown;
-      const items = Array.isArray(list) ? (list as CampaignSummary[]) : [];
-      setCampaigns(items);
-      if (items.length === 0) {
-        setComposerOpen(true);
-      }
-    } catch {
-      setNotice({ tone: "error", text: t("loadFailed") });
-    } finally {
-      setIsLoading(false);
-    }
-  }
+  const triggerReload = useCallback(() => {
+    setReloadKey((current) => current + 1);
+  }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadDirectory(), 0);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let isCancelled = false;
+
+    async function loadDirectory() {
+      setIsLoading(true);
+      try {
+        const [
+          campaignsRes,
+          invitationsRes,
+          userRes,
+          charactersRes,
+          monstersRes,
+          itemsRes,
+        ] = await Promise.all([
+          apiFetch(`${apiUrl}/campaigns`),
+          apiFetch(`${apiUrl}/campaigns/invitations/mine`),
+          apiFetch(`${apiUrl}/auth/me`),
+          apiFetch(`${apiUrl}/characters`),
+          apiFetch(`${apiUrl}/monsters`),
+          apiFetch(`${apiUrl}/items`),
+        ]);
+        if (isCancelled) return;
+        if (userRes.ok) {
+          const user = (await userRes.json()) as AuthUser;
+          if (!isCancelled) setCurrentUserId(user.id);
+        }
+        if (invitationsRes.ok) {
+          const invData = (await invitationsRes.json()) as unknown;
+          if (!isCancelled) {
+            setInvitations(Array.isArray(invData) ? invData : []);
+          }
+        }
+        const [charsData, monstersData, itemsData] = await Promise.all([
+          charactersRes.ok ? charactersRes.json() : Promise.resolve([]),
+          monstersRes.ok ? monstersRes.json() : Promise.resolve([]),
+          itemsRes.ok ? itemsRes.json() : Promise.resolve([]),
+        ]);
+        if (!isCancelled) {
+          setLinkedCounts({
+            characters: Array.isArray(charsData) ? charsData.length : 0,
+            monsters: Array.isArray(monstersData) ? monstersData.length : 0,
+            items: Array.isArray(itemsData) ? itemsData.length : 0,
+          });
+        }
+        if (!campaignsRes.ok) {
+          setNotice({ tone: "error", text: t("loadFailed") });
+          return;
+        }
+        const list = (await campaignsRes.json()) as unknown;
+        const items = Array.isArray(list) ? (list as CampaignSummary[]) : [];
+        if (!isCancelled) {
+          setCampaigns(items);
+          if (items.length === 0) {
+            setComposerOpen(true);
+          }
+        }
+      } catch {
+        if (!isCancelled) setNotice({ tone: "error", text: t("loadFailed") });
+      } finally {
+        if (!isCancelled) setIsLoading(false);
+      }
+    }
+
+    void loadDirectory();
+    return () => {
+      isCancelled = true;
+    };
+  }, [apiUrl, reloadKey, t]);
 
   async function respondToInvitation(invitationId: string, accepted: boolean) {
     setNotice(null);
@@ -113,17 +152,20 @@ export default function CampaignsPage() {
         return;
       }
       setNotice({ tone: "info", text: accepted ? t("joined") : t("declined") });
-      await loadDirectory();
+      triggerReload();
     } catch {
       setNotice({ tone: "error", text: t("respondFailed") });
     }
   }
 
-  async function handleCreateCampaign(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleCreateCampaign(shouldStartPlay: boolean) {
     if (!form.name.trim()) return;
     setNotice(null);
-    setIsCreating(true);
+    if (shouldStartPlay) {
+      setIsStartingPlay(true);
+    } else {
+      setIsCreating(true);
+    }
     try {
       const response = await apiFetch(`${apiUrl}/campaigns`, {
         method: "POST",
@@ -140,11 +182,26 @@ export default function CampaignsPage() {
       const created = (await response.json()) as { id: string };
       setForm(EMPTY_FORM);
       setComposerOpen(false);
+      if (shouldStartPlay) {
+        const sessionRes = await apiFetch(
+          `${apiUrl}/campaigns/${created.id}/play-sessions`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({}),
+          },
+        );
+        if (sessionRes.ok || sessionRes.status === 409) {
+          router.push(`/campaigns/${created.id}/play`);
+          return;
+        }
+      }
       router.push(`/campaigns/${created.id}`);
     } catch {
       setNotice({ tone: "error", text: t("createFailed") });
     } finally {
       setIsCreating(false);
+      setIsStartingPlay(false);
     }
   }
 
@@ -227,65 +284,33 @@ export default function CampaignsPage() {
       ) : null}
 
       {composerOpen ? (
-        <form
-          onSubmit={(event) => void handleCreateCampaign(event)}
-          className={`${surfaceClassName} space-y-4 p-6`}
-        >
-          <div>
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
-              {t("creating")}
-            </p>
-            <h2 className="font-display text-2xl font-semibold text-paper">
-              {t("newCampaign")}
-            </h2>
-          </div>
-          <label className={fieldLabelClassName}>
-            <span className={fieldCaptionClassName}>{t("name")}</span>
-            <input
-              type="text"
-              required
-              value={form.name}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, name: event.target.value }))
-              }
-              className={inputClassName}
-            />
-          </label>
-          <label className={fieldLabelClassName}>
-            <span className={fieldCaptionClassName}>
-              {t("descriptionLabel")}
-            </span>
-            <textarea
-              value={form.description}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-              className={textareaClassName}
-            />
-          </label>
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setForm(EMPTY_FORM);
-                setComposerOpen(campaigns.length === 0);
-              }}
-              className={secondaryButtonClassName}
-            >
-              {t("cancel")}
-            </button>
-            <button
-              type="submit"
-              disabled={isCreating}
-              className={primaryButtonClassName}
-            >
-              {t("save")}
-            </button>
-          </div>
-        </form>
+        <CampaignCreationBoard
+          name={form.name}
+          description={form.description}
+          isCreating={isCreating}
+          isStartingPlay={isStartingPlay}
+          linkedCounts={linkedCounts}
+          labels={{
+            creating: t("creating"),
+            newCampaign: t("newCampaign"),
+            name: t("name"),
+            descriptionLabel: t("descriptionLabel"),
+            cancel: t("cancel"),
+            createOnly: "Criar Campanha",
+            createAndPlay: "Criar e Jogar Agora",
+          }}
+          onNameChange={(value) =>
+            setForm((current) => ({ ...current, name: value }))
+          }
+          onDescriptionChange={(value) =>
+            setForm((current) => ({ ...current, description: value }))
+          }
+          onCancel={() => {
+            setForm(EMPTY_FORM);
+            setComposerOpen(campaigns.length === 0);
+          }}
+          onSubmit={handleCreateCampaign}
+        />
       ) : null}
 
       <section className="space-y-4">
@@ -316,10 +341,9 @@ export default function CampaignsPage() {
                 currentUserId && campaign.ownerUserId === currentUserId,
               );
               return (
-                <Link
+                <article
                   key={campaign.id}
-                  href={`/campaigns/${campaign.id}`}
-                  className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5 transition hover:border-hazard`}
+                  className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5`}
                 >
                   <div className="space-y-2">
                     <StampBadge variant={isGm ? "hazard" : "classified"}>
@@ -332,7 +356,22 @@ export default function CampaignsPage() {
                       {campaign.description || t("noDescription")}
                     </p>
                   </div>
-                </Link>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-rule/60 pt-3">
+                    <PlayCampaignButton
+                      campaignId={campaign.id}
+                      isGm={isGm}
+                      isSessionActive={false}
+                      variant="compact"
+                    />
+                    <Link
+                      href={`/campaigns/${campaign.id}`}
+                      className={secondaryButtonClassName}
+                    >
+                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Abrir dossiê</span>
+                    </Link>
+                  </div>
+                </article>
               );
             })}
           </div>

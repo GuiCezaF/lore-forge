@@ -271,7 +271,7 @@ export default function MestreNpcsPage() {
             return (
               <article
                 key={item.id}
-                className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5`}
+                className={`${surfaceClassName} dossier-card-folder flex flex-col justify-between gap-4 p-5`}
               >
                 <Link
                   href={`/mestre/npcs/${item.id}`}

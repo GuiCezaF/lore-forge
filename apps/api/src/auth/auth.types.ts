@@ -35,12 +35,14 @@ export interface AccessTokenClaims {
   role: AuthRole;
   plan: AuthPlan;
   tokenVersion: number;
+  tokenType?: 'access';
 }
 
 export interface RefreshTokenClaims {
   sub: string;
   tokenVersion: number;
   jti: string;
+  tokenType?: 'refresh';
 }
 
 export interface SignedOAuthState {

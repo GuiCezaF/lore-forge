@@ -11,7 +11,11 @@ import {
   userRoom,
 } from './play-session-rooms';
 
-export type SessionRevocationReason = 'removed' | 'campaign-deleted' | 'logout';
+export type SessionRevocationReason =
+  | 'removed'
+  | 'campaign-deleted'
+  | 'logout'
+  | 'account-deleted';
 
 const REVOKE_DISCONNECT_DELAY_MS = 25;
 
@@ -31,10 +35,25 @@ export interface ClueAlertEvent {
   occurredAt: string;
 }
 
+export type ClueBoardUpdatedAction =
+  | 'published'
+  | 'removed'
+  | 'moved'
+  | 'note-created'
+  | 'note-updated'
+  | 'note-deleted'
+  | 'connection-created'
+  | 'connection-updated'
+  | 'connection-deleted'
+  | 'cleared';
+
 export interface ClueBoardUpdatedEvent {
   campaignId: string;
-  clueId: string;
-  action: 'published' | 'removed';
+  action: ClueBoardUpdatedAction;
+  actorUserId?: string;
+  clueId?: string;
+  noteId?: string;
+  connectionId?: string;
 }
 
 /**

@@ -33,6 +33,7 @@ vi.mock("@/i18n/navigation", () => ({
 
 const BASE_CHARACTER = {
   id: "char-1",
+  sourceCharacterId: null as string | null,
   name: "Helena Duarte",
   kind: "pc" as const,
   status: "active",
@@ -79,6 +80,7 @@ const BASE_CHARACTER = {
     canEditPlayState: true,
     canManageRituals: true,
     canManageInventory: true,
+    isCampaignGm: false,
   },
   hasEditDraft: true,
 };
@@ -247,14 +249,14 @@ describe("CharacterDetailPage", () => {
     });
     fireEvent.click(buildJumpButtons[0]);
     expect(
-      screen.getByRole("tab", { name: "Perícias e poderes" }),
+      screen.getByRole("tab", { name: /Perícias e poderes/i }),
     ).toHaveAttribute("aria-selected", "true");
 
     const sheetJumpButtons = screen.getAllByRole("button", {
       name: "Ir para Ficha",
     });
     fireEvent.click(sheetJumpButtons[0]);
-    expect(screen.getByRole("tab", { name: "Ficha" })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /Ficha/i })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -270,18 +272,18 @@ describe("CharacterDetailPage", () => {
     expect(campaignLink).toHaveAttribute("href", "/campaigns/camp-1");
   });
 
-  it("preserves sheet tabs state rituals and inventory", async () => {
+  it("preserves sheet tabs state rituals and inventory inside the physical dossier", async () => {
     mockCharacterApis();
-    renderWithIntl(<CharacterDetailPage />);
+    const { container } = renderWithIntl(<CharacterDetailPage />);
 
-    expect(await screen.findByText("Helena Duarte")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Helena Duarte" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("PV máximos")).toBeInTheDocument();
     expect(screen.getByText("22")).toBeInTheDocument();
     expect(screen.getByText("18 / 22")).toBeInTheDocument();
-    expect(screen.getByText("Decadência")).toBeInTheDocument();
-    expect(screen.getByText("Lanterna Tática")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Perícias e poderes" }));
+    fireEvent.click(screen.getByRole("tab", { name: /Perícias e poderes/i }));
     await waitFor(() =>
       expect(
         screen.getByRole("heading", { name: "Perícias" }),
@@ -290,9 +292,108 @@ describe("CharacterDetailPage", () => {
     expect(
       screen.getByRole("heading", { name: "Poderes" }),
     ).toBeInTheDocument();
+    expect(container.querySelector(".dossier-turn-leaf")).toHaveAttribute(
+      "data-turn-direction",
+      "forward",
+    );
 
-    fireEvent.click(screen.getByRole("tab", { name: "Descrição e histórico" }));
+    fireEvent.click(
+      screen.getByRole("tab", { name: /Descrição e histórico/i }),
+    );
     expect(screen.getByDisplayValue("Pesquisadora")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Ex-docente")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Virar canto para próxima página" }),
+    );
+    expect(screen.getByText("Decadência")).toBeInTheDocument();
+    expect(screen.getByText("Lanterna Tática")).toBeInTheDocument();
+  });
+
+  it("shows copy badge, 3x4 portrait summary, edge attribute steppers, and owner inventory without campaign", async () => {
+    const copiedUnassigned = {
+      ...BASE_CHARACTER,
+      sourceCharacterId: "orig-1",
+      campaignId: null,
+      campaignName: null,
+      permissions: {
+        ...BASE_CHARACTER.permissions,
+        canViewCampaignState: false,
+        canEditPlayState: false,
+        canManageRituals: false,
+        canManageInventory: true,
+        isCampaignGm: false,
+      },
+    };
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (
+        url.endsWith("/characters/char-1/edit-draft") &&
+        init?.method === "POST"
+      ) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ...DRAFT_WITH_CONFLICTS,
+            sourceCharacterId: "orig-1",
+            conflicts: [],
+          }),
+        };
+      }
+      if (url.endsWith("/characters/char-1/inventory")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ...INVENTORY,
+            clues: [
+              {
+                id: "clue-1",
+                title: "Carta do Farol",
+                style: "Bilhete",
+                totalSpace: 0,
+                updatedAt: "2026-01-01T00:00:00.000Z",
+              },
+            ],
+          }),
+        };
+      }
+      if (url.endsWith("/characters/ruleset")) {
+        return { ok: true, status: 200, json: async () => RULESET };
+      }
+      if (url.endsWith("/items")) {
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      if (url.endsWith("/characters/char-1")) {
+        return { ok: true, status: 200, json: async () => copiedUnassigned };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    renderWithIntl(<CharacterDetailPage />);
+
+    expect(await screen.findByText("Cópia de ficha")).toBeInTheDocument();
+    expect(screen.getAllByText("Foto 3×4")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("tab", { name: /Inventário e campo/i }));
+    expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+    expect(screen.getByText("Carta do Farol")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Pistas" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText("Notas privadas (Somente Mestre)"),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retomar edição" }));
+    expect(
+      await screen.findByRole("button", { name: "Aumentar Agilidade" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Diminuir Agilidade" }),
+    ).not.toBeDisabled();
+    expect(
+      screen.getAllByRole("button", { name: "Enviar foto 3×4" }).length,
+    ).toBeGreaterThanOrEqual(1);
   });
 });

@@ -12,9 +12,9 @@ export function ClueImagePreview({
   transcription,
 }: ClueImagePreviewProps) {
   return (
-    <article className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950">
+    <article className="evidence-dossier-surface overflow-hidden rounded-sm">
       {title ? (
-        <h1 className="border-b border-zinc-800 px-5 py-4 font-serif text-xl text-zinc-100">
+        <h1 className="evidence-dossier-header border-b border-rule px-5 py-4 font-display text-xl font-semibold text-paper">
           {title}
         </h1>
       ) : null}
@@ -27,16 +27,16 @@ export function ClueImagePreview({
           className="max-h-[70vh] w-full object-contain"
         />
       ) : (
-        <div className="grid min-h-80 place-items-center p-6 text-center text-sm text-zinc-500">
+        <div className="grid min-h-80 place-items-center p-6 text-center text-sm text-muted">
           Selecione uma imagem para visualizar a pista.
         </div>
       )}
       {transcription ? (
-        <div className="border-t border-zinc-800 px-5 py-4">
-          <h2 className="text-xs uppercase tracking-[0.16em] text-zinc-500">
+        <div className="border-t border-rule px-5 py-4">
+          <h2 className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
             Transcrição
           </h2>
-          <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-300">
+          <p className="mt-2 whitespace-pre-wrap text-sm text-paper">
             {transcription}
           </p>
         </div>

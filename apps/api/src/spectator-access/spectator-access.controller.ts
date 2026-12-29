@@ -22,10 +22,12 @@ import type { Response } from 'express';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RateLimit, RateLimitGuard } from '../common/rate-limit.guard';
 import { SpectatorAccessService } from './spectator-access.service';
 
 @ApiTags('spectator-access')
 @Controller()
+@UseGuards(RateLimitGuard)
 export class SpectatorAccessController {
   constructor(
     private readonly spectatorAccessService: SpectatorAccessService,
@@ -81,6 +83,7 @@ export class SpectatorAccessController {
   }
 
   @Get('spectator-access/:token')
+  @RateLimit({ limit: 60, windowMs: 60_000 })
   @ApiOperation({
     summary: 'Obtém os dados públicos limitados de uma campanha',
   })
@@ -103,6 +106,7 @@ export class SpectatorAccessController {
   }
 
   @Get('spectator-access/:token/cover')
+  @RateLimit({ limit: 60, windowMs: 60_000 })
   @ApiOperation({ summary: 'Obtém a capa pública por link de espectador' })
   @ApiNotFoundResponse()
   async getCover(

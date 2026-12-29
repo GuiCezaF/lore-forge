@@ -8,6 +8,6 @@ export interface IAuthSessionRepository {
   revokeByRefreshTokenHash(
     refreshTokenHash: string,
     revokedAt: string,
-  ): Promise<void>;
+  ): Promise<boolean>;
   revokeByUserId(userId: string, revokedAt: string): Promise<void>;
 }

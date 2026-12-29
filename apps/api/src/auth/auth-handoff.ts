@@ -1,41 +1,82 @@
-import { randomUUID } from 'node:crypto';
-import { AUTH_AUDIENCE, AUTH_ISSUER } from './auth.constants';
-import { createJwt, verifyJwt } from './jwt';
+import { createHash, randomBytes } from 'node:crypto';
 
-export const AUTH_HANDOFF_AUDIENCE = 'loreforge-auth-handoff';
 export const HANDOFF_TOKEN_LIFETIME_SECONDS = 180;
+const MAX_HANDOFF_ENTRIES = 1000;
+const HANDOFF_CLEANUP_INTERVAL_MS = 30_000;
 
-export interface HandoffTokenClaims {
+export interface HandoffSession {
   accessToken: string;
   refreshToken: string;
-  jti: string;
 }
 
-export function buildHandoffToken(
-  session: { accessToken: string; refreshToken: string },
-  secret: string,
-): string {
-  return createJwt<HandoffTokenClaims>(
-    {
+interface StoredHandoffEntry {
+  session: HandoffSession;
+  expiresAt: number;
+}
+
+const handoffEntries = new Map<string, StoredHandoffEntry>();
+let cleanupTimer: NodeJS.Timeout | null = null;
+
+function hashHandoffToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function removeExpiredEntries(now = Date.now()): void {
+  for (const [key, entry] of handoffEntries.entries()) {
+    if (entry.expiresAt <= now) {
+      handoffEntries.delete(key);
+    }
+  }
+}
+
+function ensureCleanupTimer(): void {
+  if (cleanupTimer) {
+    return;
+  }
+  cleanupTimer = setInterval(() => {
+    removeExpiredEntries();
+  }, HANDOFF_CLEANUP_INTERVAL_MS);
+  cleanupTimer.unref();
+}
+
+export function buildHandoffToken(session: HandoffSession): string {
+  const now = Date.now();
+  removeExpiredEntries(now);
+  if (handoffEntries.size >= MAX_HANDOFF_ENTRIES) {
+    for (const oldestKey of handoffEntries.keys()) {
+      handoffEntries.delete(oldestKey);
+      break;
+    }
+  }
+
+  ensureCleanupTimer();
+  const token = randomBytes(32).toString('base64url');
+  handoffEntries.set(hashHandoffToken(token), {
+    session: {
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
-      jti: randomUUID(),
     },
-    secret,
-    HANDOFF_TOKEN_LIFETIME_SECONDS,
-    AUTH_ISSUER,
-    AUTH_HANDOFF_AUDIENCE,
-  );
+    expiresAt: now + HANDOFF_TOKEN_LIFETIME_SECONDS * 1000,
+  });
+  return token;
 }
 
-export function verifyHandoffToken(
-  token: string,
-  secret: string,
-): HandoffTokenClaims {
-  return verifyJwt<HandoffTokenClaims>(
-    token,
-    secret,
-    AUTH_ISSUER,
-    AUTH_HANDOFF_AUDIENCE,
-  );
+/**
+ * Atomically consumes a handoff code. Entries are indexed by the code hash so
+ * the raw token is never retained in memory; a replay always returns null.
+ */
+export function consumeHandoffToken(token: string): HandoffSession | null {
+  if (!token) {
+    return null;
+  }
+  const key = hashHandoffToken(token);
+  const entry = handoffEntries.get(key);
+  if (!entry) {
+    return null;
+  }
+  handoffEntries.delete(key);
+  if (entry.expiresAt <= Date.now()) {
+    return null;
+  }
+  return entry.session;
 }

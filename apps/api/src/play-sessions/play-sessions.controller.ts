@@ -32,6 +32,7 @@ import {
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RateLimit, RateLimitGuard } from '../common/rate-limit.guard';
 import {
   CreatePlaySessionDto,
   PlaySessionDto,
@@ -57,7 +58,7 @@ function requireUuid(value: string, field: string): string {
 @ApiBadRequestResponse({ description: 'Parâmetros ou corpo inválidos' })
 @ApiUnauthorizedResponse({ description: 'Não autenticado' })
 @ApiNotFoundResponse({ description: 'Campanha ou sessão não encontrada' })
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RateLimitGuard)
 export class PlaySessionsController {
   constructor(private readonly playSessionsService: PlaySessionsService) {}
 
@@ -184,6 +185,7 @@ export class PlaySessionsController {
   }
 
   @Post(':sessionId/chat')
+  @RateLimit({ limit: 60, windowMs: 60_000 })
   @ApiOperation({ summary: 'Publica uma mensagem no feed da sessão' })
   @ApiParam({ name: 'campaignId', format: 'uuid' })
   @ApiParam({ name: 'sessionId', format: 'uuid' })
@@ -208,6 +210,7 @@ export class PlaySessionsController {
   }
 
   @Post(':sessionId/rolls')
+  @RateLimit({ limit: 60, windowMs: 60_000 })
   @ApiOperation({
     summary: 'Executa uma rolagem autoritativa no feed da sessão',
   })

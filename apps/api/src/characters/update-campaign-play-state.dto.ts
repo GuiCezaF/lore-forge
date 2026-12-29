@@ -15,4 +15,10 @@ export class UpdateCampaignPlayStateDto {
 
   @ApiPropertyOptional()
   temporaryEffects?: string;
+
+  @ApiPropertyOptional({ nullable: true, maxLength: 4000 })
+  gmNotes?: string | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 9999, type: 'integer' })
+  prestigePoints?: number;
 }

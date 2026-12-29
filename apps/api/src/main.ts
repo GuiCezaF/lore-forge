@@ -12,8 +12,10 @@ async function bootstrap() {
     ),
     credentials: true,
   });
-  setupSwagger(app);
+  if (environment.NODE_ENV !== 'production') {
+    setupSwagger(app);
+  }
 
   await app.listen(environment.PORT);
 }
-bootstrap();
+void bootstrap();

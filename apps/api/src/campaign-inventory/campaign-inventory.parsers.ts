@@ -3,6 +3,7 @@ import { BadRequestException } from '@nestjs/common';
 export type CreateInventoryInput =
   | {
       sourceItemId: string;
+      category?: number;
       quantity: number;
       isEquipped: boolean;
       visibleNotes: string | null;
@@ -11,6 +12,7 @@ export type CreateInventoryInput =
   | {
       name: string;
       spacePerUnit: number;
+      category?: number;
       quantity: number;
       isEquipped: boolean;
       visibleNotes: string | null;
@@ -24,12 +26,14 @@ const createKeys = new Set([
   'sourceItemId',
   'name',
   'spacePerUnit',
+  'category',
   'quantity',
   'isEquipped',
   'visibleNotes',
   'gmNotes',
 ]);
 const updateKeys = new Set([
+  'category',
   'quantity',
   'spacePerUnit',
   'isEquipped',
@@ -46,6 +50,8 @@ export function parseCreateInventoryInput(body: unknown): CreateInventoryInput {
       'Provide exactly one inventory entry variant',
     );
   const shared = parseShared(value, true);
+  const category =
+    'category' in value ? parseCategory(value.category) : undefined;
   if (hasSource) {
     if (typeof value.sourceItemId !== 'string' || !isUuid(value.sourceItemId))
       throw new BadRequestException('sourceItemId must be a UUID');
@@ -53,12 +59,17 @@ export function parseCreateInventoryInput(body: unknown): CreateInventoryInput {
       throw new BadRequestException(
         'Catalog entries cannot override snapshots',
       );
-    return { sourceItemId: value.sourceItemId, ...shared };
+    return {
+      sourceItemId: value.sourceItemId,
+      ...shared,
+      ...(category !== undefined ? { category } : {}),
+    };
   }
   return {
     name: parseName(value.name),
     spacePerUnit: parseSpace(value.spacePerUnit),
     ...shared,
+    ...(category !== undefined ? { category } : {}),
   };
 }
 
@@ -70,6 +81,7 @@ export function parseUpdateInventoryInput(body: unknown): UpdateInventoryInput {
   if ('quantity' in value) result.quantity = parseQuantity(value.quantity);
   if ('spacePerUnit' in value)
     result.spacePerUnit = parseSpace(value.spacePerUnit);
+  if ('category' in value) result.category = parseCategory(value.category);
   if ('isEquipped' in value)
     result.isEquipped = parseBoolean(value.isEquipped, 'isEquipped');
   if ('visibleNotes' in value)
@@ -123,6 +135,17 @@ function parseSpace(value: unknown): number {
   )
     throw new BadRequestException(
       'spacePerUnit must be an integer between 0 and 9999',
+    );
+  return value as number;
+}
+function parseCategory(value: unknown): number {
+  if (
+    !Number.isInteger(value) ||
+    (value as number) < 0 ||
+    (value as number) > 4
+  )
+    throw new BadRequestException(
+      'category must be an integer between 0 and 4',
     );
   return value as number;
 }

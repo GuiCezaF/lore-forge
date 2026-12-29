@@ -25,24 +25,24 @@ export const resourceDefinitions = [
   {
     currentKey: "currentHp",
     maximumKey: "maxHp",
-    colorClass: "bg-blood",
+    colorClass: "bg-[#b91c1c]",
     label: "PV",
   },
   {
     currentKey: "currentSan",
     maximumKey: "maxSan",
-    colorClass: "bg-paper",
+    colorClass: "bg-[#2563eb]",
     label: "SAN",
   },
   {
     currentKey: "currentEp",
     maximumKey: "maxEp",
-    colorClass: "bg-hazard",
+    colorClass: "bg-[#d97706]",
     label: "PE",
   },
 ] as const;
 
-export type CharacterTabKey = "sheet" | "build" | "description";
+export type CharacterTabKey = "sheet" | "build" | "description" | "campaign";
 export type Attributes = Record<(typeof attributeKeys)[number], number>;
 export type Skill = { name: string; degree: "trained" | "veteran" | "expert" };
 export type Power = { name: string; rank: number };
@@ -55,10 +55,12 @@ export type Permissions = {
   canEditPlayState: boolean;
   canManageRituals: boolean;
   canManageInventory: boolean;
+  isCampaignGm?: boolean;
 };
 
 export type Character = {
   id: string;
+  sourceCharacterId: string | null;
   name: string;
   kind: "pc" | "npc";
   status: string;

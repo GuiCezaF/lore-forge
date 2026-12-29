@@ -152,6 +152,7 @@ vite.config.ts.timestamp-*
 .env*
 
 tmp/
+.tmp/
 .scratch/
 .rtk/
 *.pdf
@@ -160,3 +161,6 @@ apps/web/cypress/screenshots/
 apps/web/cypress/videos/
 
 .maestri/**
+
+.next-e2e/
+apps/web/AGENTS.md

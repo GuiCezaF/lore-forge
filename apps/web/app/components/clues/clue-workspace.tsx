@@ -392,28 +392,28 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-6 py-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-6 py-4">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <button
             type="button"
             onClick={leaveWorkspace}
-            className="mb-3 inline-flex items-center gap-1 text-xs uppercase tracking-[0.2em] text-zinc-500 hover:text-zinc-300"
+            className="mb-3 inline-flex min-h-8 items-center gap-1 font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
           >
             <ArrowLeft className="h-3 w-3" />
             Campanhas
           </button>
-          <h1 className="text-3xl font-semibold text-zinc-100">
+          <h1 className="font-display text-3xl font-bold text-paper">
             Gerenciar pistas
           </h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1 text-sm text-muted">
             Crie textos e imagens privadas para revelar durante a campanha.
           </p>
         </div>
         <button
           type="button"
           onClick={createClue}
-          className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white"
+          className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-[#5b1b25] bg-blood-deep px-4 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
         >
           <FilePlus2 className="h-4 w-4" />
           Nova pista
@@ -422,23 +422,23 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
       {error ? (
         <p
           role="alert"
-          className="rounded-lg border border-red-900/70 bg-red-950/30 p-3 text-sm text-red-200"
+          className="rounded-sm border border-blood bg-ink p-3 text-sm text-blood"
         >
           {error}
         </p>
       ) : null}
       {!isComposing ? (
-        <section className="rounded-3xl border border-zinc-900 bg-zinc-950/80">
-          <div className="border-b border-zinc-900 px-5 py-4">
-            <h2 className="text-xl font-medium text-zinc-100">Coleção</h2>
+        <section className="evidence-dossier-surface overflow-hidden rounded-sm">
+          <div className="evidence-dossier-header border-b border-rule px-5 py-4">
+            <h2 className="font-display text-xl font-semibold text-paper">
+              Coleção
+            </h2>
           </div>
           <div className="p-5">
             {isLoading ? (
-              <p className="text-sm text-zinc-500">Carregando pistas…</p>
+              <p className="text-sm text-muted">Carregando pistas…</p>
             ) : clues.length === 0 ? (
-              <p className="text-sm text-zinc-500">
-                Nenhuma pista criada ainda.
-              </p>
+              <p className="text-sm text-muted">Nenhuma pista criada ainda.</p>
             ) : (
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {clues.map((clue) => (
@@ -446,27 +446,27 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                     <button
                       type="button"
                       onClick={() => void selectClue(clue.id)}
-                      className="w-full rounded-2xl border border-zinc-800 bg-zinc-950 p-4 text-left transition hover:border-red-900/70"
+                      className="w-full rounded-sm border border-rule bg-ink p-4 text-left transition hover:border-blood focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                     >
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs uppercase tracking-[0.16em] text-red-300">
+                        <span className="font-mono text-xs uppercase tracking-[0.16em] text-blood">
                           {clue.gmLabel}
                         </span>
-                        <span className="text-[10px] uppercase text-zinc-500">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
                           {clue.kind === "text"
                             ? styleLabels[clue.style]
                             : "Imagem"}
                         </span>
                       </div>
-                      <h3 className="mt-3 font-serif text-lg text-zinc-100">
+                      <h3 className="mt-3 font-display text-lg font-semibold text-paper">
                         {clue.title || "Sem título"}
                       </h3>
-                      <p className="mt-2 text-xs text-zinc-500">
+                      <p className="mt-2 text-xs text-muted">
                         Atualizada em{" "}
                         {new Date(clue.updatedAt).toLocaleDateString("pt-BR")}
                       </p>
                       {clue.kind === "text" && clue.custody && (
-                        <p className="mt-2 text-xs text-amber-200">
+                        <p className="mt-2 text-xs text-hazard">
                           {clue.custody.characterName
                             ? `Com ${clue.custody.characterName}${clue.custody.isDormant ? " (dormente)" : ""}`
                             : "Sob custódia do Mestre"}
@@ -485,13 +485,13 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
             <section
               className={`space-y-4 ${mobilePanel === "preview" ? "hidden lg:block" : "block"}`}
             >
-              <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-5">
-                <div className="flex items-center gap-2 text-sm font-medium text-zinc-100">
-                  <Pencil className="h-4 w-4 text-red-400" />
+              <div className="evidence-dossier-surface space-y-4 rounded-sm p-5">
+                <div className="flex items-center gap-2 text-sm font-medium text-paper">
+                  <Pencil className="h-4 w-4 text-blood" />
                   Dados do mestre
                 </div>
                 <fieldset>
-                  <legend className="mb-2 text-xs text-zinc-400">
+                  <legend className="mb-2 font-mono text-xs uppercase tracking-[0.16em] text-muted">
                     Modalidade
                   </legend>
                   <div className="grid grid-cols-2 gap-2">
@@ -501,7 +501,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         type="button"
                         aria-pressed={draft.kind === kind}
                         onClick={() => changeKind(kind)}
-                        className="rounded border border-zinc-700 px-3 py-2 text-sm text-zinc-300 aria-pressed:border-red-700 aria-pressed:bg-red-950/40 aria-pressed:text-red-200"
+                        className="rounded-sm border border-rule bg-ink px-3 py-2 text-sm text-paper transition hover:border-hazard aria-pressed:border-blood aria-pressed:bg-dossier aria-pressed:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                       >
                         {kind === "text" ? "Texto" : "Imagem"}
                       </button>
@@ -509,7 +509,9 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                   </div>
                 </fieldset>
                 <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Label privada</span>
+                  <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
+                    Label privada
+                  </span>
                   <input
                     required
                     minLength={1}
@@ -521,11 +523,13 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         gmLabel: event.target.value,
                       }))
                     }
-                    className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                    className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Título da pista</span>
+                  <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
+                    Título da pista
+                  </span>
                   <input
                     maxLength={200}
                     value={draft.title}
@@ -535,12 +539,14 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         title: event.target.value,
                       }))
                     }
-                    className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                    className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                   />
                 </label>
                 {draft.kind === "text" ? (
                   <label className="block space-y-1">
-                    <span className="text-xs text-zinc-400">Estilo</span>
+                    <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
+                      Estilo
+                    </span>
                     <select
                       value={draft.style}
                       onChange={(event) =>
@@ -549,7 +555,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                           style: event.target.value as ClueStyle,
                         })
                       }
-                      className="w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                      className="w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                     >
                       {clueStyles.map((style) => (
                         <option value={style} key={style}>
@@ -561,7 +567,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                 ) : (
                   <>
                     <label className="block space-y-1">
-                      <span className="text-xs text-zinc-400">
+                      <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
                         Imagem (JPEG, PNG ou WebP; até 10 MiB)
                       </span>
                       <input
@@ -570,11 +576,11 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         accept="image/jpeg,image/png,image/webp"
                         required={selectedClue?.kind !== "image"}
                         onChange={selectImage}
-                        className="block w-full text-sm text-zinc-300 file:mr-3 file:rounded file:border-0 file:bg-zinc-800 file:px-3 file:py-2 file:text-zinc-200"
+                        className="block w-full text-sm text-muted file:mr-3 file:rounded-sm file:border file:border-rule file:bg-dossier file:px-3 file:py-2 file:font-mono file:text-xs file:font-semibold file:uppercase file:text-paper"
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-xs text-zinc-400">
+                      <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
                         Descrição alternativa
                       </span>
                       <textarea
@@ -585,11 +591,11 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         onChange={(event) =>
                           setDraft({ ...draft, altText: event.target.value })
                         }
-                        className="min-h-24 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                        className="min-h-24 w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-xs text-zinc-400">
+                      <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
                         Transcrição (opcional)
                       </span>
                       <textarea
@@ -601,13 +607,15 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                             transcription: event.target.value,
                           })
                         }
-                        className="min-h-28 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                        className="min-h-28 w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                       />
                     </label>
                   </>
                 )}
                 <label className="block space-y-1">
-                  <span className="text-xs text-zinc-400">Notas privadas</span>
+                  <span className="font-mono text-xs uppercase tracking-[0.16em] text-muted">
+                    Notas privadas
+                  </span>
                   <textarea
                     maxLength={10000}
                     value={draft.privateNotes}
@@ -617,7 +625,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
                         privateNotes: event.target.value,
                       }))
                     }
-                    className="min-h-28 w-full rounded border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100"
+                    className="min-h-28 w-full rounded-sm border border-rule bg-dossier px-3 py-2 text-sm text-paper outline-none transition placeholder:text-muted focus:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
                   />
                 </label>
               </div>
@@ -632,8 +640,8 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
             <section
               className={`${mobilePanel === "edit" ? "hidden lg:block" : "block"}`}
             >
-              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-zinc-300">
-                <Eye className="h-4 w-4 text-red-400" />
+              <div className="mb-2 flex items-center gap-2 text-sm font-medium text-paper">
+                <Eye className="h-4 w-4 text-blood" />
                 Prévia da pista
               </div>
               {draft.kind === "text" ? (
@@ -652,28 +660,28 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
               )}
             </section>
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-zinc-800 pt-4">
+          <div className="flex items-center justify-between gap-3 border-t border-rule pt-4">
             <button
               type="button"
               onClick={cancelComposition}
-              className="text-xs uppercase tracking-[0.2em] text-zinc-400 hover:text-zinc-200"
+              className="font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
             >
               Cancelar
             </button>
             <button
               disabled={isSaving}
-              className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              className="inline-flex min-h-10 items-center gap-2 rounded-sm border border-[#5b1b25] bg-blood-deep px-4 py-2 text-sm font-semibold text-paper shadow-[2px_2px_0_var(--void)] transition hover:bg-blood-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save className="h-4 w-4" />
               {isSaving ? "Salvando…" : "Salvar pista"}
             </button>
           </div>
-          <div className="fixed inset-x-0 bottom-0 z-40 flex border-t border-zinc-700 bg-zinc-950 p-2 lg:hidden">
+          <div className="fixed inset-x-0 bottom-0 z-40 flex border-t border-rule bg-ink p-2 lg:hidden">
             <button
               type="button"
               aria-pressed={mobilePanel === "edit"}
               onClick={() => setMobilePanel("edit")}
-              className="flex-1 rounded px-3 py-2 text-sm text-zinc-200 aria-pressed:bg-zinc-800"
+              className="flex-1 rounded-sm px-3 py-2 text-sm text-muted transition hover:text-paper aria-pressed:bg-dossier aria-pressed:text-paper"
             >
               Editar
             </button>
@@ -681,7 +689,7 @@ export function ClueWorkspace({ campaignId }: ClueWorkspaceProps) {
               type="button"
               aria-pressed={mobilePanel === "preview"}
               onClick={() => setMobilePanel("preview")}
-              className="flex-1 rounded px-3 py-2 text-sm text-zinc-200 aria-pressed:bg-zinc-800"
+              className="flex-1 rounded-sm px-3 py-2 text-sm text-muted transition hover:text-paper aria-pressed:bg-dossier aria-pressed:text-paper"
             >
               Prévia
             </button>

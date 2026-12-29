@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Query,
@@ -26,6 +27,7 @@ import { AuthService } from './auth.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import type { AuthUser } from './auth.types';
+import { RateLimit, RateLimitGuard } from '../common/rate-limit.guard';
 
 function isBypassProfile(
   profile: string | undefined,
@@ -35,10 +37,12 @@ function isBypassProfile(
 
 @Controller('auth')
 @ApiTags('auth')
+@UseGuards(RateLimitGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Get('google')
+  @RateLimit({ limit: 20, windowMs: 60_000 })
   @ApiOperation({ summary: 'Inicia o fluxo OAuth2 do Google' })
   loginWithGoogle(@Res() res: Response) {
     const { authorizationUrl, oauthStateCookie } =
@@ -65,11 +69,22 @@ export class AuthController {
       throw new UnauthorizedException('Missing OAuth callback parameters');
     }
 
-    const session = await this.authService.handleGoogleCallback({
-      code,
-      state,
-      stateCookie: request.headers.cookie,
-    });
+    let session: Awaited<ReturnType<AuthService['handleGoogleCallback']>>;
+    try {
+      session = await this.authService.handleGoogleCallback({
+        code,
+        state,
+        stateCookie: request.headers.cookie,
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        this.authService.clearOAuthStateCookie(res);
+        return res.redirect(
+          this.authService.getAuthErrorRedirectUrl('forbidden'),
+        );
+      }
+      throw error;
+    }
 
     if (this.authService.shouldUseAuthHandoff()) {
       return res.redirect(this.authService.buildHandoffRedirectUrl(session));
@@ -80,6 +95,7 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @RateLimit({ limit: 30, windowMs: 60_000 })
   @ApiOperation({ summary: 'Rotaciona o refresh token e emite novos cookies' })
   async refresh(@Req() request: Request, @Res() res: Response) {
     const session = await this.authService.refreshFromCookies(
@@ -98,6 +114,7 @@ export class AuthController {
   }
 
   @Get('bypass')
+  @RateLimit({ limit: 20, windowMs: 60_000 })
   @ApiExcludeEndpoint()
   async bypass(
     @Query('profile') profile: string | undefined,
@@ -127,6 +144,7 @@ export class AuthController {
   }
 
   @Get('handoff/redeem')
+  @RateLimit({ limit: 30, windowMs: 60_000 })
   @ApiOperation({
     summary: 'Troca um token de handoff OAuth por tokens de sessão',
   })

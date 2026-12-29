@@ -23,14 +23,25 @@ import type { Request, Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthUser } from '../auth/auth.types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RateLimit, RateLimitGuard } from '../common/rate-limit.guard';
 import { MediaService } from './media.service';
+
+function readCampaignId(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null || !('campaignId' in body)) {
+    return null;
+  }
+  const campaignId = (body as { campaignId?: unknown }).campaignId;
+  return typeof campaignId === 'string' ? campaignId : null;
+}
 
 @Controller('media')
 @ApiTags('media')
+@UseGuards(RateLimitGuard)
 export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
 
   @Post()
+  @RateLimit({ limit: 20, windowMs: 60_000 })
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiConsumes('multipart/form-data')
@@ -51,10 +62,8 @@ export class MediaController {
       throw new BadRequestException('Missing file');
     }
 
-    const campaignId =
-      typeof request.body?.campaignId === 'string'
-        ? request.body.campaignId
-        : null;
+    const body: unknown = request.body;
+    const campaignId = readCampaignId(body);
 
     return this.mediaService.uploadImage({
       userId: user.id,
@@ -81,6 +90,9 @@ export class MediaController {
   ): Promise<void> {
     const asset = await this.mediaService.getImageBuffer(assetId, user.id);
     res.setHeader('Content-Type', asset.mimeType);
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.setHeader('Vary', 'Cookie, Authorization');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader(
       'Content-Disposition',
       `inline; filename="${asset.fileName.replace(/"/g, '')}"`,

@@ -70,6 +70,7 @@ export function CrudPanel<T extends { id: string }>({
 }: CrudPanelProps<T>) {
   const t = useTranslations("crud");
   const apiUrl = getBrowserApiUrl();
+  const loadFailedMessage = t("loadFailed");
 
   const [items, setItems] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,7 +92,7 @@ export function CrudPanel<T extends { id: string }>({
       });
 
       if (!response.ok) {
-        throw new Error(t("loadFailed"));
+        throw new Error(loadFailedMessage);
       }
 
       const data = await response.json();
@@ -103,7 +104,7 @@ export function CrudPanel<T extends { id: string }>({
         setComposerOpen(true);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("loadFailed"));
+      setError(err instanceof Error ? err.message : loadFailedMessage);
       setItems([]);
       setComposerOpen(true);
     } finally {
@@ -112,9 +113,39 @@ export function CrudPanel<T extends { id: string }>({
   }
 
   useEffect(() => {
-    void loadItems();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [endpoint, apiUrl]);
+    let isCancelled = false;
+
+    void (async () => {
+      try {
+        const response = await fetch(`${apiUrl}${endpoint}`, {
+          credentials: "include",
+        });
+        if (isCancelled) return;
+        if (!response.ok) {
+          throw new Error(loadFailedMessage);
+        }
+
+        const data = await response.json();
+        if (isCancelled) return;
+        const nextItems = Array.isArray(data) ? (data as T[]) : [];
+        setItems(nextItems);
+        if (nextItems.length === 0) {
+          setComposerOpen(true);
+        }
+      } catch (err) {
+        if (isCancelled) return;
+        setError(err instanceof Error ? err.message : loadFailedMessage);
+        setItems([]);
+        setComposerOpen(true);
+      } finally {
+        if (!isCancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [apiUrl, endpoint, loadFailedMessage]);
 
   function startCreate() {
     setSelectedId(null);
@@ -231,10 +262,7 @@ export function CrudPanel<T extends { id: string }>({
           <button
             type="button"
             onClick={startCreate}
-            className={cx(
-              secondaryButtonClassName,
-              "border-red-900/40 bg-red-950/30 text-red-300 hover:bg-red-950/50",
-            )}
+            className={secondaryButtonClassName}
           >
             <Plus className="h-3.5 w-3.5" />
             {t("new")}
@@ -243,17 +271,17 @@ export function CrudPanel<T extends { id: string }>({
       }
     >
       <div className="grid gap-0 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="border-b border-zinc-900 lg:border-b-0 lg:border-r">
-          <div className="border-b border-zinc-900 px-6 py-4">
-            <div className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+        <div className="min-w-0 border-b border-rule lg:border-b-0 lg:border-r">
+          <div className="evidence-dossier-header border-b border-rule px-6 py-4">
+            <div className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
               {t("records", { count: visibleItems.length })}
             </div>
           </div>
 
           {loading ? (
-            <div className="p-6 text-sm text-zinc-500">{t("loading")}</div>
+            <div className="p-6 text-sm text-muted">{t("loading")}</div>
           ) : visibleItems.length === 0 ? (
-            <div className="p-6 text-sm text-zinc-500">{t("empty")}</div>
+            <div className="p-6 text-sm text-muted">{t("empty")}</div>
           ) : (
             <ul className="space-y-3 p-4">
               {visibleItems.map((item) => {
@@ -264,10 +292,10 @@ export function CrudPanel<T extends { id: string }>({
                   <li
                     key={item.id}
                     className={cx(
-                      "rounded-2xl border p-4 transition",
+                      "rounded-sm border p-4 transition",
                       active
-                        ? "border-red-900/50 bg-red-950/20"
-                        : "border-zinc-900 bg-zinc-950/50 hover:border-zinc-800",
+                        ? "border-blood bg-dossier"
+                        : "border-rule bg-ink/60 hover:border-hazard",
                     )}
                   >
                     <button
@@ -275,18 +303,18 @@ export function CrudPanel<T extends { id: string }>({
                       onClick={() => startEdit(item)}
                       className="block w-full text-left"
                     >
-                      <div className="font-medium text-zinc-100">
+                      <div className="font-medium text-paper">
                         {itemLabel(item)}
                       </div>
 
                       {itemSubline && (
-                        <div className="mt-1 text-sm text-zinc-500">
+                        <div className="mt-1 text-sm text-muted">
                           {itemSubline(item)}
                         </div>
                       )}
 
                       {itemMeta && (
-                        <div className="mt-3 text-[11px] uppercase tracking-[0.2em] text-zinc-600">
+                        <div className="mt-3 font-mono text-[11px] uppercase tracking-[0.2em] text-muted">
                           {itemMeta(item)}
                         </div>
                       )}
@@ -338,14 +366,14 @@ export function CrudPanel<T extends { id: string }>({
           )}
         </div>
 
-        <div className="p-6">
+        <div className="min-w-0 p-6">
           {composerOpen ? (
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-1">
-                <div className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+                <div className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
                   {selectedId ? t("editing") : t("creating")}
                 </div>
-                <h3 className="text-xl font-semibold text-zinc-100">
+                <h3 className="text-xl font-semibold text-paper">
                   {selectedId ? t("editRecord") : t("newRecord")}
                 </h3>
               </div>
@@ -405,7 +433,7 @@ export function CrudPanel<T extends { id: string }>({
                 })}
 
               {error ? (
-                <div className="rounded-lg border border-red-900/40 bg-red-950/20 px-3 py-2 text-sm text-red-200">
+                <div className="rounded-sm border border-blood bg-ink px-3 py-2 text-sm text-blood">
                   {error}
                 </div>
               ) : null}
@@ -435,14 +463,14 @@ export function CrudPanel<T extends { id: string }>({
               </div>
             </form>
           ) : (
-            <div className="flex h-full min-h-56 flex-col justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-950/40 p-6 text-center">
-              <div className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+            <div className="flex h-full min-h-56 flex-col justify-center rounded-sm border border-dashed border-rule bg-ink/60 p-6 text-center">
+              <div className="font-mono text-xs uppercase tracking-[0.2em] text-muted">
                 {t("compactFlow")}
               </div>
-              <h3 className="mt-3 text-xl font-semibold text-zinc-100">
+              <h3 className="mt-3 text-xl font-semibold text-paper">
                 {t("openEditor")}
               </h3>
-              <p className="mt-2 text-sm leading-6 text-zinc-500">
+              <p className="mt-2 text-sm leading-6 text-muted">
                 {t("editorHint")}
               </p>
               <button

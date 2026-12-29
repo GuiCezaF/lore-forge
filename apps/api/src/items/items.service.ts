@@ -15,6 +15,11 @@ import type {
   CreateItemDto,
   UpdateItemDto,
 } from './item-input.dto';
+import {
+  normalizeItemEquipmentData,
+  parseItemEquipmentData,
+  type ItemEquipmentData,
+} from './item-equipment-data';
 
 export interface ItemDto {
   id: string;
@@ -26,7 +31,7 @@ export interface ItemDto {
   name: string;
   description?: string | null;
   space: number;
-  data: Record<string, unknown>;
+  data: ItemEquipmentData | Record<string, unknown>;
   imageAssetId?: string | null;
   locked: boolean;
   deletedAt?: string | null;
@@ -84,6 +89,10 @@ export class ItemsService {
     )
       throw new BadRequestException('data must be an object');
     const kind = body.kind ?? 'item';
+    const parsedData =
+      kind === 'item'
+        ? parseItemEquipmentData(body.data ?? {})
+        : (body.data ?? {});
     const space = this.parseSpace(body.space, kind);
     if (!body.name.trim()) {
       throw new BadRequestException('Item name is required');
@@ -120,7 +129,7 @@ export class ItemsService {
         name: body.name.trim(),
         space,
         description: body.description?.trim() || null,
-        data: body.data ?? {},
+        data: parsedData,
         imageAssetId: body.imageAssetId ?? null,
         locked: false,
       })
@@ -153,6 +162,23 @@ export class ItemsService {
     await this.ensureEditableByUser(userId, current);
 
     if (body.name !== undefined) this.ensureName(body.name);
+    let nextData: ItemEquipmentData | Record<string, unknown>;
+    if (current.kind === 'item') {
+      nextData =
+        body.data === undefined
+          ? normalizeItemEquipmentData(current.data)
+          : parseItemEquipmentData(body.data);
+    } else {
+      if (
+        body.data !== undefined &&
+        (typeof body.data !== 'object' ||
+          Array.isArray(body.data) ||
+          body.data === null)
+      ) {
+        throw new BadRequestException('data must be an object');
+      }
+      nextData = body.data ?? current.data;
+    }
     const [updated] = await this.db
       .update(items)
       .set({
@@ -162,7 +188,7 @@ export class ItemsService {
           body.description === undefined
             ? current.description
             : body.description?.trim() || null,
-        data: body.data ?? current.data,
+        data: nextData,
         imageAssetId:
           body.imageAssetId === undefined
             ? current.imageAssetId
@@ -200,8 +226,11 @@ export class ItemsService {
     itemId: string,
     body: CloneItemDto,
   ): Promise<ItemDto> {
+    const targetScope: unknown = body.scope === undefined ? 'user' : body.scope;
+    if (targetScope !== 'user' && targetScope !== 'campaign') {
+      throw new BadRequestException('Invalid item scope');
+    }
     const source = await this.getItem(userId, itemId);
-    const targetScope = body.scope ?? 'user';
     const targetCampaignId =
       targetScope === 'campaign' ? (body.campaignId ?? null) : null;
 
@@ -308,7 +337,10 @@ export class ItemsService {
       name: row.name,
       description: row.description ?? null,
       space: row.space,
-      data: row.data ?? {},
+      data:
+        row.kind === 'item'
+          ? normalizeItemEquipmentData(row.data)
+          : (row.data ?? {}),
       imageAssetId: row.imageAssetId ?? null,
       locked: row.locked,
       deletedAt: row.deletedAt ?? null,

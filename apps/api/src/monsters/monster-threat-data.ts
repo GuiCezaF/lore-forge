@@ -90,6 +90,7 @@ export interface MonsterAbility {
 export interface MonsterThreatData {
   vd: number;
   element: MonsterElement;
+  secondaryElements: MonsterElement[];
   creatureType: string;
   size: MonsterSize;
   defense: number;
@@ -358,6 +359,11 @@ const monsterThreatDataSchema = z
   .strictObject({
     vd: z.number().int().min(MONSTER_LIMITS.vdMin).max(MONSTER_LIMITS.vdMax),
     element: z.enum(MONSTER_ELEMENTS),
+    secondaryElements: z
+      .array(z.enum(MONSTER_ELEMENTS), 'Elementos secundários inválidos')
+      .max(5, 'Elementos secundários devem ter no máximo 5 itens')
+      .optional()
+      .default([]),
     creatureType: z
       .string()
       .trim()
@@ -434,6 +440,7 @@ export function createDefaultMonsterThreatData(): MonsterThreatData {
   return {
     vd: MONSTER_LIMITS.defaultVd,
     element: 'blood',
+    secondaryElements: [],
     creatureType: MONSTER_LIMITS.defaultCreatureType,
     size: 'medium',
     defense: MONSTER_LIMITS.defaultDefense,
@@ -468,7 +475,36 @@ export function validateMonsterThreatData(raw: unknown): MonsterThreatData {
     const message = firstIssue?.message ?? 'Invalid monster threat data';
     throw new BadRequestException(`${path}: ${message}`);
   }
-  return result.data;
+  return {
+    ...result.data,
+    secondaryElements: normalizeSecondaryElements(
+      result.data.secondaryElements,
+      result.data.element,
+    ),
+  };
+}
+
+function normalizeSecondaryElements(
+  values: readonly MonsterElement[],
+  element: MonsterElement,
+): MonsterElement[] {
+  const seen = new Set<MonsterElement>([element]);
+  const normalized: MonsterElement[] = [];
+  for (const value of values) {
+    if (seen.has(value)) continue;
+    seen.add(value);
+    normalized.push(value);
+  }
+  return normalized;
+}
+
+function normalizeSecondaryElementList(raw: unknown): MonsterElement[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (value): value is MonsterElement =>
+      typeof value === 'string' &&
+      (MONSTER_ELEMENTS as readonly string[]).includes(value),
+  );
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -649,6 +685,11 @@ export function normalizeMonsterThreatData(raw: unknown): MonsterThreatData {
   }
 
   const rawAttributes = isPlainRecord(raw.attributes) ? raw.attributes : {};
+  const element = normalizeEnum(
+    raw.element,
+    MONSTER_ELEMENTS,
+    defaults.element,
+  );
   const fearEnigma =
     typeof raw.fearEnigma === 'string' &&
     raw.fearEnigma.trim().length > 0 &&
@@ -663,7 +704,11 @@ export function normalizeMonsterThreatData(raw: unknown): MonsterThreatData {
       MONSTER_LIMITS.vdMax,
       defaults.vd,
     ),
-    element: normalizeEnum(raw.element, MONSTER_ELEMENTS, defaults.element),
+    element,
+    secondaryElements: normalizeSecondaryElements(
+      normalizeSecondaryElementList(raw.secondaryElements),
+      element,
+    ),
     creatureType: normalizeTrimmedString(
       raw.creatureType,
       MONSTER_LIMITS.creatureTypeMin,

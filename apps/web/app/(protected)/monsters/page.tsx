@@ -60,6 +60,7 @@ export default function MonstersPage() {
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>({
     kind: "none",
   });
+  const [isReadingEditable, setIsReadingEditable] = useState(false);
 
   useEffect(() => {
     let isCancelled = false;
@@ -285,10 +286,14 @@ export default function MonstersPage() {
             searchQuery={searchQuery}
             onScopeChange={setScopeFilter}
             onSearchChange={setSearchQuery}
-            onSelect={(monster) =>
-              setWorkspaceMode({ kind: "selected", monsterId: monster.id })
-            }
-            onCreateNew={() => setWorkspaceMode({ kind: "create" })}
+            onSelect={(monster) => {
+              setIsReadingEditable(false);
+              setWorkspaceMode({ kind: "selected", monsterId: monster.id });
+            }}
+            onCreateNew={() => {
+              setIsReadingEditable(false);
+              setWorkspaceMode({ kind: "create" });
+            }}
           />
 
           <div className="min-w-0">
@@ -304,13 +309,21 @@ export default function MonstersPage() {
                 onCancel={() => setWorkspaceMode({ kind: "none" })}
               />
             ) : selectedMonster ? (
-              selectedMonster.scope === "system" || selectedMonster.locked ? (
+              selectedMonster.scope === "system" ||
+              selectedMonster.locked ||
+              isReadingEditable ? (
                 <MonsterDossierView
                   key={selectedMonster.id}
                   monster={selectedMonster}
                   ownedCampaigns={ownedCampaigns}
                   isCloning={isCloning}
                   onClone={handleClone}
+                  onSwitchToEdit={
+                    selectedMonster.scope !== "system" &&
+                    !selectedMonster.locked
+                      ? () => setIsReadingEditable(false)
+                      : undefined
+                  }
                 />
               ) : (
                 <MonsterEditorForm
@@ -325,6 +338,7 @@ export default function MonstersPage() {
                   }
                   onDelete={() => handleDelete(selectedMonster.id)}
                   onCancel={() => setWorkspaceMode({ kind: "none" })}
+                  onSwitchToRead={() => setIsReadingEditable(true)}
                 />
               )
             ) : (

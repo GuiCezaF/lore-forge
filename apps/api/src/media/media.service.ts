@@ -236,8 +236,9 @@ export class MediaService {
     sizeBytes: number,
     body: Buffer,
   ): void {
-    const signature =
-      IMAGE_SIGNATURES[mimeType as keyof typeof IMAGE_SIGNATURES];
+    const signature = Object.hasOwn(IMAGE_SIGNATURES, mimeType)
+      ? IMAGE_SIGNATURES[mimeType as keyof typeof IMAGE_SIGNATURES]
+      : undefined;
     if (
       !signature ||
       sizeBytes > MAX_IMAGE_BYTES ||

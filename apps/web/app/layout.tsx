@@ -3,6 +3,9 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
 import "./globals.css";
 import "./evidence-board.css";
+import "./dossier-book.css";
+import "./dice-roll.css";
+import "./clue-board-modal.css";
 
 export const viewport: Viewport = {
   colorScheme: "dark",

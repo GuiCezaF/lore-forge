@@ -5,6 +5,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { UsersModule } from '../users/users.module';
 import { DrizzleAuthSessionRepository } from './infrastructure/drizzle-auth-session.repository';
+import { RateLimitGuard } from '../common/rate-limit.guard';
 
 @Module({
   imports: [forwardRef(() => UsersModule)],
@@ -17,8 +18,9 @@ import { DrizzleAuthSessionRepository } from './infrastructure/drizzle-auth-sess
     AuthService,
     JwtAuthGuard,
     RolesGuard,
+    RateLimitGuard,
     DrizzleAuthSessionRepository,
   ],
-  exports: [AuthService, JwtAuthGuard, RolesGuard],
+  exports: [AuthService, JwtAuthGuard, RolesGuard, RateLimitGuard],
 })
 export class AuthModule {}

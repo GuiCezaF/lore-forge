@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
   Patch,
   UseGuards,
@@ -16,12 +18,13 @@ import {
 } from '@nestjs/swagger';
 import type { AuthUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
 import { UsersService } from './users.service';
 
 interface UpdateMeBody {
   name?: string;
-  picture?: string | null;
 }
 
 @Controller('users')
@@ -30,7 +33,8 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  @UseGuards(JwtAuthGuard)
+  @Roles('admin')
+  @UseGuards(JwtAuthGuard, RolesGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Lista usuários ativos' })
   @ApiOkResponse({ description: 'Usuários ativos' })
@@ -50,13 +54,14 @@ export class UsersController {
   @Patch('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Atualiza nome e foto do usuário' })
+  @ApiOperation({ summary: 'Atualiza o nome do usuário' })
   @ApiOkResponse({ description: 'Perfil atualizado' })
   updateMe(@CurrentUser() user: AuthUser, @Body() body: UpdateMeBody) {
-    return this.usersService.updateProfile(user.id, body);
+    return this.usersService.updateProfile(user.id, { name: body?.name });
   }
 
   @Delete('me')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Exclui a conta do usuário' })

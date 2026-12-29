@@ -17,14 +17,15 @@ type LandingHeroProps = {
   authError?: string;
 };
 
-type AuthErrorCode = "failed" | "missing" | "session" | "config";
+type AuthErrorCode = "failed" | "missing" | "session" | "config" | "forbidden";
 
 function isAuthErrorCode(value: string | undefined): value is AuthErrorCode {
   return (
     value === "failed" ||
     value === "missing" ||
     value === "session" ||
-    value === "config"
+    value === "config" ||
+    value === "forbidden"
   );
 }
 
@@ -69,7 +70,8 @@ export function LandingHero({
     : null;
 
   return (
-    <section className="mx-auto w-full max-w-lg rounded-sm border border-rule bg-ink p-8 shadow-2xl shadow-black/60 sm:p-10">
+    <section className="evidence-dossier-surface relative mx-auto w-full max-w-lg rounded-sm border border-rule bg-ink p-8 text-paper shadow-2xl shadow-black/60 sm:p-10">
+      <span aria-hidden="true" className="evidence-tape-accent" />
       <div className="flex flex-col items-center gap-7">
         <EditorialMasthead
           headingLevel="h1"
@@ -110,7 +112,7 @@ export function LandingHero({
           {isDev ? (
             <a
               href={bypassUrl}
-              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-sm border border-hazard bg-hazard-deep px-4 py-2 text-xs font-semibold text-hazard transition hover:bg-dossier"
+              className="flex min-h-10 w-full items-center justify-center gap-2 rounded-sm border border-hazard bg-hazard-deep px-4 py-2 text-xs font-semibold text-hazard transition hover:bg-dossier focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
             >
               <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t("devBypass")}</span>

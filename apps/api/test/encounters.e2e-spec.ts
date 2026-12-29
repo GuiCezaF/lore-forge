@@ -107,6 +107,7 @@ function buildThreatData(): MonsterThreatData {
   return {
     vd: 40,
     element: 'blood',
+    secondaryElements: [],
     creatureType: 'Aberração',
     size: 'medium',
     defense: 18,
@@ -773,7 +774,20 @@ describe('Encounters (e2e)', () => {
       .set('Authorization', `Bearer ${gmToken}`)
       .expect(200);
     const items = asRecords(asRecord(feed.body).items);
-    expect(items.some((entry) => entry.kind === 'combat-event')).toBe(true);
+    const combatEvent = items.find((entry) => entry.kind === 'combat-event');
+    expect(combatEvent).toBeDefined();
+    const message =
+      typeof combatEvent?.message === 'string' ? combatEvent.message : '';
+    expect(message.startsWith('Ordem de iniciativa rolada:')).toBe(true);
+    for (const combatant of combatants) {
+      const name = getString(combatant, 'name');
+      const initiative =
+        typeof combatant.initiative === 'number'
+          ? String(combatant.initiative)
+          : '';
+      expect(message).toContain(name);
+      expect(message).toContain(`(${initiative}`);
+    }
   });
 
   it('cycles turns and wraps rounds forward and backward', async () => {
@@ -915,7 +929,7 @@ describe('Encounters (e2e)', () => {
       ),
     ).toBe(false);
 
-    const publicEvent = playerSocket.waitFor('session:feed-entry');
+    const npcGmEvent = gmSocket.waitFor('session:feed-entry');
     const npcAttack = await request(app.getHttpServer())
       .post(
         `/campaigns/${campaignId}/play-sessions/${activeSessionId}/encounter/combatants/${getString(npcCombatant, 'id')}/attack`,
@@ -925,8 +939,29 @@ describe('Encounters (e2e)', () => {
       .expect(201);
     const npcAttackBody = asRecord(npcAttack.body);
     expect(npcAttackBody.kind).toBe('dice-roll');
-    expect(npcAttackBody.visibility).toBe('table');
-    await publicEvent;
+    expect(npcAttackBody.visibility).toBe('gm-only');
+    await npcGmEvent;
+    await delay(100);
+    expect(
+      playerSocket.events.some(
+        (entry) =>
+          entry.event === 'session:feed-entry' &&
+          isRecord(entry.payload) &&
+          entry.payload.id === npcAttackBody.id,
+      ),
+    ).toBe(false);
+
+    const playerFeed = await request(app.getHttpServer())
+      .get(`/campaigns/${campaignId}/play-sessions/${activeSessionId}/feed`)
+      .set('Authorization', `Bearer ${playerToken}`)
+      .expect(200);
+    const playerItems = asRecords(asRecord(playerFeed.body).items);
+    expect(playerItems.some((item) => item.id === npcAttackBody.id)).toBe(
+      false,
+    );
+    expect(playerItems.some((item) => item.id === secretAttackBody.id)).toBe(
+      false,
+    );
   });
 
   it('strips gm-private threat details and hidden hp for players', async () => {

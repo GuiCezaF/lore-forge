@@ -45,6 +45,30 @@ export interface CharacterBuildInput {
   selections?: CharacterSelectionInput[];
   isFinal?: boolean;
 }
+export interface RitualBuildInput {
+  characterClass?: string | null;
+  nex: number;
+  intellect?: number | null;
+  selections?: CharacterSelectionInput[];
+}
+export interface RitualBuildLimits {
+  maxCircle: number;
+  maxRituals: number | null;
+}
+
+const OCCULTIST_RITUAL_CIRCLES = [
+  { minNex: 85, circle: 4 },
+  { minNex: 55, circle: 3 },
+  { minNex: 25, circle: 2 },
+  { minNex: 5, circle: 1 },
+] as const;
+const NON_OCCULTIST_RITUAL_CIRCLES = [
+  { minNex: 75, circle: 3 },
+  { minNex: 45, circle: 2 },
+  { minNex: 5, circle: 1 },
+] as const;
+const APRENDER_RITUAL_SLUG = 'aprender-ritual';
+const CULTISTA_ARREPENDIDO_SLUG = 'cultista-arrependido';
 
 const MIN_ATTRIBUTE = 0;
 const MAX_ATTRIBUTE = 5;
@@ -60,27 +84,30 @@ const ATTRIBUTE_LABELS: Record<keyof CharacterAttributes, string> = {
   vigor: 'Vigor',
 };
 
-export function calculateDerived(
+function computeDerivedValues(
   catalog: RulesetCatalog,
   classSlug: string,
   nex: number,
   attributes: CharacterAttributes,
+  origin?: string | null,
 ): CharacterDerived {
-  validateNex(catalog, nex);
-  validateAttributes(catalog, nex, attributes);
   const characterClass = catalog.classes.find(
     (value) => value.slug === classSlug,
   );
   if (!characterClass)
     throw new BadRequestException('Escolha uma classe válida');
   const advances = getNexAdvances(catalog, nex);
+  const initialBaseSan =
+    origin === CULTISTA_ARREPENDIDO_SLUG
+      ? Math.floor(characterClass.baseSan / 2)
+      : characterClass.baseSan;
   return {
     maxHp:
       characterClass.baseHp +
       attributes.vigor +
       advances * (characterClass.hpPerNex + attributes.vigor),
     maxSan:
-      characterClass.baseSan +
+      initialBaseSan +
       attributes.presence +
       advances * (characterClass.sanPerNex + attributes.presence),
     maxEp:
@@ -94,6 +121,47 @@ export function calculateDerived(
     movement: 9,
     carryCapacity: 5 + attributes.strength * 5,
   };
+}
+
+export function calculateDerived(
+  catalog: RulesetCatalog,
+  classSlug: string,
+  nex: number,
+  attributes: CharacterAttributes,
+  origin?: string | null,
+): CharacterDerived {
+  validateNex(catalog, nex);
+  validateAttributes(catalog, nex, attributes);
+  return computeDerivedValues(catalog, classSlug, nex, attributes, origin);
+}
+
+/**
+ * Computes authoritative Ordem 1.3 derived stats for draft previews without
+ * rejecting temporary attribute-budget imbalances during editing.
+ */
+export function calculateDerivedPreview(
+  catalog: RulesetCatalog,
+  classSlug: string,
+  nex: number,
+  attributes: CharacterAttributes,
+  origin?: string | null,
+): CharacterDerived {
+  validateNex(catalog, nex);
+  for (const [attribute, value] of Object.entries(attributes) as Array<
+    [keyof CharacterAttributes, number]
+  >) {
+    if (
+      !Number.isInteger(value) ||
+      value < MIN_ATTRIBUTE ||
+      value > MAX_ATTRIBUTE
+    ) {
+      throw new BadRequestException({
+        field: attribute,
+        message: `${ATTRIBUTE_LABELS[attribute]} deve ser um número inteiro entre ${MIN_ATTRIBUTE} e ${MAX_ATTRIBUTE}`,
+      });
+    }
+  }
+  return computeDerivedValues(catalog, classSlug, nex, attributes, origin);
 }
 
 export function validateBuild(
@@ -156,6 +224,8 @@ export function validateBuild(
     input.selections ?? [],
     input.nex,
     characterClass.slug,
+    input.attributes.intellect,
+    input.origin,
   );
 }
 
@@ -405,6 +475,13 @@ function analyzeSelections(
   const selections = input.selections ?? [];
   const selected = new Set<string>();
   let classPowerCount = 0;
+  let ritualCount = 0;
+  const ritualLimits = resolveRitualBuildLimits({
+    characterClass: classSlug,
+    nex: input.nex,
+    intellect: input.attributes.intellect,
+    selections,
+  });
   for (const selection of selections) {
     if (selection.category !== 'power' && selection.category !== 'ritual') {
       conflicts.push({
@@ -423,9 +500,14 @@ function analyzeSelections(
       });
       continue;
     }
-    const option = (
-      selection.category === 'power' ? catalog.powers : catalog.rituals
-    ).find((value) => value.slug === selection.name);
+    const ritualOption =
+      selection.category === 'ritual'
+        ? catalog.rituals.find((value) => value.slug === selection.name)
+        : undefined;
+    const option =
+      selection.category === 'ritual'
+        ? ritualOption
+        : catalog.powers.find((value) => value.slug === selection.name);
     if (
       !option ||
       option.minNex > input.nex ||
@@ -437,6 +519,20 @@ function analyzeSelections(
         optionId: selection.name,
         message: `A seleção não está disponível: ${selection.name}`,
       });
+    }
+    if (selection.category === 'ritual') {
+      ritualCount += 1;
+      if (ritualLimits.maxCircle <= 0) {
+        conflicts.push({
+          code: 'RITUAL_UNAVAILABLE',
+          field: 'selections',
+          optionId: selection.name,
+          message:
+            classSlug === 'ocultista'
+              ? 'A seleção de ritual não está disponível para este NEX'
+              : 'Somente Ocultistas ou personagens com o poder Aprender Ritual podem aprender rituais',
+        });
+      }
     }
     const key = `${selection.category}:${selection.name}`;
     if (selected.has(key)) {
@@ -450,21 +546,44 @@ function analyzeSelections(
     selected.add(key);
     if (selection.category === 'power') classPowerCount += 1;
     const rank = selection.rank ?? 1;
+    const ritualCircle = ritualOption ? resolveRitualCircle(ritualOption) : 0;
+    const exceedsRitualCircle =
+      selection.category === 'ritual' &&
+      ritualLimits.maxCircle > 0 &&
+      (ritualCircle > ritualLimits.maxCircle ||
+        (Number.isInteger(rank) && rank > ritualLimits.maxCircle));
     if (
       !option ||
       !Number.isInteger(rank) ||
       rank < 1 ||
-      rank > option.maxRank
+      rank > option.maxRank ||
+      exceedsRitualCircle
     ) {
       conflicts.push({
         code: 'INVALID_SELECTION_RANK',
         field: 'selections',
         optionId: selection.name,
-        message: 'O grau da seleção não está disponível',
+        message: exceedsRitualCircle
+          ? `O ritual ${selection.name} excede o círculo máximo disponível (${ritualLimits.maxCircle})`
+          : 'O grau da seleção não está disponível',
       });
     }
   }
-  const classPowerSlots = getClassPowerSlotCount(catalog, input.nex);
+  if (
+    ritualLimits.maxRituals !== null &&
+    ritualCount > ritualLimits.maxRituals
+  ) {
+    conflicts.push({
+      code: 'RITUAL_LIMIT_EXCEEDED',
+      field: 'selections',
+      message: `Esta ficha pode aprender no máximo ${ritualLimits.maxRituals} ritual${ritualLimits.maxRituals === 1 ? '' : 's'}`,
+    });
+  }
+  const classPowerSlots = getClassPowerSlotCount(
+    catalog,
+    input.nex,
+    input.origin,
+  );
   if (classPowerCount !== classPowerSlots) {
     conflicts.push({
       code: 'POWER_SLOT_COUNT_MISMATCH',
@@ -550,9 +669,66 @@ export function getMaxAttributeValue(
 export function getClassPowerSlotCount(
   catalog: RulesetCatalog,
   nex: number,
+  origin?: string | null,
 ): number {
   validateNex(catalog, nex);
-  return Math.floor(nex / CLASS_POWER_NEX_INTERVAL);
+  const cultistBonus = origin === CULTISTA_ARREPENDIDO_SLUG ? 1 : 0;
+  return Math.floor(nex / CLASS_POWER_NEX_INTERVAL) + cultistBonus;
+}
+
+export function resolveRitualBuildLimits(
+  input: RitualBuildInput,
+): RitualBuildLimits {
+  if (input.characterClass === 'ocultista') {
+    const circle =
+      OCCULTIST_RITUAL_CIRCLES.find((tier) => input.nex >= tier.minNex)
+        ?.circle ?? 0;
+    return { maxCircle: circle, maxRituals: null };
+  }
+  if (
+    input.characterClass !== 'combatente' &&
+    input.characterClass !== 'especialista'
+  ) {
+    return { maxCircle: 0, maxRituals: 0 };
+  }
+  const aprenderRitual = (input.selections ?? []).find(
+    (selection) =>
+      selection.category === 'power' && selection.name === APRENDER_RITUAL_SLUG,
+  );
+  const rank = aprenderRitual?.rank ?? 1;
+  if (!aprenderRitual || !Number.isInteger(rank) || rank < 1) {
+    return { maxCircle: 0, maxRituals: 0 };
+  }
+  const cap = Math.min(Math.max(rank, 1), Math.max(input.intellect ?? 1, 1));
+  const circle =
+    NON_OCCULTIST_RITUAL_CIRCLES.find((tier) => input.nex >= tier.minNex)
+      ?.circle ?? 0;
+  return { maxCircle: circle, maxRituals: cap };
+}
+
+export function resolveRitualCircle(ritual: {
+  minNex: number;
+  data?: { circle?: number } | null;
+}): 1 | 2 | 3 | 4 {
+  const configuredCircle = ritual.data?.circle;
+  if (
+    configuredCircle === 1 ||
+    configuredCircle === 2 ||
+    configuredCircle === 3 ||
+    configuredCircle === 4
+  ) {
+    return configuredCircle;
+  }
+  if (ritual.minNex >= 85) return 4;
+  if (ritual.minNex >= 55) return 3;
+  if (ritual.minNex >= 25) return 2;
+  return 1;
+}
+
+export function resolveMaxRitualCircleForBuild(
+  input: RitualBuildInput,
+): number {
+  return resolveRitualBuildLimits(input).maxCircle;
 }
 
 function getAttributeTotal(attributes: CharacterAttributes): number {
@@ -661,9 +837,18 @@ function validateSelections(
   selections: CharacterSelectionInput[],
   nex: number,
   classSlug: string,
+  intellect: number,
+  origin?: string | null,
 ): void {
   const selected = new Set<string>();
   let classPowerCount = 0;
+  let ritualCount = 0;
+  const ritualLimits = resolveRitualBuildLimits({
+    characterClass: classSlug,
+    nex,
+    intellect,
+    selections,
+  });
   for (const selection of selections) {
     if (selection.category !== 'power' && selection.category !== 'ritual') {
       throw new BadRequestException(
@@ -674,9 +859,14 @@ function validateSelections(
       throw new BadRequestException(
         'Uma seleção deve ter o identificador de uma opção de regra',
       );
-    const option = (
-      selection.category === 'power' ? catalog.powers : catalog.rituals
-    ).find((value) => value.slug === selection.name);
+    const ritualOption =
+      selection.category === 'ritual'
+        ? catalog.rituals.find((value) => value.slug === selection.name)
+        : undefined;
+    const option =
+      selection.category === 'ritual'
+        ? ritualOption
+        : catalog.powers.find((value) => value.slug === selection.name);
     if (
       !option ||
       option.minNex > nex ||
@@ -685,6 +875,16 @@ function validateSelections(
       throw new BadRequestException(
         `A seleção não está disponível: ${selection.name}`,
       );
+    if (selection.category === 'ritual') {
+      ritualCount += 1;
+      if (ritualLimits.maxCircle <= 0) {
+        throw new BadRequestException(
+          classSlug === 'ocultista'
+            ? 'A seleção de ritual não está disponível para este NEX'
+            : 'Somente Ocultistas ou personagens com o poder Aprender Ritual podem aprender rituais',
+        );
+      }
+    }
     const key = `${selection.category}:${selection.name}`;
     if (selected.has(key))
       throw new BadRequestException(
@@ -695,8 +895,26 @@ function validateSelections(
     const rank = selection.rank ?? 1;
     if (!Number.isInteger(rank) || rank < 1 || rank > option.maxRank)
       throw new BadRequestException('O grau da seleção não está disponível');
+    const ritualCircle = ritualOption ? resolveRitualCircle(ritualOption) : 0;
+    if (
+      selection.category === 'ritual' &&
+      ritualLimits.maxCircle > 0 &&
+      (ritualCircle > ritualLimits.maxCircle || rank > ritualLimits.maxCircle)
+    ) {
+      throw new BadRequestException(
+        `O ritual ${selection.name} excede o círculo máximo disponível (${ritualLimits.maxCircle})`,
+      );
+    }
   }
-  const classPowerSlots = getClassPowerSlotCount(catalog, nex);
+  if (
+    ritualLimits.maxRituals !== null &&
+    ritualCount > ritualLimits.maxRituals
+  ) {
+    throw new BadRequestException(
+      `Esta ficha pode aprender no máximo ${ritualLimits.maxRituals} ritual${ritualLimits.maxRituals === 1 ? '' : 's'}`,
+    );
+  }
+  const classPowerSlots = getClassPowerSlotCount(catalog, nex, origin);
   if (classPowerCount !== classPowerSlots) {
     throw new BadRequestException(
       `Esta ficha deve selecionar exatamente ${classPowerSlots} poder${classPowerSlots === 1 ? '' : 'es'} de classe para NEX ${nex}%`,

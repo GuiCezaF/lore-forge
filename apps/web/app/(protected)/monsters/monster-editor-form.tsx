@@ -1,16 +1,16 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { BookOpen, Trash2 } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   HazardBanner,
-  PageSection,
   StampBadge,
   dangerButtonClassName,
   primaryButtonClassName,
   secondaryButtonClassName,
 } from "@/app/components/app-ui";
+import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import type { MonsterAttackAttribute } from "@/app/types/entities";
 import { MonsterEditorIdentitySection } from "./monster-editor-identity-section";
 import { MonsterEditorListsSection } from "./monster-editor-lists-section";
@@ -39,7 +39,31 @@ type MonsterEditorFormProps = {
   onSubmit: (payload: MonsterWritePayload) => Promise<void>;
   onDelete?: () => Promise<void>;
   onCancel?: () => void;
+  onSwitchToRead?: () => void;
 };
+
+function getMonsterErrorPageIndex(fieldId: string): 0 | 1 | 2 {
+  if (
+    fieldId.startsWith("monster-name") ||
+    fieldId.startsWith("monster-scope") ||
+    fieldId.startsWith("monster-campaign") ||
+    fieldId.startsWith("monster-element") ||
+    fieldId.startsWith("monster-type") ||
+    fieldId.startsWith("monster-size") ||
+    fieldId.startsWith("monster-vd") ||
+    fieldId.startsWith("monster-description")
+  ) {
+    return 0;
+  }
+  if (
+    fieldId.startsWith("monster-skill") ||
+    fieldId.startsWith("monster-attack") ||
+    fieldId.startsWith("monster-ability")
+  ) {
+    return 2;
+  }
+  return 1;
+}
 
 export function MonsterEditorForm({
   mode,
@@ -50,10 +74,12 @@ export function MonsterEditorForm({
   onSubmit,
   onDelete,
   onCancel,
+  onSwitchToRead,
 }: MonsterEditorFormProps) {
   const t = useTranslations("monsters");
   const isEdit = mode === "edit";
   const [values, setValues] = useState<MonsterFormValues>(initialValues);
+  const [activePageIndex, setActivePageIndex] = useState(0);
   const [validationErrors, setValidationErrors] = useState<
     MonsterFormValidationError[]
   >([]);
@@ -63,6 +89,11 @@ export function MonsterEditorForm({
   const invalidFieldIds = new Set(
     validationErrors.map((error) => error.fieldId),
   );
+
+  const errorCounts = [0, 0, 0, 0];
+  for (const error of validationErrors) {
+    errorCounts[getMonsterErrorPageIndex(error.fieldId)] += 1;
+  }
 
   function updateField<K extends keyof MonsterFormValues>(
     field: K,
@@ -91,12 +122,16 @@ export function MonsterEditorForm({
     const errors = validateMonsterForm(values);
     if (errors.length > 0) {
       setValidationErrors(errors);
-      const firstInvalidElement = document.getElementById(errors[0].fieldId);
-      if (firstInvalidElement) {
-        firstInvalidElement.focus();
-      } else {
-        errorSummaryRef.current?.focus();
-      }
+      const firstPage = getMonsterErrorPageIndex(errors[0].fieldId);
+      setActivePageIndex(firstPage);
+      window.setTimeout(() => {
+        const firstInvalidElement = document.getElementById(errors[0].fieldId);
+        if (firstInvalidElement) {
+          firstInvalidElement.focus();
+        } else {
+          errorSummaryRef.current?.focus();
+        }
+      }, 0);
       return;
     }
 
@@ -104,109 +139,234 @@ export function MonsterEditorForm({
     await onSubmit(buildMonsterPayload(values, { isEdit }));
   }
 
+  const pages = [
+    {
+      id: "monster-identity",
+      number: "01",
+      label: "Identificação & Classificação",
+      errorCount: errorCounts[0],
+    },
+    {
+      id: "monster-stats",
+      number: "02",
+      label: "Atributos, Defesa & Vitais",
+      errorCount: errorCounts[1],
+    },
+    {
+      id: "monster-lists",
+      number: "03",
+      label: "Perícias, Ataques & Habilidades",
+      errorCount: errorCounts[2],
+    },
+    {
+      id: "monster-review",
+      number: "04",
+      label: "Revisão & Registro",
+      errorCount: errorCounts[3],
+    },
+  ] as const;
+
+  const summaryPanel = (
+    <div className="space-y-3">
+      <div className="border-b border-[#5f5349] pb-2">
+        <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7a1622]">
+          Ficha de Ameaça
+        </p>
+        <p className="font-display text-lg font-bold text-[#1f1719]">
+          {values.name.trim() || "Ameaça sem nome"}
+        </p>
+      </div>
+      <dl className="space-y-1.5 text-xs text-[#1f1719]">
+        <div className="flex justify-between gap-2">
+          <dt className="font-mono uppercase text-[#4f4144]">VD</dt>
+          <dd className="font-bold">{values.vd || "0"}</dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="font-mono uppercase text-[#4f4144]">Defesa</dt>
+          <dd className="font-bold">{values.defense || "0"}</dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="font-mono uppercase text-[#4f4144]">PV Máx.</dt>
+          <dd className="font-bold">{values.hpMax || "0"}</dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="font-mono uppercase text-[#4f4144]">Ataques</dt>
+          <dd className="font-bold">{values.attacks.length}</dd>
+        </div>
+        <div className="flex justify-between gap-2">
+          <dt className="font-mono uppercase text-[#4f4144]">Habilidades</dt>
+          <dd className="font-bold">{values.abilities.length}</dd>
+        </div>
+      </dl>
+
+      {validationErrors.length > 0 ? (
+        <div ref={errorSummaryRef} tabIndex={-1}>
+          <HazardBanner tone="error" title={t("validationSummaryTitle")}>
+            <ul className="list-disc space-y-1 pl-4">
+              {validationErrors.map((error) => (
+                <li key={error.code}>
+                  <button
+                    type="button"
+                    className="text-left underline underline-offset-2"
+                    onClick={() =>
+                      setActivePageIndex(
+                        getMonsterErrorPageIndex(error.fieldId),
+                      )
+                    }
+                  >
+                    {t(`validation.${error.code}`)}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </HazardBanner>
+        </div>
+      ) : null}
+    </div>
+  );
+
   return (
-    <PageSection
-      title={isEdit ? t("editor.editTitle") : t("editor.createTitle")}
-      description={
-        isEdit ? t("editor.editDescription") : t("editor.createDescription")
-      }
-      actions={
-        <StampBadge variant="classified">{t("editableBadge")}</StampBadge>
-      }
+    <form
+      noValidate
+      onSubmit={(event) => void handleFormSubmit(event)}
+      aria-labelledby="monster-editor-heading"
     >
-      <form
-        noValidate
-        onSubmit={(event) => void handleFormSubmit(event)}
-        aria-labelledby="monster-editor-heading"
-        className="space-y-6 p-5 sm:p-6"
-      >
-        <h3 id="monster-editor-heading" className="visually-hidden">
-          {isEdit ? t("editor.editTitle") : t("editor.createTitle")}
-        </h3>
+      <h3 id="monster-editor-heading" className="visually-hidden">
+        {isEdit ? t("editor.editTitle") : t("editor.createTitle")}
+      </h3>
 
-        {validationErrors.length > 0 ? (
-          <div ref={errorSummaryRef} tabIndex={-1}>
-            <HazardBanner tone="error" title={t("validationSummaryTitle")}>
-              <ul className="list-disc space-y-1 pl-4">
-                {validationErrors.map((error) => (
-                  <li key={error.code}>{t(`validation.${error.code}`)}</li>
-                ))}
-              </ul>
-            </HazardBanner>
-          </div>
-        ) : null}
-
-        <MonsterEditorIdentitySection
-          isEdit={isEdit}
-          values={values}
-          ownedCampaigns={ownedCampaigns}
-          invalidFieldIds={invalidFieldIds}
-          onUpdateField={updateField}
-          onScopeChange={updateScope}
-        />
-
-        <MonsterEditorStatsSection
-          values={values}
-          invalidFieldIds={invalidFieldIds}
-          onUpdateField={updateField}
-          onUpdateAttribute={updateAttribute}
-        />
-
-        <MonsterEditorListsSection
-          values={values}
-          invalidFieldIds={invalidFieldIds}
-          onUpdateField={updateField}
-        />
-
-        {isEdit && onDelete && isConfirmingDelete ? (
-          <div className="space-y-3">
-            <HazardBanner tone="error" title={t("editor.deleteConfirmTitle")}>
-              {t("editor.deleteConfirmBody", { name: values.name })}
-            </HazardBanner>
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={() => void onDelete()}
-                className={dangerButtonClassName}
-              >
-                {isDeleting ? t("editor.deleting") : t("editor.confirmDelete")}
-              </button>
-              <button
-                type="button"
-                disabled={isDeleting}
-                onClick={() => setIsConfirmingDelete(false)}
-                className={secondaryButtonClassName}
-              >
-                {t("editor.cancel")}
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
-          <div className="flex flex-wrap gap-3">
+      <DossierBookShell
+        code={isEdit ? "Dossiê · Ameaça" : "Dossiê · Nova Ameaça"}
+        title={isEdit ? t("editor.editTitle") : t("editor.createTitle")}
+        subtitle={
+          isEdit ? t("editor.editDescription") : t("editor.createDescription")
+        }
+        badge={
+          <StampBadge variant="classified">{t("editableBadge")}</StampBadge>
+        }
+        stampLabel={isEdit ? "Revisão" : "Registro"}
+        headerActions={
+          onSwitchToRead ? (
             <button
-              type="submit"
-              disabled={isSaving}
-              className={primaryButtonClassName}
+              type="button"
+              onClick={onSwitchToRead}
+              className="dossier-paper__nav-btn px-3 py-1.5 text-xs uppercase tracking-[0.08em]"
             >
-              {isSaving
-                ? t("editor.saving")
-                : isEdit
-                  ? t("editor.saveSubmit")
-                  : t("editor.createSubmit")}
+              <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Ler dossiê</span>
             </button>
-            {onCancel ? (
-              <button
-                type="button"
-                onClick={onCancel}
-                className={secondaryButtonClassName}
-              >
-                {t("editor.cancel")}
-              </button>
+          ) : null
+        }
+        pages={pages}
+        activePageIndex={activePageIndex}
+        onPageChange={setActivePageIndex}
+        summaryPanel={summaryPanel}
+        navigationLabels={{
+          previous: "Página anterior",
+          next: "Próxima página",
+          pageListLabel: "Páginas do dossiê de ameaça",
+        }}
+        secondaryActions={
+          onCancel ? (
+            <button
+              type="button"
+              onClick={onCancel}
+              className={secondaryButtonClassName}
+            >
+              {t("editor.cancel")}
+            </button>
+          ) : null
+        }
+        primaryAction={
+          <button
+            type="submit"
+            disabled={isSaving}
+            className={primaryButtonClassName}
+          >
+            {isSaving
+              ? t("editor.saving")
+              : isEdit
+                ? t("editor.saveSubmit")
+                : t("editor.createSubmit")}
+          </button>
+        }
+      >
+        <div hidden={activePageIndex !== 0}>
+          <MonsterEditorIdentitySection
+            isEdit={isEdit}
+            values={values}
+            ownedCampaigns={ownedCampaigns}
+            invalidFieldIds={invalidFieldIds}
+            onUpdateField={updateField}
+            onScopeChange={updateScope}
+          />
+        </div>
+
+        <div hidden={activePageIndex !== 1}>
+          <MonsterEditorStatsSection
+            values={values}
+            invalidFieldIds={invalidFieldIds}
+            onUpdateField={updateField}
+            onUpdateAttribute={updateAttribute}
+          />
+        </div>
+
+        <div hidden={activePageIndex !== 2} className="space-y-4">
+          <MonsterEditorListsSection
+            values={values}
+            invalidFieldIds={invalidFieldIds}
+            onUpdateField={updateField}
+          />
+        </div>
+
+        <div hidden={activePageIndex !== 3} className="space-y-4">
+          <section className="space-y-2 rounded-sm border border-[#766758] bg-[#e6dcd8] p-4 text-sm">
+            <h4 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#7a1622]">
+              Conferência do Dossiê de Ameaça
+            </h4>
+            <p>
+              <strong>{values.name || "Sem nome"}</strong> · VD {values.vd} ·{" "}
+              {values.creatureType || "Criatura"}
+            </p>
+            <p className="text-[#4f4144]">
+              Defesa {values.defense} · PV {values.hpMax} (machucado{" "}
+              {values.hpBloodied}) · {values.attacks.length} ataque(s) ·{" "}
+              {values.abilities.length} habilidade(s)
+            </p>
+            {values.fearEnigma ? (
+              <p className="text-[#4f4144]">
+                <strong>Enigma do Medo:</strong> {values.fearEnigma}
+              </p>
             ) : null}
-          </div>
+          </section>
+
+          {isEdit && onDelete && isConfirmingDelete ? (
+            <div className="space-y-3">
+              <HazardBanner tone="error" title={t("editor.deleteConfirmTitle")}>
+                {t("editor.deleteConfirmBody", { name: values.name })}
+              </HazardBanner>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => void onDelete()}
+                  className={dangerButtonClassName}
+                >
+                  {isDeleting
+                    ? t("editor.deleting")
+                    : t("editor.confirmDelete")}
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setIsConfirmingDelete(false)}
+                  className={secondaryButtonClassName}
+                >
+                  {t("editor.cancel")}
+                </button>
+              </div>
+            </div>
+          ) : null}
 
           {isEdit && onDelete && !isConfirmingDelete ? (
             <button
@@ -220,7 +380,7 @@ export function MonsterEditorForm({
             </button>
           ) : null}
         </div>
-      </form>
-    </PageSection>
+      </DossierBookShell>
+    </form>
   );
 }

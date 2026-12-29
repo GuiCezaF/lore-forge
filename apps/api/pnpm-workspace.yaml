@@ -2,3 +2,13 @@ allowBuilds:
   unrs-resolver: true
   "@scarf/scarf": false
   esbuild: false
+overrides:
+  proxy-addr: ">=2.0.8"
+  body-parser: ">=2.4.0"
+  multer: ">=2.5.0"
+  prosemirror-model: ">=1.26.0"
+  prosemirror-transform: ">=1.13.1"
+  prosemirror-view: ">=1.42.3"
+  js-yaml: ">=4.3.2"
+  qs: ">=6.16.1"
+  semver: ">=7.8.6"

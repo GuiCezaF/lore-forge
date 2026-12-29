@@ -15,6 +15,7 @@ function buildValidThreatData(
   return {
     vd: 60,
     element: 'blood',
+    secondaryElements: [],
     creatureType: 'Aberração',
     size: 'medium',
     defense: 22,
@@ -436,6 +437,47 @@ describe('MonsterThreatData validator and normalizer', () => {
     ).toBe('Segredo oculto');
   });
 
+  it('accepts and deduplicates secondaryElements against element', () => {
+    const validated = validateMonsterThreatData(
+      buildValidThreatData({
+        element: 'blood',
+        secondaryElements: ['blood', 'death', 'death', 'knowledge'],
+      }),
+    );
+    expect(validated.secondaryElements).toEqual(['death', 'knowledge']);
+
+    const legacyValidated = validateMonsterThreatData({
+      ...buildValidThreatData(),
+      element: 'energy',
+      secondaryElements: undefined,
+    });
+    expect(legacyValidated.secondaryElements).toEqual([]);
+
+    expect(normalizeMonsterThreatData({}).secondaryElements).toEqual([]);
+    expect(
+      normalizeMonsterThreatData({
+        element: 'fear',
+        secondaryElements: ['fear', 'energy', 'energy', 'chaos', 3],
+      }).secondaryElements,
+    ).toEqual(['energy']);
+  });
+
+  it('rejects invalid secondaryElements entries', () => {
+    for (const secondaryElements of [
+      ['chaos'],
+      ['blood', 'invalid'],
+      [1],
+      'death',
+    ]) {
+      expect(() =>
+        validateMonsterThreatData({
+          ...buildValidThreatData(),
+          secondaryElements,
+        }),
+      ).toThrow();
+    }
+  });
+
   it('validates boundedDiceFormula expressions', () => {
     const validFormulas = [
       '2d8+4',
@@ -476,6 +518,7 @@ describe('MonsterThreatData validator and normalizer', () => {
     const expectedDefaults: MonsterThreatData = {
       vd: 20,
       element: 'blood',
+      secondaryElements: [],
       creatureType: 'Criatura',
       size: 'medium',
       defense: 10,

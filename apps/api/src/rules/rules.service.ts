@@ -14,6 +14,12 @@ import {
   ruleSkills,
   rulesets,
 } from '../database/schema';
+import {
+  normalizePowerOptionData,
+  normalizeRitualOptionData,
+  type PowerOptionData,
+  type RitualOptionData,
+} from './rule-option-data';
 
 export interface SkillChoiceGroup {
   slug: string;
@@ -52,6 +58,7 @@ export interface RulesetCatalog {
     minNex: number;
     maxRank: number;
     requiredClassSlug: string | null;
+    data: PowerOptionData | null;
   }>;
   rituals: Array<{
     slug: string;
@@ -59,6 +66,7 @@ export interface RulesetCatalog {
     minNex: number;
     maxRank: number;
     requiredClassSlug: string | null;
+    data: RitualOptionData | null;
   }>;
 }
 
@@ -152,21 +160,23 @@ export class RulesService {
       skills: skills.map(({ slug, name }) => ({ slug, name })),
       powers: options
         .filter((option) => option.kind === 'power')
-        .map(({ slug, name, minNex, maxRank, requiredClassSlug }) => ({
+        .map(({ slug, name, minNex, maxRank, requiredClassSlug, data }) => ({
           slug,
           name,
           minNex,
           maxRank,
           requiredClassSlug,
+          data: normalizePowerOptionData(data),
         })),
       rituals: options
         .filter((option) => option.kind === 'ritual')
-        .map(({ slug, name, minNex, maxRank, requiredClassSlug }) => ({
+        .map(({ slug, name, minNex, maxRank, requiredClassSlug, data }) => ({
           slug,
           name,
           minNex,
           maxRank,
           requiredClassSlug,
+          data: normalizeRitualOptionData(data),
         })),
     };
   }

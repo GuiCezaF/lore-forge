@@ -36,11 +36,15 @@ import {
 } from '../database/schema';
 import {
   calculateDerived,
+  calculateDerivedPreview,
   analyzeBuild,
+  resolveRitualBuildLimits,
+  resolveRitualCircle,
   type CharacterSelectionInput,
   type CharacterSkillInput,
   validateBuild,
 } from './ordem-ruleset';
+import { computePatent, type Patent } from './ordem-patents';
 import { RulesService, type RulesetCatalog } from '../rules/rules.service';
 import { MediaService } from '../media/media.service';
 import { NpcStatBlocksService } from './npc-stat-blocks.service';
@@ -77,6 +81,8 @@ export interface CharacterDto {
   characterClass: string | null;
   path: string | null;
   nex: number;
+  prestigePoints: number;
+  patent: Patent;
   attributes: {
     agility: number;
     strength: number;
@@ -107,6 +113,7 @@ export interface CharacterDto {
     canEditPlayState: boolean;
     canManageRituals: boolean;
     canManageInventory: boolean;
+    isCampaignGm: boolean;
   };
   hasEditDraft: boolean;
 }
@@ -128,6 +135,8 @@ export interface CharacterEditDraftDto {
   characterClass: string | null;
   path: string | null;
   nex: number;
+  prestigePoints: number;
+  patent: Patent;
   attributes: {
     agility: number;
     strength: number;
@@ -158,6 +167,8 @@ export interface CampaignPlayStateDto {
   conditions: string;
   temporaryEffects: string;
   gmNotes: string | null;
+  prestigePoints: number;
+  patent: Patent;
   updatedAt: string;
   rituals: Array<{
     slug: string;
@@ -181,6 +192,7 @@ export type CharacterInput = {
   characterClass?: string | null;
   path?: string | null;
   nex?: number;
+  prestigePoints?: number;
   agility?: number;
   strength?: number;
   intellect?: number;
@@ -228,6 +240,8 @@ export interface NpcStatBlockInput {
 }
 
 const DEFAULT_RULESET_VERSION = 'op-rpg-1.3';
+const IMAGE_ASSET_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class CharactersService {
@@ -292,9 +306,14 @@ export class CharactersService {
     body: CharacterInput,
   ): Promise<CharacterDto> {
     this.ensureName(body.name);
+    const age = this.normalizeOptionalAge(body.age);
     await this.ensureOwnedImageAsset(userId, body.imageAssetId);
     const attributes = this.getAttributes(body);
     const nex = body.nex ?? 5;
+    const prestigePoints =
+      body.prestigePoints === undefined
+        ? 0
+        : this.normalizePrestigePoints(body.prestigePoints);
     await this.validatePlayerBuild({ ...body, nex, attributes });
     // Drafts deliberately retain incomplete or temporarily invalid values.
     // A derived value is only useful once the inputs can be calculated; it
@@ -304,6 +323,7 @@ export class CharactersService {
       nex,
       attributes,
       body.status !== 'active',
+      body.origin,
     );
     const [row] = await this.db
       .insert(characters)
@@ -314,10 +334,18 @@ export class CharactersService {
         rulesetVersion: DEFAULT_RULESET_VERSION,
         name: body.name.trim(),
         concept: body.concept?.trim() || null,
+        gender: body.gender?.trim() || null,
+        age,
+        appearance: body.appearance?.trim() || null,
+        personality: body.personality?.trim() || null,
+        history: body.history?.trim() || null,
+        objective: body.objective?.trim() || null,
+        playerNotes: body.playerNotes?.trim() || null,
         origin: body.origin?.trim() || null,
         characterClass: body.characterClass?.trim() || null,
         path: body.path?.trim() || null,
         nex,
+        prestigePoints,
         ...attributes,
         ...derived,
         imageAssetId: this.normalizeImageAssetId(body.imageAssetId),
@@ -348,6 +376,7 @@ export class CharactersService {
     body: CharacterInput & { npcMode?: NpcMode },
   ): Promise<CharacterDto> {
     this.ensureName(body.name);
+    const age = this.normalizeOptionalAge(body.age);
     await this.ensureOwnedImageAsset(userId, body.imageAssetId);
     const attributes = this.getAttributes(body);
     const [row] = await this.db
@@ -362,6 +391,10 @@ export class CharactersService {
         name: body.name.trim(),
         concept: body.concept?.trim() || null,
         nex: body.nex ?? 5,
+        prestigePoints:
+          body.prestigePoints === undefined
+            ? 0
+            : this.normalizePrestigePoints(body.prestigePoints),
         ...attributes,
         imageAssetId: this.normalizeImageAssetId(body.imageAssetId),
       })
@@ -429,12 +462,13 @@ export class CharactersService {
     characterId: string,
   ): Promise<CharacterEditDraftDto> {
     const character = await this.getAccessibleCharacter(userId, characterId);
-    this.ensureCanEditActivePlayerCharacter(userId, character);
+    await this.ensureCanEditActivePlayerCharacter(userId, character);
     const [existing] = await this.db
       .select()
       .from(characterEditDrafts)
       .where(eq(characterEditDrafts.characterId, characterId));
-    if (existing) return this.getEditDraftDto(existing);
+    if (existing)
+      return this.getEditDraftDto(existing, character.ownerUserId === userId);
 
     const [skills, powers] = await Promise.all([
       this.db
@@ -472,6 +506,7 @@ export class CharactersService {
         characterClass: character.characterClass,
         path: character.path,
         nex: character.nex,
+        prestigePoints: character.prestigePoints ?? 0,
         agility: character.agility,
         strength: character.strength,
         intellect: character.intellect,
@@ -488,7 +523,7 @@ export class CharactersService {
       await this.db
         .insert(characterEditDraftPowers)
         .values(powers.map((power) => ({ draftId: draft.id, ...power })));
-    return this.getEditDraftDto(draft);
+    return this.getEditDraftDto(draft, character.ownerUserId === userId);
   }
 
   async saveEditDraft(
@@ -497,14 +532,24 @@ export class CharactersService {
     body: CharacterInput,
   ): Promise<CharacterEditDraftDto> {
     const character = await this.getAccessibleCharacter(userId, characterId);
-    this.ensureCanEditActivePlayerCharacter(userId, character);
+    await this.ensureCanEditActivePlayerCharacter(userId, character);
     const [current] = await this.db
       .select()
       .from(characterEditDrafts)
       .where(eq(characterEditDrafts.characterId, characterId));
     if (!current) throw new NotFoundException('Edit draft not found');
     this.ensureName(body.name);
-    await this.ensureOwnedImageAsset(userId, body.imageAssetId);
+    const nextImageAssetId = this.normalizeImageAssetId(body.imageAssetId);
+    const isUnchangedPortrait =
+      nextImageAssetId === current.imageAssetId ||
+      nextImageAssetId === character.imageAssetId;
+    if (!isUnchangedPortrait) {
+      await this.ensureOwnedImageAsset(userId, nextImageAssetId);
+    }
+    const nextPrestigePoints =
+      body.prestigePoints === undefined
+        ? (current.prestigePoints ?? character.prestigePoints ?? 0)
+        : this.normalizePrestigePoints(body.prestigePoints);
     const now = new Date().toISOString();
     const [draft] = await this.db.transaction(async (tx) => {
       const [updated] = await tx
@@ -513,18 +558,22 @@ export class CharactersService {
           name: body.name.trim(),
           concept: body.concept?.trim() || null,
           gender: body.gender?.trim() || null,
-          age: body.age ?? null,
+          age: this.normalizeOptionalAge(body.age),
           appearance: body.appearance?.trim() || null,
           personality: body.personality?.trim() || null,
           history: body.history?.trim() || null,
           objective: body.objective?.trim() || null,
-          playerNotes: body.playerNotes?.trim() || null,
+          playerNotes:
+            character.ownerUserId === userId
+              ? body.playerNotes?.trim() || null
+              : current.playerNotes,
           origin: body.origin?.trim() || null,
           characterClass: body.characterClass?.trim() || null,
           path: body.path?.trim() || null,
           nex: body.nex ?? current.nex,
+          prestigePoints: nextPrestigePoints,
           ...this.getAttributes(body),
-          imageAssetId: this.normalizeImageAssetId(body.imageAssetId),
+          imageAssetId: nextImageAssetId,
           updatedAt: now,
         })
         .where(eq(characterEditDrafts.id, current.id))
@@ -556,12 +605,19 @@ export class CharactersService {
         );
       return [updated];
     });
-    if (current.imageAssetId !== draft.imageAssetId)
+    if (current.imageAssetId !== draft.imageAssetId) {
       await this.mediaService.releaseImageIfUnreferenced(
         userId,
         current.imageAssetId,
       );
-    return this.getEditDraftDto(draft);
+      if (character.ownerUserId && character.ownerUserId !== userId) {
+        await this.mediaService.releaseImageIfUnreferenced(
+          character.ownerUserId,
+          current.imageAssetId,
+        );
+      }
+    }
+    return this.getEditDraftDto(draft, character.ownerUserId === userId);
   }
 
   async publishEditDraft(
@@ -569,19 +625,26 @@ export class CharactersService {
     characterId: string,
   ): Promise<CharacterDto> {
     const character = await this.getAccessibleCharacter(userId, characterId);
-    this.ensureCanEditActivePlayerCharacter(userId, character);
+    await this.ensureCanEditActivePlayerCharacter(userId, character);
     const [draft] = await this.db
       .select()
       .from(characterEditDrafts)
       .where(eq(characterEditDrafts.characterId, characterId));
     if (!draft) throw new NotFoundException('Edit draft not found');
-    const review = await this.getEditDraftDto(draft);
+    const review = await this.getEditDraftDto(
+      draft,
+      character.ownerUserId === userId,
+    );
     const catalog = await this.rulesService.getCatalog(draft.rulesetVersion);
     const ritualConflicts = await this.getCampaignRitualConflicts(
       characterId,
       catalog,
-      draft.characterClass,
-      draft.nex,
+      {
+        characterClass: draft.characterClass,
+        nex: draft.nex,
+        intellect: draft.intellect,
+        powers: review.powers,
+      },
     );
     const conflicts = [...review.conflicts, ...ritualConflicts];
     if (conflicts.length) throw new UnprocessableEntityException({ conflicts });
@@ -596,6 +659,7 @@ export class CharactersService {
         presence: draft.presence,
         vigor: draft.vigor,
       },
+      draft.origin,
     );
     const [published] = await this.db.transaction(async (tx) => {
       const [updated] = await tx
@@ -614,6 +678,7 @@ export class CharactersService {
           characterClass: draft.characterClass,
           path: draft.path,
           nex: draft.nex,
+          prestigePoints: draft.prestigePoints ?? 0,
           agility: draft.agility,
           strength: draft.strength,
           intellect: draft.intellect,
@@ -679,27 +744,42 @@ export class CharactersService {
         .where(eq(characterEditDrafts.id, draft.id));
       return [updated];
     });
-    // TODO(live-events): emit a post-transaction permanent-sheet update event.
-    if (character.imageAssetId !== published.imageAssetId)
+    if (published.campaignId && this.realtime) {
+      const fullState = await this.loadCampaignPlayState(published, true);
+      this.emitCampaignStateUpdated(published, fullState);
+    }
+    if (character.imageAssetId !== published.imageAssetId) {
       await this.mediaService.releaseImageIfUnreferenced(
-        userId,
+        character.ownerUserId ?? userId,
         character.imageAssetId,
       );
-    return this.getCharacterDto(published, true, userId);
+    }
+    return this.getCharacterDto(
+      published,
+      published.ownerUserId === userId,
+      userId,
+    );
   }
 
   async discardEditDraft(userId: string, characterId: string): Promise<void> {
     const character = await this.getAccessibleCharacter(userId, characterId);
-    this.ensureCanEditActivePlayerCharacter(userId, character);
+    await this.ensureCanEditActivePlayerCharacter(userId, character);
     const [draft] = await this.db
       .delete(characterEditDrafts)
       .where(eq(characterEditDrafts.characterId, characterId))
       .returning();
-    if (draft)
+    if (draft) {
       await this.mediaService.releaseImageIfUnreferenced(
         userId,
         draft.imageAssetId,
       );
+      if (character.ownerUserId && character.ownerUserId !== userId) {
+        await this.mediaService.releaseImageIfUnreferenced(
+          character.ownerUserId,
+          draft.imageAssetId,
+        );
+      }
+    }
   }
 
   async updateCharacter(
@@ -734,8 +814,11 @@ export class CharactersService {
       throw new ForbiddenException('Only the sheet owner can edit this NPC');
     if (current.kind === 'npc' && current.status === 'archived')
       throw new ConflictException('Archived Campaign NPCs are read-only');
-    if (body.imageAssetId !== undefined)
-      await this.ensureOwnedImageAsset(userId, body.imageAssetId);
+    const nextImageAssetId =
+      body.imageAssetId === undefined
+        ? current.imageAssetId
+        : this.normalizeImageAssetId(body.imageAssetId);
+    await this.ensureOwnedImageAsset(userId, nextImageAssetId);
     const attributes = this.getAttributes({
       ...body,
       agility: body.agility ?? current.agility,
@@ -746,10 +829,16 @@ export class CharactersService {
     });
     const nex = body.nex ?? current.nex;
     const characterClass = body.characterClass ?? current.characterClass;
+    const prestigePoints =
+      body.prestigePoints === undefined
+        ? (current.prestigePoints ?? 0)
+        : this.normalizePrestigePoints(body.prestigePoints);
+    const origin =
+      body.origin === undefined ? current.origin : body.origin?.trim() || null;
     if (current.kind === 'pc')
       await this.validatePlayerBuild({
         ...body,
-        origin: body.origin ?? current.origin,
+        origin,
         characterClass,
         path: body.path ?? current.path,
         nex,
@@ -763,6 +852,7 @@ export class CharactersService {
             nex,
             attributes,
             (body.status ?? current.status) !== 'active',
+            origin,
           )
         : {};
     const [updated] = await this.db
@@ -777,7 +867,10 @@ export class CharactersService {
           body.gender === undefined
             ? current.gender
             : body.gender?.trim() || null,
-        age: body.age === undefined ? current.age : body.age,
+        age:
+          body.age === undefined
+            ? current.age
+            : this.normalizeOptionalAge(body.age),
         appearance:
           body.appearance === undefined
             ? current.appearance
@@ -798,10 +891,7 @@ export class CharactersService {
           body.playerNotes === undefined
             ? current.playerNotes
             : body.playerNotes?.trim() || null,
-        origin:
-          body.origin === undefined
-            ? current.origin
-            : body.origin?.trim() || null,
+        origin,
         characterClass:
           body.characterClass === undefined
             ? current.characterClass
@@ -809,12 +899,10 @@ export class CharactersService {
         path:
           body.path === undefined ? current.path : body.path?.trim() || null,
         nex,
+        prestigePoints,
         ...attributes,
         ...derived,
-        imageAssetId:
-          body.imageAssetId === undefined
-            ? current.imageAssetId
-            : body.imageAssetId,
+        imageAssetId: nextImageAssetId,
         status: body.status ?? current.status,
         npcMode:
           current.kind === 'npc'
@@ -848,7 +936,7 @@ export class CharactersService {
     }
     if (
       body.imageAssetId !== undefined &&
-      body.imageAssetId !== current.imageAssetId
+      nextImageAssetId !== current.imageAssetId
     ) {
       await this.mediaService.releaseImageIfUnreferenced(
         userId,
@@ -912,6 +1000,16 @@ export class CharactersService {
     }
     const now = new Date().toISOString();
     const copy = await this.db.transaction(async (tx) => {
+      const existingRows = await tx
+        .select({ name: characters.name })
+        .from(characters)
+        .where(
+          and(eq(characters.ownerUserId, userId), isNull(characters.deletedAt)),
+        );
+      const copyName = this.buildCopyName(
+        source.name,
+        existingRows.map((entry) => entry.name),
+      );
       const [created] = await tx
         .insert(characters)
         .values({
@@ -921,10 +1019,11 @@ export class CharactersService {
           // A copy is deliberately unassigned. Campaign state and inventory never
           // cross this boundary.
           campaignId: null,
-          status: 'draft',
+          campaignAttachedAt: null,
+          status: source.status === 'active' ? 'active' : 'draft',
           npcMode: source.npcMode,
           rulesetVersion: source.rulesetVersion,
-          name: source.name,
+          name: copyName,
           concept: source.concept,
           gender: source.gender,
           age: source.age,
@@ -937,6 +1036,7 @@ export class CharactersService {
           characterClass: source.characterClass,
           path: source.path,
           nex: source.nex,
+          prestigePoints: source.prestigePoints ?? 0,
           agility: source.agility,
           strength: source.strength,
           intellect: source.intellect,
@@ -955,21 +1055,19 @@ export class CharactersService {
           updatedAt: now,
         })
         .returning();
-      const [skills, powers] = await Promise.all([
-        tx
-          .select()
-          .from(characterSkills)
-          .where(eq(characterSkills.characterId, source.id)),
-        tx
-          .select()
-          .from(characterSelections)
-          .where(
-            and(
-              eq(characterSelections.characterId, source.id),
-              eq(characterSelections.category, 'power'),
-            ),
+      const skills = await tx
+        .select()
+        .from(characterSkills)
+        .where(eq(characterSkills.characterId, source.id));
+      const powers = await tx
+        .select()
+        .from(characterSelections)
+        .where(
+          and(
+            eq(characterSelections.characterId, source.id),
+            eq(characterSelections.category, 'power'),
           ),
-      ]);
+        );
       if (skills.length)
         await tx.insert(characterSkills).values(
           skills.map(({ id: _id, characterId: _characterId, ...skill }) => ({
@@ -987,24 +1085,22 @@ export class CharactersService {
           ),
         );
       if (source.kind === 'npc') {
-        const [[block], attacks, resistances, abilities] = await Promise.all([
-          tx
-            .select()
-            .from(npcStatBlocks)
-            .where(eq(npcStatBlocks.characterId, source.id)),
-          tx
-            .select()
-            .from(npcAttacks)
-            .where(eq(npcAttacks.characterId, source.id)),
-          tx
-            .select()
-            .from(npcResistances)
-            .where(eq(npcResistances.characterId, source.id)),
-          tx
-            .select()
-            .from(npcAbilities)
-            .where(eq(npcAbilities.characterId, source.id)),
-        ]);
+        const [block] = await tx
+          .select()
+          .from(npcStatBlocks)
+          .where(eq(npcStatBlocks.characterId, source.id));
+        const attacks = await tx
+          .select()
+          .from(npcAttacks)
+          .where(eq(npcAttacks.characterId, source.id));
+        const resistances = await tx
+          .select()
+          .from(npcResistances)
+          .where(eq(npcResistances.characterId, source.id));
+        const abilities = await tx
+          .select()
+          .from(npcAbilities)
+          .where(eq(npcAbilities.characterId, source.id));
         if (block) {
           const { characterId: _characterId, ...statBlock } = block;
           await tx
@@ -1138,6 +1234,7 @@ export class CharactersService {
   ): Promise<CampaignPlayStateDto> {
     const character = await this.getAccessibleCharacter(userId, characterId);
     await this.ensureCanEditCampaignState(userId, character);
+    const isGm = await this.isCampaignManager(userId, character.campaignId!);
     const maximums = await this.getCampaignResourceMaximums(character);
     const applicableResources = this.getApplicableCampaignResources(character);
     const patch = normalizeCampaignStatePatch(
@@ -1145,6 +1242,8 @@ export class CharactersService {
         body,
         applicableResources,
         character.kind === 'pc',
+        isGm,
+        isGm,
       ),
       maximums,
     );
@@ -1156,6 +1255,7 @@ export class CharactersService {
       currentEp: patch.currentEp ?? maximums.currentEp,
       conditions: patch.conditions ?? '',
       temporaryEffects: patch.temporaryEffects ?? '',
+      gmNotes: patch.gmNotes ?? null,
       updatedAt: now,
     };
     const updateState = {
@@ -1171,17 +1271,29 @@ export class CharactersService {
       ...(patch.temporaryEffects !== undefined
         ? { temporaryEffects: patch.temporaryEffects }
         : {}),
+      ...(patch.gmNotes !== undefined ? { gmNotes: patch.gmNotes } : {}),
     };
-    await this.db
-      .insert(campaignCharacterStates)
-      .values(insertState)
-      .onConflictDoUpdate({
-        target: campaignCharacterStates.characterId,
-        set: updateState,
-      });
-    const state = await this.getCampaignPlayState(userId, characterId);
-    this.emitCampaignStateUpdated(character, state);
-    return state;
+    const updatedCharacter = await this.db.transaction(async (tx) => {
+      await tx
+        .insert(campaignCharacterStates)
+        .values(insertState)
+        .onConflictDoUpdate({
+          target: campaignCharacterStates.characterId,
+          set: updateState,
+        });
+      if (patch.prestigePoints !== undefined) {
+        await tx
+          .update(characters)
+          .set({ prestigePoints: patch.prestigePoints })
+          .where(eq(characters.id, characterId));
+      }
+      return patch.prestigePoints === undefined
+        ? character
+        : { ...character, prestigePoints: patch.prestigePoints };
+    });
+    const fullState = await this.loadCampaignPlayState(updatedCharacter, true);
+    this.emitCampaignStateUpdated(updatedCharacter, fullState);
+    return isGm ? fullState : { ...fullState, gmNotes: null };
   }
 
   async getCampaignPlayState(
@@ -1194,6 +1306,15 @@ export class CharactersService {
     if (!character.campaignId)
       throw new BadRequestException('Character is not in a campaign');
     await this.ensureCanAccessCampaignState(userId, character);
+    const isGm = await this.isCampaignManager(userId, character.campaignId);
+    return this.loadCampaignPlayState(character, isGm);
+  }
+
+  private async loadCampaignPlayState(
+    character: typeof characters.$inferSelect,
+    includeGmNotes: boolean,
+  ): Promise<CampaignPlayStateDto> {
+    const characterId = character.id;
     const maximums = await this.getCampaignResourceMaximums(character);
     const [[state], ritualRows, catalog] = await Promise.all([
       this.db
@@ -1225,7 +1346,9 @@ export class CharactersService {
       maxEp: character.kind === 'npc' ? null : maximums.currentEp,
       conditions: state?.conditions ?? '',
       temporaryEffects: state?.temporaryEffects ?? '',
-      gmNotes: state?.gmNotes ?? null,
+      gmNotes: includeGmNotes ? (state?.gmNotes ?? null) : null,
+      prestigePoints: character.prestigePoints ?? 0,
+      patent: computePatent(character.prestigePoints ?? 0, character.origin),
       updatedAt: state?.updatedAt ?? character.updatedAt,
       rituals: ritualRows.map((ritual) => {
         const option = catalog?.rituals.find(
@@ -1259,12 +1382,43 @@ export class CharactersService {
     const catalog = await this.rulesService.getCatalog(
       character.rulesetVersion,
     );
+    const isGm = await this.isCampaignManager(userId, character.campaignId!);
+    const [powerSelections, existingRituals] = await Promise.all([
+      this.db
+        .select({
+          name: characterSelections.name,
+          rank: characterSelections.rank,
+        })
+        .from(characterSelections)
+        .where(
+          and(
+            eq(characterSelections.characterId, characterId),
+            eq(characterSelections.category, 'power'),
+          ),
+        ),
+      this.db
+        .select({ ritualSlug: campaignCharacterRituals.ritualSlug })
+        .from(campaignCharacterRituals)
+        .where(eq(campaignCharacterRituals.characterId, characterId)),
+    ]);
     const option = this.getValidCampaignRitual(
       catalog,
-      character.characterClass,
-      character.nex,
+      {
+        characterClass: character.characterClass,
+        nex: character.nex,
+        intellect: character.intellect,
+        selections: powerSelections.map((selection) => ({
+          category: 'power' as const,
+          name: selection.name,
+          rank: selection.rank,
+        })),
+      },
       ritualSlug,
       rank,
+      {
+        isGm,
+        existingRitualSlugs: existingRituals.map((row) => row.ritualSlug),
+      },
     );
     await this.db
       .insert(campaignCharacterRituals)
@@ -1276,8 +1430,8 @@ export class CharactersService {
         ],
         set: { rank },
       });
-    const state = await this.getCampaignPlayState(userId, characterId);
-    this.emitCampaignStateUpdated(character, state);
+    const fullState = await this.loadCampaignPlayState(character, true);
+    this.emitCampaignStateUpdated(character, fullState);
     return {
       slug: option.slug,
       name: option.name,
@@ -1301,8 +1455,8 @@ export class CharactersService {
           eq(campaignCharacterRituals.ritualSlug, ritualSlug),
         ),
       );
-    const state = await this.getCampaignPlayState(userId, characterId);
-    this.emitCampaignStateUpdated(character, state);
+    const fullState = await this.loadCampaignPlayState(character, true);
+    this.emitCampaignStateUpdated(character, fullState);
   }
 
   private emitCampaignStateUpdated(
@@ -1352,13 +1506,18 @@ export class CharactersService {
     );
   }
 
-  private ensureCanEditActivePlayerCharacter(
+  private async ensureCanEditActivePlayerCharacter(
     userId: string,
     character: typeof characters.$inferSelect,
-  ): void {
-    if (character.kind !== 'pc' || character.ownerUserId !== userId)
+  ): Promise<void> {
+    const isOwner = character.ownerUserId === userId;
+    const isCampaignGm = Boolean(
+      character.campaignId &&
+      (await this.isCampaignManager(userId, character.campaignId)),
+    );
+    if (character.kind !== 'pc' || (!isOwner && !isCampaignGm))
       throw new ForbiddenException(
-        'Only the sheet owner can edit a Player Character',
+        'Only the sheet owner or campaign GM can edit a Player Character',
       );
     if (character.status === 'archived')
       throw new ConflictException('Archived sheets are read-only');
@@ -1366,6 +1525,20 @@ export class CharactersService {
       throw new ConflictException(
         'Only active Player Characters use revisions',
       );
+  }
+
+  private buildCopyName(sourceName: string, existingNames: string[]): string {
+    const baseName =
+      sourceName.trim().replace(/\s*\(Cópia(?:\s+\d+)?\)$/i, '') ||
+      sourceName.trim();
+    const taken = new Set(existingNames.map((name) => name.trim()));
+    const firstCandidate = `${baseName} (Cópia)`;
+    if (!taken.has(firstCandidate)) return firstCandidate;
+    let index = 2;
+    while (taken.has(`${baseName} (Cópia ${index})`)) {
+      index += 1;
+    }
+    return `${baseName} (Cópia ${index})`;
   }
 
   private async canAccessCampaign(
@@ -1422,15 +1595,23 @@ export class CharactersService {
     if (!character.campaignId)
       throw new BadRequestException('Character is not in a campaign');
     if (character.kind === 'pc') {
-      if (character.ownerUserId !== userId)
+      const isOwner = character.ownerUserId === userId;
+      const isCampaignGm = await this.isCampaignManager(
+        userId,
+        character.campaignId,
+      );
+      if (!isOwner && !isCampaignGm)
         throw new ForbiddenException(
-          'Only the sheet owner can edit campaign state',
+          'Only the sheet owner or campaign GM can edit campaign state',
         );
       if (character.status !== 'active')
         throw new ConflictException(
           'Only active Campaign Characters can change campaign state',
         );
-      if (!(await this.hasCampaignMembership(userId, character.campaignId)))
+      if (
+        !isCampaignGm &&
+        !(await this.hasCampaignMembership(userId, character.campaignId))
+      )
         throw new ForbiddenException(
           'Join the campaign to edit campaign state',
         );
@@ -1453,15 +1634,23 @@ export class CharactersService {
       throw new BadRequestException(
         'Only Campaign Characters can manage campaign rituals',
       );
-    if (character.ownerUserId !== userId)
+    const isOwner = character.ownerUserId === userId;
+    const isCampaignGm = await this.isCampaignManager(
+      userId,
+      character.campaignId,
+    );
+    if (!isOwner && !isCampaignGm)
       throw new ForbiddenException(
-        'Only the sheet owner can manage campaign rituals',
+        'Only the sheet owner or campaign GM can manage campaign rituals',
       );
     if (character.status !== 'active')
       throw new ConflictException(
         'Only active Campaign Characters can manage campaign rituals',
       );
-    if (!(await this.hasCampaignMembership(userId, character.campaignId)))
+    if (
+      !isCampaignGm &&
+      !(await this.hasCampaignMembership(userId, character.campaignId))
+    )
       throw new ForbiddenException('Join the campaign to manage rituals');
   }
 
@@ -1525,16 +1714,23 @@ export class CharactersService {
 
   private getCampaignRitualConflict(
     catalog: RulesetCatalog,
-    characterClass: string | null,
-    nex: number,
+    build: {
+      characterClass: string | null;
+      nex: number;
+      intellect: number;
+      selections: CharacterSelectionInput[];
+    },
     ritualSlug: string,
     rank: number,
   ): { message: string } | null {
     const ritual = catalog.rituals.find((option) => option.slug === ritualSlug);
     if (!ritual) return { message: `Ritual inválido: ${ritualSlug}` };
-    if (ritual.minNex > nex)
+    if (ritual.minNex > build.nex)
       return { message: `O ritual ${ritual.name} exige NEX ${ritual.minNex}%` };
-    if (ritual.requiredClassSlug && ritual.requiredClassSlug !== characterClass)
+    if (
+      ritual.requiredClassSlug &&
+      ritual.requiredClassSlug !== build.characterClass
+    )
       return {
         message: `O ritual ${ritual.name} exige a classe ${ritual.requiredClassSlug}`,
       };
@@ -1542,58 +1738,119 @@ export class CharactersService {
       return {
         message: `O grau de ${ritual.name} deve ser de 1 a ${ritual.maxRank}`,
       };
+    const limits = resolveRitualBuildLimits(build);
+    if (limits.maxCircle <= 0)
+      return {
+        message:
+          'Somente Ocultistas ou personagens com o poder Aprender Ritual podem aprender rituais',
+      };
+    const ritualCircle = resolveRitualCircle(ritual);
+    if (ritualCircle > limits.maxCircle || rank > limits.maxCircle)
+      return {
+        message: `O ritual ${ritual.name} excede o círculo máximo disponível (${limits.maxCircle})`,
+      };
     return null;
   }
 
   private getValidCampaignRitual(
     catalog: RulesetCatalog,
-    characterClass: string | null,
-    nex: number,
+    build: {
+      characterClass: string | null;
+      nex: number;
+      intellect: number;
+      selections: CharacterSelectionInput[];
+    },
     ritualSlug: string,
     rank: number,
+    options: { isGm?: boolean; existingRitualSlugs?: string[] } = {},
   ) {
+    const ritual = catalog.rituals.find((option) => option.slug === ritualSlug);
+    if (options.isGm) {
+      if (!ritual)
+        throw new BadRequestException(`Ritual inválido: ${ritualSlug}`);
+      if (!Number.isInteger(rank) || rank < 1 || rank > ritual.maxRank)
+        throw new BadRequestException(
+          `O grau de ${ritual.name} deve ser de 1 a ${ritual.maxRank}`,
+        );
+      return ritual;
+    }
     const conflict = this.getCampaignRitualConflict(
       catalog,
-      characterClass,
-      nex,
+      build,
       ritualSlug,
       rank,
     );
     if (conflict) throw new BadRequestException(conflict.message);
-    const ritual = catalog.rituals.find((option) => option.slug === ritualSlug);
     if (!ritual) throw new BadRequestException('Ritual inválido');
+    const limits = resolveRitualBuildLimits(build);
+    if (limits.maxRituals !== null) {
+      const otherRitualCount = new Set(
+        (options.existingRitualSlugs ?? []).filter(
+          (slug) => slug !== ritualSlug,
+        ),
+      ).size;
+      if (otherRitualCount >= limits.maxRituals) {
+        throw new BadRequestException(
+          `Esta ficha pode aprender no máximo ${limits.maxRituals} ritual${limits.maxRituals === 1 ? '' : 's'}`,
+        );
+      }
+    }
     return ritual;
   }
 
   private async getCampaignRitualConflicts(
     characterId: string,
     catalog: RulesetCatalog,
-    characterClass: string | null,
-    nex: number,
+    build: {
+      characterClass: string | null;
+      nex: number;
+      intellect: number;
+      powers: Array<{ name: string; rank: number }>;
+    },
   ): Promise<CharacterEditDraftDto['conflicts']> {
     const rituals = await this.db
       .select()
       .from(campaignCharacterRituals)
       .where(eq(campaignCharacterRituals.characterId, characterId));
-    return rituals.flatMap((ritual) => {
-      const conflict = this.getCampaignRitualConflict(
-        catalog,
-        characterClass,
-        nex,
-        ritual.ritualSlug,
-        ritual.rank,
-      );
-      return conflict
-        ? [
-            {
-              code: 'INVALID_CAMPAIGN_RITUAL',
-              field: 'rituals',
-              optionId: ritual.ritualSlug,
-              message: conflict.message,
-            },
-          ]
-        : [];
-    });
+    const context = {
+      characterClass: build.characterClass,
+      nex: build.nex,
+      intellect: build.intellect,
+      selections: build.powers.map((power) => ({
+        category: 'power' as const,
+        name: power.name,
+        rank: power.rank,
+      })),
+    };
+    const conflicts: CharacterEditDraftDto['conflicts'] = rituals.flatMap(
+      (ritual) => {
+        const conflict = this.getCampaignRitualConflict(
+          catalog,
+          context,
+          ritual.ritualSlug,
+          ritual.rank,
+        );
+        return conflict
+          ? [
+              {
+                code: 'INVALID_CAMPAIGN_RITUAL',
+                field: 'rituals',
+                optionId: ritual.ritualSlug,
+                message: conflict.message,
+              },
+            ]
+          : [];
+      },
+    );
+    const limits = resolveRitualBuildLimits(context);
+    if (limits.maxRituals !== null && rituals.length > limits.maxRituals) {
+      conflicts.push({
+        code: 'RITUAL_LIMIT_EXCEEDED',
+        field: 'rituals',
+        message: `Esta ficha pode aprender no máximo ${limits.maxRituals} ritual${limits.maxRituals === 1 ? '' : 's'}`,
+      });
+    }
+    return conflicts;
   }
 
   private ensureName(name: string | undefined): asserts name is string {
@@ -1603,9 +1860,13 @@ export class CharactersService {
 
   private async ensureOwnedImageAsset(
     userId: string,
-    assetId: string | null | undefined,
+    assetId: unknown,
   ): Promise<void> {
-    if (!assetId) return;
+    const trimmedAssetId = this.normalizeImageAssetId(assetId);
+    if (!trimmedAssetId) return;
+    if (!IMAGE_ASSET_ID_PATTERN.test(trimmedAssetId)) {
+      throw new BadRequestException('Choose an image uploaded by this user');
+    }
     const [asset] = await this.db
       .select({
         ownerUserId: mediaAssets.ownerUserId,
@@ -1613,7 +1874,7 @@ export class CharactersService {
         kind: mediaAssets.kind,
       })
       .from(mediaAssets)
-      .where(eq(mediaAssets.id, assetId));
+      .where(eq(mediaAssets.id, trimmedAssetId));
     if (
       !asset ||
       asset.deletedAt ||
@@ -1624,10 +1885,39 @@ export class CharactersService {
     }
   }
 
-  private normalizeImageAssetId(
-    imageAssetId: string | null | undefined,
-  ): string | null {
-    return imageAssetId?.trim() || null;
+  private normalizeOptionalAge(age: unknown): number | null {
+    if (age === null || age === undefined) return null;
+    if (
+      typeof age !== 'number' ||
+      !Number.isInteger(age) ||
+      age < 0 ||
+      age > 999
+    ) {
+      throw new BadRequestException('Age must be a non-negative integer');
+    }
+    return age;
+  }
+
+  private normalizeImageAssetId(imageAssetId: unknown): string | null {
+    if (imageAssetId === null || imageAssetId === undefined) return null;
+    if (typeof imageAssetId !== 'string') {
+      throw new BadRequestException('imageAssetId must be a string or null');
+    }
+    return imageAssetId.trim() || null;
+  }
+
+  private normalizePrestigePoints(prestigePoints: unknown): number {
+    if (
+      typeof prestigePoints !== 'number' ||
+      !Number.isInteger(prestigePoints) ||
+      prestigePoints < 0 ||
+      prestigePoints > 9999
+    ) {
+      throw new BadRequestException(
+        'prestigePoints must be an integer between 0 and 9999',
+      );
+    }
+    return prestigePoints;
   }
 
   private getAttributes(
@@ -1684,6 +1974,7 @@ export class CharactersService {
       vigor: number;
     },
     tolerateInvalid = false,
+    origin?: string | null,
   ) {
     if (!characterClass)
       return {
@@ -1698,12 +1989,18 @@ export class CharactersService {
         carryCapacity: null,
       };
     try {
-      return calculateDerived(
-        await this.rulesService.getCatalog(DEFAULT_RULESET_VERSION),
-        characterClass,
-        nex,
-        attributes,
+      const catalog = await this.rulesService.getCatalog(
+        DEFAULT_RULESET_VERSION,
       );
+      return tolerateInvalid
+        ? calculateDerivedPreview(
+            catalog,
+            characterClass,
+            nex,
+            attributes,
+            origin,
+          )
+        : calculateDerived(catalog, characterClass, nex, attributes, origin);
     } catch (error) {
       if (!tolerateInvalid) throw error;
       return {
@@ -1893,6 +2190,8 @@ export class CharactersService {
       characterClass: row.characterClass ?? null,
       path: row.path ?? null,
       nex: row.nex,
+      prestigePoints: row.prestigePoints ?? 0,
+      patent: computePatent(row.prestigePoints ?? 0, row.origin),
       attributes: {
         agility: row.agility,
         strength: row.strength,
@@ -1923,6 +2222,7 @@ export class CharactersService {
         canEditPlayState: false,
         canManageRituals: false,
         canManageInventory: false,
+        isCampaignGm: false,
       },
       hasEditDraft: false,
     };
@@ -1960,17 +2260,20 @@ export class CharactersService {
           .from(campaigns)
           .where(eq(campaigns.id, row.campaignId))
       : [];
-    let canManageInventory = false;
     let isCampaignManager = false;
     if (row.campaignId && userId) {
       try {
         await this.ensureManager(userId, row.campaignId);
         isCampaignManager = true;
-        canManageInventory = row.kind === 'pc' && row.status === 'active';
       } catch {
-        /* no inventory permission */
+        /* not campaign manager */
       }
     }
+    const canManageInventory =
+      row.kind === 'pc' &&
+      (isOwner || isCampaignManager) &&
+      row.status !== 'archived' &&
+      row.status !== 'inactive';
     const dto = this.toDto(row, includeOwnerMetadata);
     const canViewCampaignState =
       Boolean(row.campaignId) && userId
@@ -1987,20 +2290,25 @@ export class CharactersService {
         canCopy: isOwner && row.kind === 'pc',
         canViewCampaignState,
         canEditPermanentData:
-          (isOwner && row.kind === 'pc' && row.status === 'active') ||
+          ((isOwner || isCampaignManager) &&
+            row.kind === 'pc' &&
+            row.status === 'active') ||
           (isCampaignManager && row.kind === 'npc' && row.status === 'active'),
         canEditPlayState:
           row.status === 'active' &&
-          ((isOwner && row.kind === 'pc' && canViewCampaignState) ||
+          (((isOwner || isCampaignManager) &&
+            row.kind === 'pc' &&
+            canViewCampaignState) ||
             (isCampaignManager &&
               row.kind === 'npc' &&
               row.npcMode === 'threat')),
         canManageRituals:
-          isOwner &&
+          (isOwner || isCampaignManager) &&
           row.kind === 'pc' &&
           canViewCampaignState &&
           row.status === 'active',
         canManageInventory,
+        isCampaignGm: isCampaignManager,
       },
       hasEditDraft: Boolean(draft),
     };
@@ -2008,6 +2316,7 @@ export class CharactersService {
 
   private async getEditDraftDto(
     draft: typeof characterEditDrafts.$inferSelect,
+    includeOwnerMetadata = true,
   ): Promise<CharacterEditDraftDto> {
     const [skills, powers, catalog] = await Promise.all([
       this.db
@@ -2060,11 +2369,12 @@ export class CharactersService {
       carryCapacity: null,
     };
     try {
-      derived = calculateDerived(
+      derived = calculateDerivedPreview(
         catalog,
         draft.characterClass ?? '',
         draft.nex,
         attributes,
+        draft.origin,
       );
     } catch {
       /* conflicts provide the actionable reason */
@@ -2081,11 +2391,13 @@ export class CharactersService {
       personality: draft.personality ?? null,
       history: draft.history ?? null,
       objective: draft.objective ?? null,
-      playerNotes: draft.playerNotes ?? null,
+      playerNotes: includeOwnerMetadata ? (draft.playerNotes ?? null) : null,
       origin: draft.origin ?? null,
       characterClass: draft.characterClass ?? null,
       path: draft.path ?? null,
       nex: draft.nex,
+      prestigePoints: draft.prestigePoints ?? 0,
+      patent: computePatent(draft.prestigePoints ?? 0, draft.origin),
       attributes,
       imageAssetId: draft.imageAssetId ?? null,
       skills,

@@ -1200,6 +1200,53 @@ describe('Play Sessions and Dice API (e2e)', () => {
     expect(gmRollEvent.id).toBe(rollEntry.id);
     await playerNoRoll;
 
+    const gmTableAttemptPromise =
+      gm.recorder.waitFor<Record<string, unknown>>('session:feed-entry');
+    const playerNoTableRoll = player.recorder.expectNoEvent(
+      'session:feed-entry',
+      200,
+    );
+    const tableAttemptResponse = await request(app.getHttpServer())
+      .post(`/campaigns/${mainCampaignId}/play-sessions/${sessionId}/rolls`)
+      .set('Authorization', `Bearer ${gmToken}`)
+      .send({
+        mode: 'formula',
+        formula: '2d6 + 1',
+        visibility: 'table',
+      })
+      .expect(201);
+    const tableAttemptEntry = tableAttemptResponse.body as Record<
+      string,
+      unknown
+    >;
+    expect(tableAttemptEntry.visibility).toBe('gm-only');
+    const gmTableAttemptEvent = await gmTableAttemptPromise;
+    expect(gmTableAttemptEvent.id).toBe(tableAttemptEntry.id);
+    await playerNoTableRoll;
+
+    const gmDefaultRollPromise =
+      gm.recorder.waitFor<Record<string, unknown>>('session:feed-entry');
+    const playerNoDefaultRoll = player.recorder.expectNoEvent(
+      'session:feed-entry',
+      200,
+    );
+    const defaultRollResponse = await request(app.getHttpServer())
+      .post(`/campaigns/${mainCampaignId}/play-sessions/${sessionId}/rolls`)
+      .set('Authorization', `Bearer ${gmToken}`)
+      .send({
+        mode: 'formula',
+        formula: '1d8',
+      })
+      .expect(201);
+    const defaultRollEntry = defaultRollResponse.body as Record<
+      string,
+      unknown
+    >;
+    expect(defaultRollEntry.visibility).toBe('gm-only');
+    const gmDefaultRollEvent = await gmDefaultRollPromise;
+    expect(gmDefaultRollEvent.id).toBe(defaultRollEntry.id);
+    await playerNoDefaultRoll;
+
     const playerFeed = await request(app.getHttpServer())
       .get(`/campaigns/${mainCampaignId}/play-sessions/${sessionId}/feed`)
       .set('Authorization', `Bearer ${players[0].token}`)
@@ -1214,7 +1261,7 @@ describe('Play Sessions and Dice API (e2e)', () => {
     const gmBody = gmFeed.body as {
       items: Array<Record<string, unknown>>;
     };
-    expect(gmBody.items).toHaveLength(2);
+    expect(gmBody.items).toHaveLength(4);
     expect(gmBody.items.every((item) => item.visibility === 'gm-only')).toBe(
       true,
     );
@@ -1920,7 +1967,7 @@ describe('Play Sessions and Dice API (e2e)', () => {
       players[0].user.id,
       players[0].pcId,
       'cicatrizacao',
-      { rank: 2 },
+      { rank: 1 },
     );
     const ritualGmUpdate = await ritualGmPromise;
     const ritualPlayerUpdate = await ritualPlayerPromise;
@@ -1933,7 +1980,7 @@ describe('Play Sessions and Dice API (e2e)', () => {
       expect.arrayContaining([
         expect.objectContaining({
           slug: 'cicatrizacao',
-          rank: 2,
+          rank: 1,
         }),
       ]),
     );
@@ -1957,6 +2004,22 @@ describe('Play Sessions and Dice API (e2e)', () => {
       (deletePlayerUpdate.state as Record<string, unknown>).rituals,
     ).toEqual([]);
     expect((deleteGmUpdate.state as Record<string, unknown>).gmNotes).toBe(
+      'Segredo do mestre',
+    );
+
+    const playerRestState = await request(app.getHttpServer())
+      .get(`/characters/${players[0].pcId}/play-state`)
+      .set('Authorization', `Bearer ${players[0].token}`)
+      .expect(200);
+    expect(
+      (playerRestState.body as Record<string, unknown>).gmNotes,
+    ).toBeNull();
+
+    const gmRestState = await request(app.getHttpServer())
+      .get(`/characters/${players[0].pcId}/play-state`)
+      .set('Authorization', `Bearer ${gmToken}`)
+      .expect(200);
+    expect((gmRestState.body as Record<string, unknown>).gmNotes).toBe(
       'Segredo do mestre',
     );
   });

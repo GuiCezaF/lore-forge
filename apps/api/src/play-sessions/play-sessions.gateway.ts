@@ -31,6 +31,9 @@ import { isRecord, isUuid } from './play-sessions.validation';
 
 type CampaignRole = 'gm' | 'player';
 
+const JOIN_RATE_LIMIT_MAX_ATTEMPTS = 10;
+const JOIN_RATE_LIMIT_WINDOW_MS = 10_000;
+
 interface JoinedCampaign {
   campaignId: string;
   role: CampaignRole;
@@ -38,6 +41,11 @@ interface JoinedCampaign {
 
 interface PlaySessionSocketData {
   user?: AuthUser;
+  accessToken?: string;
+  tokenVersion?: number;
+  tokenExpMs?: number;
+  tokenExpiryTimer?: ReturnType<typeof setTimeout>;
+  joinAttemptTimestamps?: number[];
   joinedCampaigns?: JoinedCampaign[];
 }
 
@@ -159,6 +167,7 @@ export class PlaySessionsGateway
   }
 
   handleDisconnect(client: PlaySessionSocket): void {
+    this.clearTokenExpiryTimer(client);
     const user = client.data.user;
     if (!user) {
       return;
@@ -184,6 +193,17 @@ export class PlaySessionsGateway
     const user = client.data.user;
     if (!user) {
       client.disconnect(true);
+      return;
+    }
+    if (!this.consumeJoinRateLimit(client)) {
+      client.emit('session:error', {
+        code: 'rate-limited',
+        message: 'Muitas tentativas de entrada',
+      });
+      return;
+    }
+    if (!(await this.isSessionStillValid(client, user.id))) {
+      this.revokeSocket(client, user.id, 'token-invalid');
       return;
     }
     if (!isRecord(payload) || !isUuid(payload.campaignId)) {
@@ -258,8 +278,88 @@ export class PlaySessionsGateway
     if (!token || isSpectatorToken(token)) {
       throw new Error('unauthorized');
     }
-    const user = await this.authService.verifyAccessToken(token);
-    (socket as PlaySessionSocket).data.user = user;
+    const session = await this.authService.verifyAccessTokenClaims(token);
+    const client = socket as PlaySessionSocket;
+    client.data.user = session.user;
+    client.data.accessToken = token;
+    client.data.tokenVersion = session.tokenVersion;
+    client.data.tokenExpMs = session.exp * 1000;
+    this.scheduleTokenExpiry(client, session.exp * 1000, session.user.id);
+  }
+
+  private scheduleTokenExpiry(
+    client: PlaySessionSocket,
+    expiresAtMs: number,
+    userId: string,
+  ): void {
+    this.clearTokenExpiryTimer(client);
+    const delayMs = Math.max(0, expiresAtMs - Date.now());
+    const timer = setTimeout(() => {
+      if (client.data.tokenExpMs !== expiresAtMs) {
+        return;
+      }
+      client.data.tokenExpiryTimer = undefined;
+      client.emit('session:revoked', {
+        userId,
+        reason: 'token-expired',
+      });
+      client.disconnect(true);
+    }, delayMs);
+    timer.unref();
+    client.data.tokenExpiryTimer = timer;
+  }
+
+  private clearTokenExpiryTimer(client: PlaySessionSocket): void {
+    const timer = client.data.tokenExpiryTimer;
+    if (timer) {
+      clearTimeout(timer);
+      client.data.tokenExpiryTimer = undefined;
+    }
+  }
+
+  private async isSessionStillValid(
+    client: PlaySessionSocket,
+    userId: string,
+  ): Promise<boolean> {
+    const token = client.data.accessToken;
+    if (!token) {
+      return false;
+    }
+    try {
+      const session = await this.authService.verifyAccessTokenClaims(token);
+      return (
+        session.user.id === userId &&
+        session.tokenVersion === client.data.tokenVersion &&
+        typeof client.data.tokenExpMs === 'number' &&
+        client.data.tokenExpMs > Date.now()
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private consumeJoinRateLimit(client: PlaySessionSocket): boolean {
+    const now = Date.now();
+    const recentAttempts = (client.data.joinAttemptTimestamps ?? []).filter(
+      (timestamp) => now - timestamp < JOIN_RATE_LIMIT_WINDOW_MS,
+    );
+    if (recentAttempts.length >= JOIN_RATE_LIMIT_MAX_ATTEMPTS) {
+      client.data.joinAttemptTimestamps = recentAttempts;
+      return false;
+    }
+    recentAttempts.push(now);
+    client.data.joinAttemptTimestamps = recentAttempts;
+    return true;
+  }
+
+  private revokeSocket(
+    client: PlaySessionSocket,
+    userId: string,
+    reason: string,
+  ): void {
+    this.clearTokenExpiryTimer(client);
+    client.emit('session:revoked', { userId, reason });
+    client.disconnect(true);
   }
 
   private async leaveCampaignRooms(

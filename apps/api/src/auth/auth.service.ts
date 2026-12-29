@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Optional,
   Injectable,
@@ -27,12 +28,12 @@ import {
   exchangeGoogleCodeForProfile,
 } from './oauth-google';
 import { verifyOAuthState } from './oauth-state';
-import { getEnvironment } from '../config/environment';
+import { getEnvironment, parseAllowedUserEmails } from '../config/environment';
 import { UsersService } from '../users/users.service';
 import type { IAuthSessionRepository } from './auth-session.repository.interface';
 import type { AuthSessionRecord } from './auth-session.types';
 import { InMemoryAuthSessionRepository } from './infrastructure/in-memory-auth-session.repository';
-import { buildHandoffToken, verifyHandoffToken } from './auth-handoff';
+import { buildHandoffToken, consumeHandoffToken } from './auth-handoff';
 import { buildSessionCookieOptions, hasSplitOrigins } from './auth-cookies';
 import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
 
@@ -120,6 +121,24 @@ export class AuthService {
     return this.getFrontendBaseUrl().split(',')[0]?.trim() ?? '';
   }
 
+  getAuthErrorRedirectUrl(code: string): string {
+    const base =
+      this.getPrimaryFrontendBaseUrl() || this.getPostLoginRedirectUrl();
+    const url = new URL('/', base);
+    url.searchParams.set('auth', code);
+    return url.toString();
+  }
+
+  isEmailAllowed(email: string): boolean {
+    const allowedEmails = parseAllowedUserEmails(
+      this.getEnvironment().ALLOWED_USER_EMAILS,
+    );
+    if (allowedEmails.size === 0) {
+      return true;
+    }
+    return allowedEmails.has(email.trim().toLowerCase());
+  }
+
   shouldUseAuthHandoff(): boolean {
     return hasSplitOrigins();
   }
@@ -128,7 +147,7 @@ export class AuthService {
     accessToken: string;
     refreshToken: string;
   }): string {
-    const handoffToken = buildHandoffToken(session, this.getJwtSecret());
+    const handoffToken = buildHandoffToken(session);
     const redirectUrl = new URL(
       '/auth/callback',
       this.getPrimaryFrontendBaseUrl(),
@@ -142,19 +161,21 @@ export class AuthService {
     accessToken: string;
     refreshToken: string;
   }> {
-    let claims;
-    try {
-      claims = verifyHandoffToken(handoffToken, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    const session = consumeHandoffToken(handoffToken);
+    if (!session) {
+      throw new UnauthorizedException('Invalid handoff token');
     }
 
-    const user = await this.verifyAccessToken(claims.accessToken);
-    return {
-      user,
-      accessToken: claims.accessToken,
-      refreshToken: claims.refreshToken,
-    };
+    try {
+      const user = await this.verifyAccessToken(session.accessToken);
+      return {
+        user,
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+      };
+    } catch {
+      throw new UnauthorizedException('Invalid handoff token');
+    }
   }
 
   buildGoogleLogin(): { authorizationUrl: string; oauthStateCookie: string } {
@@ -175,18 +196,20 @@ export class AuthService {
       throw new UnauthorizedException('Missing OAuth state cookie');
     }
 
-    let parsedState;
+    let parsedState: ReturnType<typeof verifyOAuthState>;
     try {
       parsedState = verifyOAuthState(oauthStateValue, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    } catch {
+      throw new UnauthorizedException('Invalid OAuth state');
     }
 
     if (parsedState.state !== options.state) {
       throw new UnauthorizedException('OAuth state mismatch');
     }
 
-    let profilePayload;
+    let profilePayload: Awaited<
+      ReturnType<typeof exchangeGoogleCodeForProfile>
+    >;
     try {
       profilePayload = await exchangeGoogleCodeForProfile({
         clientId: this.getGoogleClientId(),
@@ -197,6 +220,12 @@ export class AuthService {
       });
     } catch (error) {
       throw new BadRequestException((error as Error).message);
+    }
+
+    if (!this.isEmailAllowed(profilePayload.profile.email)) {
+      throw new ForbiddenException(
+        'Email is not allowed to access this instance',
+      );
     }
 
     const user = await this.usersService.upsertGoogleUser(
@@ -226,8 +255,8 @@ export class AuthService {
       default: {
         sub: 'mock-dev-id-123',
         email: 'investigator@loreforge.local',
-        name: 'Arthur Cervero',
-        picture: 'https://avatar.vercel.sh/arthur',
+        name: 'Investigador Local',
+        picture: 'https://avatar.vercel.sh/investigador',
       },
     } as const;
     const mockProfile = profiles[profile ?? 'default'];
@@ -289,8 +318,11 @@ export class AuthService {
     let claims: RefreshTokenClaims;
     try {
       claims = verifyJwt<RefreshTokenClaims>(refreshToken, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+    } catch {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+    if (claims.tokenType !== 'refresh') {
+      throw new UnauthorizedException('Invalid refresh token');
     }
 
     const session = await this.getSessionRepository().findByRefreshTokenHash(
@@ -311,10 +343,13 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token version mismatch');
     }
 
-    await this.getSessionRepository().revokeByRefreshTokenHash(
+    const revoked = await this.getSessionRepository().revokeByRefreshTokenHash(
       session.refreshTokenHash,
       new Date().toISOString(),
     );
+    if (!revoked) {
+      throw new UnauthorizedException('Refresh token revoked');
+    }
 
     return this.createSession(user);
   }
@@ -330,6 +365,9 @@ export class AuthService {
         refreshToken,
         this.getJwtSecret(),
       );
+      if (claims.tokenType !== 'refresh') {
+        return;
+      }
       const refreshTokenHash = hashToken(refreshToken, this.getJwtSecret());
       const session =
         await this.getSessionRepository().findByRefreshTokenHash(
@@ -353,12 +391,25 @@ export class AuthService {
     }
   }
 
-  async verifyAccessToken(token: string): Promise<AuthUser> {
-    let claims: AccessTokenClaims;
+  async verifyAccessTokenClaims(token: string): Promise<{
+    user: AuthUser;
+    exp: number;
+    tokenVersion: number;
+  }> {
+    let claims: AccessTokenClaims & { exp: number };
     try {
-      claims = verifyJwt<AccessTokenClaims>(token, this.getJwtSecret());
-    } catch (error) {
-      throw new UnauthorizedException((error as Error).message);
+      claims = verifyJwt<AccessTokenClaims & { exp: number }>(
+        token,
+        this.getJwtSecret(),
+      );
+    } catch {
+      throw new UnauthorizedException('Invalid access token');
+    }
+    if (claims.tokenType !== 'access') {
+      throw new UnauthorizedException('Invalid access token');
+    }
+    if (typeof claims.exp !== 'number' || !Number.isFinite(claims.exp)) {
+      throw new UnauthorizedException('Invalid access token');
     }
 
     const user = await this.usersService.findAuthUserById(claims.sub);
@@ -367,6 +418,15 @@ export class AuthService {
       throw new UnauthorizedException('Token version mismatch');
     }
 
+    return {
+      user,
+      exp: claims.exp,
+      tokenVersion: claims.tokenVersion,
+    };
+  }
+
+  async verifyAccessToken(token: string): Promise<AuthUser> {
+    const { user } = await this.verifyAccessTokenClaims(token);
     return user;
   }
 
@@ -384,7 +444,17 @@ export class AuthService {
       session.refreshToken,
       buildSessionCookieOptions(REFRESH_TOKEN_LIFETIME_SECONDS),
     );
-    res.clearCookie(OAUTH_STATE_COOKIE, { path: '/' });
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: '/',
+      domain: this.getEnvironment().COOKIE_DOMAIN || undefined,
+    });
+  }
+
+  clearOAuthStateCookie(res: Response): void {
+    res.clearCookie(OAUTH_STATE_COOKIE, {
+      path: '/',
+      domain: this.getEnvironment().COOKIE_DOMAIN || undefined,
+    });
   }
 
   clearAuthCookies(res: Response): void {

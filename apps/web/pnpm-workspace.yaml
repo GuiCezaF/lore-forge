@@ -6,3 +6,15 @@ allowBuilds:
   unrs-resolver: true
   "@scarf/scarf": false
   cypress: true
+overrides:
+  prosemirror-model: ">=1.26.0"
+  prosemirror-transform: ">=1.13.1"
+  prosemirror-view: ">=1.42.3"
+  postcss: ">=8.5.23"
+  nanoid: ">=3.3.18"
+  browserslist: ">=4.28.7"
+  source-map-js: ">=1.2.2"
+  sharp: ">=0.35.5"
+  baseline-browser-mapping: ">=2.11.0"
+  semver@6: ">=6.3.2"
+  semver@7: ">=7.8.6"
