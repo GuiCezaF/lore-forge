@@ -7,10 +7,13 @@ function trimTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+function isLocalhostHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
 function isLocalhostApiUrl(apiUrl: string): boolean {
   try {
-    const { hostname } = new URL(apiUrl);
-    return hostname === "localhost" || hostname === "127.0.0.1";
+    return isLocalhostHostname(new URL(apiUrl).hostname);
   } catch {
     return true;
   }
@@ -27,8 +30,12 @@ export function resolveServerApiUrl(): string {
   return DEFAULT_DEV_API_URL;
 }
 
-export function isServerApiUrlMisconfigured(): boolean {
+export function isServerApiUrlMisconfigured(requestHostname?: string): boolean {
   if (process.env.NODE_ENV !== "production") {
+    return false;
+  }
+
+  if (requestHostname && isLocalhostHostname(requestHostname)) {
     return false;
   }
 

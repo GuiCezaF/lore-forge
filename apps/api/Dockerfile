@@ -31,6 +31,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
 COPY --from=build --chown=nestjs:nestjs /app/dist ./dist
+COPY --from=build --chown=nestjs:nestjs /app/drizzle ./drizzle
 
 USER nestjs
 EXPOSE 3000
@@ -38,4 +39,4 @@ EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1
 
-CMD ["node", "dist/main.js"]
+CMD ["sh", "-c", "node dist/database/migrate.js && exec node dist/main.js"]

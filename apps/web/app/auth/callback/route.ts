@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/?auth=missing", request.url));
   }
 
-  if (isServerApiUrlMisconfigured()) {
+  if (isServerApiUrlMisconfigured(request.nextUrl.hostname)) {
     console.error(
       "OAuth handoff redeem skipped: API URL points to localhost in production. Set API_URL or NEXT_PUBLIC_API_URL on the frontend host.",
     );

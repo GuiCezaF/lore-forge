@@ -36,11 +36,13 @@ describe("api-url", () => {
     expect(getServerApiUrl()).toBe("https://api.example.com");
   });
 
-  it("flags localhost API URL in production", () => {
+  it("flags localhost API URL in production for non-localhost hosts", () => {
     (process.env as Record<string, string | undefined>).NODE_ENV = "production";
     delete process.env.API_URL;
     delete process.env.NEXT_PUBLIC_API_URL;
 
     expect(isServerApiUrlMisconfigured()).toBe(true);
+    expect(isServerApiUrlMisconfigured("lore-forge.vercel.app")).toBe(true);
+    expect(isServerApiUrlMisconfigured("localhost")).toBe(false);
   });
 });
