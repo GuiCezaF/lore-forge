@@ -20,10 +20,10 @@
 
 ## Handoff
 
-**Feature**: patents-and-rituals-by-build
-**Where**: Fatia 1 complete in `apps/api` — migration `0018` applied to `loreforge_test` and dev DB; `28/28` unit suites (`223/223` tests), `11/11` E2E suites (`113/113` tests), `tsc`, `nest build`, Prettier green
-**In progress**: Round 2 `Aegis` / `Lupa` audits + `the-judge` gate
-**Next step**: Commit Fatia 1 selectively via `Escriba` (no git push), then start Fatia 2 (`book-v1-3-automated-seed`)
-**Blockers**: none
-**Uncommitted**: 32 `apps/api/**` files, 3 `.specs/**` files (35 total over `ed68d6c`)
+**Feature**: book-v1-3-automated-seed (paused)
+**Where**: Fatia 1 (`patents-and-rituals-by-build`) committed locally on `develop` (`9c47f32` API, `b7f40c2` specs). `.gitignore` updated to ignore `.tmp/`. Book extractor scripts (`extract-book-v1-3.py`, helpers, tests) and draft specs moved locally to `.tmp/book-extractor/` (gitignored, not committed).
+**In progress**: none — paused cleanly because OpenCode free usage limit was reached (`Bigorna`/`Aegis`)
+**Next step**: When resuming: (1) adjust `extract_reality_threats` in `.tmp/book-extractor/book_extract_monsters.py` to reach `67` threats (`50 -> 67`; `origins: 26`, `paths: 15`, `skills: 28`, `powers: 22`, `rituals: 82`, `items: 126` already extracted); (2) decide whether `seed-book.ts` stays local or in `apps/api`, validate & run idempotent double-seed against local Postgres; (3) implement Fatia 3 (`web-patents-and-ritual-dossiers`) in `apps/web`
+**Blockers**: OpenCode free quota exhausted for `Bigorna` and `Aegis`
+**Uncommitted**: `.gitignore`, `.specs/STATE.md`
 **Branch**: develop

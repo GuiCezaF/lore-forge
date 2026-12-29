@@ -152,6 +152,7 @@ vite.config.ts.timestamp-*
 .env*
 
 tmp/
+.tmp/
 .scratch/
 .rtk/
 *.pdf
