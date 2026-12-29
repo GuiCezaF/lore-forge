@@ -2,13 +2,22 @@ name: API CI
 
 on:
   push:
-    branches:
-      - develop
-      - master
+    branches: [develop]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/api-ci.yml'
   pull_request:
-    branches:
-      - develop
-      - master
+    branches: [develop]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/api-ci.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
