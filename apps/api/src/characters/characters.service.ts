@@ -230,6 +230,8 @@ export interface NpcStatBlockInput {
 }
 
 const DEFAULT_RULESET_VERSION = 'op-rpg-1.3';
+const IMAGE_ASSET_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class CharactersService {
@@ -780,8 +782,11 @@ export class CharactersService {
       throw new ForbiddenException('Only the sheet owner can edit this NPC');
     if (current.kind === 'npc' && current.status === 'archived')
       throw new ConflictException('Archived Campaign NPCs are read-only');
-    if (body.imageAssetId !== undefined)
-      await this.ensureOwnedImageAsset(userId, body.imageAssetId);
+    const nextImageAssetId =
+      body.imageAssetId === undefined
+        ? current.imageAssetId
+        : this.normalizeImageAssetId(body.imageAssetId);
+    await this.ensureOwnedImageAsset(userId, nextImageAssetId);
     const attributes = this.getAttributes({
       ...body,
       agility: body.agility ?? current.agility,
@@ -860,10 +865,7 @@ export class CharactersService {
         nex,
         ...attributes,
         ...derived,
-        imageAssetId:
-          body.imageAssetId === undefined
-            ? current.imageAssetId
-            : body.imageAssetId,
+        imageAssetId: nextImageAssetId,
         status: body.status ?? current.status,
         npcMode:
           current.kind === 'npc'
@@ -897,7 +899,7 @@ export class CharactersService {
     }
     if (
       body.imageAssetId !== undefined &&
-      body.imageAssetId !== current.imageAssetId
+      nextImageAssetId !== current.imageAssetId
     ) {
       await this.mediaService.releaseImageIfUnreferenced(
         userId,
@@ -1015,21 +1017,19 @@ export class CharactersService {
           updatedAt: now,
         })
         .returning();
-      const [skills, powers] = await Promise.all([
-        tx
-          .select()
-          .from(characterSkills)
-          .where(eq(characterSkills.characterId, source.id)),
-        tx
-          .select()
-          .from(characterSelections)
-          .where(
-            and(
-              eq(characterSelections.characterId, source.id),
-              eq(characterSelections.category, 'power'),
-            ),
+      const skills = await tx
+        .select()
+        .from(characterSkills)
+        .where(eq(characterSkills.characterId, source.id));
+      const powers = await tx
+        .select()
+        .from(characterSelections)
+        .where(
+          and(
+            eq(characterSelections.characterId, source.id),
+            eq(characterSelections.category, 'power'),
           ),
-      ]);
+        );
       if (skills.length)
         await tx.insert(characterSkills).values(
           skills.map(({ id: _id, characterId: _characterId, ...skill }) => ({
@@ -1047,24 +1047,22 @@ export class CharactersService {
           ),
         );
       if (source.kind === 'npc') {
-        const [[block], attacks, resistances, abilities] = await Promise.all([
-          tx
-            .select()
-            .from(npcStatBlocks)
-            .where(eq(npcStatBlocks.characterId, source.id)),
-          tx
-            .select()
-            .from(npcAttacks)
-            .where(eq(npcAttacks.characterId, source.id)),
-          tx
-            .select()
-            .from(npcResistances)
-            .where(eq(npcResistances.characterId, source.id)),
-          tx
-            .select()
-            .from(npcAbilities)
-            .where(eq(npcAbilities.characterId, source.id)),
-        ]);
+        const [block] = await tx
+          .select()
+          .from(npcStatBlocks)
+          .where(eq(npcStatBlocks.characterId, source.id));
+        const attacks = await tx
+          .select()
+          .from(npcAttacks)
+          .where(eq(npcAttacks.characterId, source.id));
+        const resistances = await tx
+          .select()
+          .from(npcResistances)
+          .where(eq(npcResistances.characterId, source.id));
+        const abilities = await tx
+          .select()
+          .from(npcAbilities)
+          .where(eq(npcAbilities.characterId, source.id));
         if (block) {
           const { characterId: _characterId, ...statBlock } = block;
           await tx
@@ -1713,7 +1711,11 @@ export class CharactersService {
     userId: string,
     assetId: string | null | undefined,
   ): Promise<void> {
-    if (!assetId) return;
+    const trimmedAssetId = assetId?.trim();
+    if (!trimmedAssetId) return;
+    if (!IMAGE_ASSET_ID_PATTERN.test(trimmedAssetId)) {
+      throw new BadRequestException('Choose an image uploaded by this user');
+    }
     const [asset] = await this.db
       .select({
         ownerUserId: mediaAssets.ownerUserId,
@@ -1721,7 +1723,7 @@ export class CharactersService {
         kind: mediaAssets.kind,
       })
       .from(mediaAssets)
-      .where(eq(mediaAssets.id, assetId));
+      .where(eq(mediaAssets.id, trimmedAssetId));
     if (
       !asset ||
       asset.deletedAt ||

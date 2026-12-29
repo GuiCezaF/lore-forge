@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Inject,
   Optional,
   Injectable,
@@ -101,16 +102,23 @@ export class UsersService {
 
   async updateProfile(
     userId: string,
-    changes: { name?: string; picture?: string | null },
+    changes: { name?: string },
   ): Promise<PublicUser> {
     const user = await this.findExistingUserById(userId);
+    let name = user.name;
+    if (changes.name !== undefined) {
+      if (typeof changes.name !== 'string') {
+        throw new BadRequestException('Informe um nome válido.');
+      }
+      const trimmedName = changes.name.trim();
+      if (!trimmedName || trimmedName.length > 120) {
+        throw new BadRequestException('Informe um nome válido.');
+      }
+      name = trimmedName;
+    }
     const updated: UserRecord = {
       ...user,
-      name: changes.name ?? user.name,
-      picture:
-        changes.picture === undefined
-          ? user.picture
-          : (changes.picture ?? undefined),
+      name,
       updatedAt: new Date().toISOString(),
     };
     await this.userRepository.save(updated);

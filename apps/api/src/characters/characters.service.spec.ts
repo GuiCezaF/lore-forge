@@ -721,6 +721,121 @@ describe('CharactersService creation, campaign GM edit, and copies', () => {
     expect(copy.status).toBe('active');
   });
 
+  function createNpcDraftUpdateService() {
+    const npcDraft = {
+      id: charId,
+      ownerUserId: userId,
+      campaignId: null,
+      campaignAttachedAt: null,
+      statusChangedAt: '2026-01-01T00:00:00.000Z',
+      archiveReason: null,
+      sourceCharacterId: null,
+      kind: 'npc',
+      status: 'draft',
+      npcMode: 'narrative',
+      rulesetVersion: 'op-rpg-1.3',
+      name: 'NPC Rascunho',
+      concept: null,
+      gender: null,
+      age: null,
+      appearance: null,
+      personality: null,
+      history: null,
+      objective: null,
+      playerNotes: null,
+      origin: null,
+      characterClass: null,
+      path: null,
+      nex: 5,
+      agility: 1,
+      strength: 1,
+      intellect: 1,
+      presence: 1,
+      vigor: 1,
+      maxHp: null,
+      maxSan: null,
+      maxEp: null,
+      epLimit: null,
+      defense: null,
+      dodge: null,
+      block: null,
+      movement: null,
+      carryCapacity: null,
+      imageAssetId: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      deletedAt: null,
+    };
+    const updateSet = jest.fn();
+    const db = {
+      select: jest.fn(() => ({
+        from: jest.fn(() => ({
+          where: jest.fn().mockResolvedValue([npcDraft]),
+        })),
+      })),
+      update: jest.fn(() => ({
+        set: jest.fn((values: Record<string, unknown>) => {
+          updateSet(values);
+          return {
+            where: jest.fn(() => ({
+              returning: jest
+                .fn()
+                .mockResolvedValue([{ ...npcDraft, ...values }]),
+            })),
+          };
+        }),
+      })),
+      delete: jest.fn(() => ({
+        where: jest.fn().mockResolvedValue(undefined),
+      })),
+    };
+    const mediaService = { releaseImageIfUnreferenced: jest.fn() };
+    return {
+      service: new CharactersService(
+        db as never,
+        {} as never,
+        {} as never,
+        mediaService as never,
+      ),
+      db,
+      updateSet,
+      mediaService,
+    };
+  }
+
+  it('normalizes empty imageAssetId to null through saveDraft and updateCharacter', async () => {
+    const { service, updateSet, mediaService } = createNpcDraftUpdateService();
+
+    await service.saveDraft(userId, charId, { imageAssetId: '   ' });
+    expect(updateSet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ imageAssetId: null }),
+    );
+
+    await service.updateCharacter(userId, charId, {
+      name: 'NPC Rascunho',
+      imageAssetId: '',
+    });
+    expect(updateSet).toHaveBeenLastCalledWith(
+      expect.objectContaining({ imageAssetId: null }),
+    );
+    expect(mediaService.releaseImageIfUnreferenced).not.toHaveBeenCalled();
+  });
+
+  it('rejects non-UUID imageAssetId with BadRequestException', async () => {
+    const { service, db } = createNpcDraftUpdateService();
+
+    await expect(
+      service.saveDraft(userId, charId, { imageAssetId: 'not-a-uuid' }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.updateCharacter(userId, charId, {
+        name: 'NPC Rascunho',
+        imageAssetId: '  not-a-uuid  ',
+      }),
+    ).rejects.toThrow('Choose an image uploaded by this user');
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
   it('masks and preserves playerNotes when a campaign GM opens or saves an edit draft', async () => {
     const campaignPc = {
       id: charId,

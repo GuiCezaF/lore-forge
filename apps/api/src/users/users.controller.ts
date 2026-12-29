@@ -25,7 +25,6 @@ import { UsersService } from './users.service';
 
 interface UpdateMeBody {
   name?: string;
-  picture?: string | null;
 }
 
 @Controller('users')
@@ -55,10 +54,10 @@ export class UsersController {
   @Patch('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Atualiza nome e foto do usuário' })
+  @ApiOperation({ summary: 'Atualiza o nome do usuário' })
   @ApiOkResponse({ description: 'Perfil atualizado' })
   updateMe(@CurrentUser() user: AuthUser, @Body() body: UpdateMeBody) {
-    return this.usersService.updateProfile(user.id, body);
+    return this.usersService.updateProfile(user.id, { name: body?.name });
   }
 
   @Delete('me')
