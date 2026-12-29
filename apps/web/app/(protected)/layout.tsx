@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import {
   Compass,
   FolderOpen,
@@ -182,15 +183,16 @@ export default function ProtectedLayout({
           >
             {user ? (
               <Link
-                href="/profile?edit=1"
+                href="/profile"
                 className="evidence-nav-badge flex min-h-10 items-center gap-2 rounded-sm border border-transparent px-2 py-1 transition hover:border-[#5b1b25] hover:bg-[#14100e]"
               >
                 {user.picture ? (
-                  // External OAuth avatar URLs come from arbitrary provider hosts.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
+                  <Image
                     src={user.picture}
                     alt={user.name}
+                    width={32}
+                    height={32}
+                    unoptimized
                     className="h-8 w-8 rounded-sm border border-[#5b1b25] object-cover"
                   />
                 ) : (

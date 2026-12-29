@@ -14,7 +14,8 @@
   align-items: flex-end;
   gap: 0.35rem;
   overflow-x: auto;
-  padding: 0 0.75rem;
+  overflow-y: hidden;
+  padding: 0.25rem 0.75rem 0;
   margin-bottom: -2px;
   scrollbar-width: thin;
 }

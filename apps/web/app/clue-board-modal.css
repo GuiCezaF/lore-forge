@@ -706,6 +706,7 @@ dialog.play-sheet-modal {
 
 dialog.play-sheet-modal::backdrop {
   background: rgba(4, 3, 5, 0.86);
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 
@@ -745,7 +746,7 @@ dialog.play-sheet-modal.play-sheet-modal--dossier {
   background: transparent;
   box-shadow: none;
   color: #1c1612;
-  overflow: visible;
+  overflow: hidden;
 }
 
 .play-sheet-modal--dossier .play-sheet-modal__shell {
@@ -758,6 +759,7 @@ dialog.play-sheet-modal.play-sheet-modal--dossier {
 
 .play-sheet-modal--dossier .play-sheet-modal__dividers {
   flex: 0 0 auto;
+  overflow-y: hidden;
   padding: 0 0.9rem;
 }
 .play-sheet-modal--dossier .dossier-divider,

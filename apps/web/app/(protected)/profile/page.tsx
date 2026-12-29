@@ -1,10 +1,9 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { ArrowLeft, Pencil, Trash2, User, UserRound } from "lucide-react";
-import { useSearchParams } from "next/navigation";
-import { useRouter } from "@/i18n/navigation";
-import { Link } from "@/i18n/navigation";
+import Image from "next/image";
+import { ArrowLeft, Trash2, UserRound } from "lucide-react";
+import { Link, useRouter } from "@/i18n/navigation";
 import {
   dangerButtonClassName,
   fieldCaptionClassName,
@@ -31,14 +30,14 @@ type Profile = {
   lastLoginAt?: string | null;
 };
 
+type SaveFeedback = "idle" | "saved" | "error";
+
 export default function ProfilePage() {
   const apiUrl = getBrowserApiUrl();
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [name, setName] = useState("");
-  const [picture, setPicture] = useState("");
-  const [editing, setEditing] = useState(searchParams.get("edit") === "1");
+  const [saveFeedback, setSaveFeedback] = useState<SaveFeedback>("idle");
 
   useEffect(() => {
     void (async () => {
@@ -48,32 +47,34 @@ export default function ProfilePage() {
       if (!response.ok) {
         return;
       }
-      const data = await response.json();
+      const data = (await response.json()) as Profile;
       setProfile(data);
       setName(data.name ?? "");
-      setPicture(data.picture ?? "");
     })();
   }, [apiUrl]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const response = await fetch(`${apiUrl}/users/me`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        name,
-        picture: picture || null,
-      }),
-    });
-    if (response.ok) {
-      const data = await response.json();
+    setSaveFeedback("idle");
+    try {
+      const response = await fetch(`${apiUrl}/users/me`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ name: name.trim() }),
+      });
+      if (!response.ok) {
+        setSaveFeedback("error");
+        return;
+      }
+      const data = (await response.json()) as Profile;
       setProfile(data);
       setName(data.name ?? "");
-      setPicture(data.picture ?? "");
-      setEditing(false);
+      setSaveFeedback("saved");
+    } catch {
+      setSaveFeedback("error");
     }
   }
 
@@ -84,6 +85,9 @@ export default function ProfilePage() {
     });
     router.push("/");
   }
+
+  const savedName = profile?.name ?? "";
+  const isNameUnchanged = name === savedName;
 
   return (
     <div className={pageClassName}>
@@ -97,16 +101,14 @@ export default function ProfilePage() {
 
       <section className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
         <div className={`${surfaceClassName} p-6`}>
-          <button
-            type="button"
-            onClick={() => setEditing(true)}
-            className="flex w-full items-center gap-4 rounded-sm border border-rule bg-ink p-4 text-left transition hover:border-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-          >
+          <div className="flex w-full items-center gap-4 rounded-sm border border-rule bg-ink p-4">
             {profile?.picture ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src={profile.picture}
                 alt={profile.name}
+                width={56}
+                height={56}
+                unoptimized
                 className="h-14 w-14 rounded-sm border border-rule object-cover"
               />
             ) : (
@@ -122,11 +124,7 @@ export default function ProfilePage() {
                 {profile?.email}
               </div>
             </div>
-            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-[0.16em] text-muted">
-              <Pencil className="h-3.5 w-3.5" />
-              Editar
-            </div>
-          </button>
+          </div>
 
           <dl className="mt-6 space-y-4 text-sm">
             <div className="flex items-center justify-between border-b border-rule/70 pb-3">
@@ -150,59 +148,45 @@ export default function ProfilePage() {
         </div>
 
         <div className={`${surfaceClassName} p-6`}>
-          {editing ? (
-            <>
-              <h2 className="text-xl font-medium text-paper">Editar perfil</h2>
-              <form className="mt-6 space-y-4" onSubmit={saveProfile}>
-                <label className={fieldLabelClassName}>
-                  <span className={fieldCaptionClassName}>Nome</span>
-                  <input
-                    className={inputClassName}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                  />
-                </label>
-                <label className={fieldLabelClassName}>
-                  <span className={fieldCaptionClassName}>Foto</span>
-                  <input
-                    className={inputClassName}
-                    value={picture}
-                    onChange={(event) => setPicture(event.target.value)}
-                    placeholder="URL da imagem"
-                  />
-                </label>
-                <div className="flex items-center justify-between gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setName(profile?.name ?? "");
-                      setPicture(profile?.picture ?? "");
-                      setEditing(false);
-                    }}
-                    className="font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
-                  >
-                    Cancelar
-                  </button>
-                  <button className={primaryButtonClassName}>
-                    Salvar alterações
-                  </button>
-                </div>
-              </form>
-            </>
-          ) : (
-            <div className="flex h-full min-h-64 flex-col items-center justify-center rounded-sm border border-dashed border-rule bg-ink/60 p-6 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full border border-rule bg-dossier text-muted">
-                <User className="h-5 w-5" />
-              </div>
-              <h2 className="mt-4 text-xl font-medium text-paper">
-                Clique no nome ou na foto
-              </h2>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-muted">
-                O perfil abre em modo de edição quando você usa o bloco superior
-                ou o atalho no cabeçalho.
+          <h2 className="text-xl font-medium text-paper">Editar perfil</h2>
+          <form className="mt-6 space-y-4" onSubmit={saveProfile}>
+            <label className={fieldLabelClassName}>
+              <span className={fieldCaptionClassName}>Nome</span>
+              <input
+                className={inputClassName}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+                maxLength={120}
+              />
+            </label>
+            {saveFeedback === "saved" ? (
+              <p role="status" className="text-sm font-semibold text-hazard">
+                Perfil salvo.
               </p>
+            ) : null}
+            {saveFeedback === "error" ? (
+              <p role="alert" className="text-sm font-semibold text-blood">
+                Não foi possível salvar o perfil.
+              </p>
+            ) : null}
+            <div className="flex items-center justify-between gap-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setName(profile?.name ?? "");
+                  setSaveFeedback("idle");
+                }}
+                disabled={isNameUnchanged}
+                className="font-mono text-xs uppercase tracking-[0.16em] text-muted transition hover:text-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-muted"
+              >
+                Cancelar
+              </button>
+              <button className={primaryButtonClassName}>
+                Salvar alterações
+              </button>
             </div>
-          )}
+          </form>
         </div>
       </section>
     </div>

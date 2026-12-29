@@ -91,12 +91,18 @@ export function NpcSheetEditor({
         ? apiFetch(`${apiUrl}/characters/${id}/draft`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(values),
+            body: JSON.stringify({
+              ...values,
+              imageAssetId: values.imageAssetId || null,
+            }),
           })
         : apiFetch(`${apiUrl}/characters/npcs/drafts`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(values),
+            body: JSON.stringify({
+              ...values,
+              imageAssetId: values.imageAssetId || null,
+            }),
           });
       void save
         .then(async (response) => {
