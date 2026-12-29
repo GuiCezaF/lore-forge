@@ -107,6 +107,7 @@ function buildThreatData(): MonsterThreatData {
   return {
     vd: 40,
     element: 'blood',
+    secondaryElements: [],
     creatureType: 'Aberração',
     size: 'medium',
     defense: 18,

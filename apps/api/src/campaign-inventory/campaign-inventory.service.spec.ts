@@ -162,4 +162,166 @@ describe('CampaignInventoryService character-owned inventory', () => {
       service.remove(ownerId, characterId, inventoryId),
     ).rejects.toBeInstanceOf(ConflictException);
   });
+
+  it('inherits catalog category and allows an explicit category override', async () => {
+    const pc = {
+      id: characterId,
+      ownerUserId: ownerId,
+      campaignId: null,
+      kind: 'pc',
+      status: 'active',
+      carryCapacity: 10,
+      deletedAt: null,
+    };
+    const sourceItemId = '00000000-0000-4000-8000-0000000000aa';
+    const item = {
+      id: sourceItemId,
+      ownerUserId: null,
+      campaignId: null,
+      scope: 'system',
+      kind: 'item',
+      name: 'Adaga',
+      space: 1,
+      data: { category: 2 },
+      deletedAt: null,
+    };
+    const buildService = () => {
+      let selectCall = 0;
+      const insertValues = jest.fn().mockImplementation((values) => ({
+        returning: jest.fn().mockResolvedValue([
+          {
+            id: inventoryId,
+            ...values,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ]),
+      }));
+      const db = {
+        select: jest.fn(() => ({
+          from: jest.fn(() => ({
+            where: jest.fn(() => {
+              selectCall += 1;
+              return Promise.resolve(selectCall === 1 ? [pc] : [item]);
+            }),
+          })),
+        })),
+        insert: jest.fn().mockReturnValue({ values: insertValues }),
+      };
+      return {
+        service: new CampaignInventoryService(db as never, {} as never),
+        insertValues,
+      };
+    };
+
+    const inherited = buildService();
+    const created = await inherited.service.create(ownerId, characterId, {
+      sourceItemId,
+      quantity: 1,
+      isEquipped: false,
+    });
+    expect(inherited.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 2 }),
+    );
+    expect(created.category).toBe(2);
+
+    const overridden = buildService();
+    const overriddenCreated = await overridden.service.create(
+      ownerId,
+      characterId,
+      {
+        sourceItemId,
+        category: 4,
+        quantity: 1,
+        isEquipped: false,
+      },
+    );
+    expect(overridden.insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 4 }),
+    );
+    expect(overriddenCreated.category).toBe(4);
+  });
+
+  it('reports patent usage by category excluding clues and category zero', async () => {
+    const pc = {
+      id: characterId,
+      ownerUserId: ownerId,
+      campaignId: null,
+      kind: 'pc',
+      status: 'active',
+      carryCapacity: 10,
+      prestigePoints: 0,
+      origin: 'artista',
+      deletedAt: null,
+    };
+    const rows = [
+      {
+        id: '00000000-0000-4000-8000-0000000000b1',
+        characterId,
+        name: 'Item I',
+        category: 1,
+        quantity: 2,
+        spacePerUnit: 0,
+        isEquipped: false,
+        visibleNotes: null,
+        gmNotes: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-0000000000b2',
+        characterId,
+        name: 'Item II',
+        category: 2,
+        quantity: 1,
+        spacePerUnit: 0,
+        isEquipped: false,
+        visibleNotes: null,
+        gmNotes: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: '00000000-0000-4000-8000-0000000000b3',
+        characterId,
+        name: 'Pista',
+        category: 0,
+        quantity: 5,
+        spacePerUnit: 0,
+        isEquipped: false,
+        visibleNotes: null,
+        gmNotes: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      },
+    ];
+    let characterSelects = 0;
+    const db = {
+      select: jest.fn(() => ({
+        from: jest.fn(() => ({
+          where: jest.fn(() => {
+            characterSelects += 1;
+            if (characterSelects === 1) return Promise.resolve([pc]);
+            return {
+              orderBy: jest.fn().mockResolvedValue(rows),
+            };
+          }),
+          innerJoin: jest.fn(() => ({
+            where: jest.fn(() => ({
+              orderBy: jest.fn().mockResolvedValue([]),
+            })),
+          })),
+        })),
+      })),
+    };
+    const service = new CampaignInventoryService(db as never, {} as never);
+
+    const listed = await service.list(ownerId, characterId);
+    expect(listed.items.map((entry) => entry.category)).toEqual([1, 2, 0]);
+    expect(listed.patent).toEqual({
+      usedByCategory: { 1: 2, 2: 1, 3: 0, 4: 0 },
+      exceededCategories: [2],
+      isOverPatentLimit: true,
+    });
+  });
 });

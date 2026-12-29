@@ -305,6 +305,7 @@ describe('Monsters (e2e)', () => {
     expect(readMonster(emptyRes.body).data).toEqual({
       vd: 20,
       element: 'blood',
+      secondaryElements: [],
       creatureType: 'Criatura',
       size: 'medium',
       defense: 10,

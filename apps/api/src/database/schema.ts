@@ -243,6 +243,7 @@ export const ruleOptions = pgTable(
     minNex: integer('min_nex').notNull().default(5),
     maxRank: integer('max_rank').notNull().default(1),
     requiredClassSlug: text('required_class_slug'),
+    data: jsonb('data').notNull().$type<Record<string, unknown>>().default({}),
   },
   (table) => ({
     uniqueSlug: uniqueIndex('rule_options_ruleset_kind_slug_unique').on(
@@ -576,6 +577,7 @@ export const characters = pgTable(
     characterClass: text('character_class'),
     path: text('path'),
     nex: integer('nex').notNull().default(5),
+    prestigePoints: integer('prestige_points').notNull().default(0),
     agility: integer('agility').notNull().default(1),
     strength: integer('strength').notNull().default(1),
     intellect: integer('intellect').notNull().default(1),
@@ -620,6 +622,10 @@ export const characters = pgTable(
       table.sourceCharacterId,
     ),
     frozenIdx: index('characters_frozen_at_idx').on(table.frozenAt),
+    prestigePointsCheck: check(
+      'characters_prestige_points_check',
+      sql`${table.prestigePoints} >= 0 AND ${table.prestigePoints} <= 9999`,
+    ),
     activeCampaignPlayerUnique: uniqueIndex(
       'characters_active_campaign_player_unique',
     )
@@ -688,6 +694,7 @@ export const characterEditDrafts = pgTable(
     characterClass: text('character_class'),
     path: text('path'),
     nex: integer('nex').notNull(),
+    prestigePoints: integer('prestige_points').notNull().default(0),
     agility: integer('agility').notNull(),
     strength: integer('strength').notNull(),
     intellect: integer('intellect').notNull(),
@@ -706,6 +713,10 @@ export const characterEditDrafts = pgTable(
   (table) => ({
     characterIdx: uniqueIndex('character_edit_drafts_character_id_unique').on(
       table.characterId,
+    ),
+    prestigePointsCheck: check(
+      'character_edit_drafts_prestige_points_check',
+      sql`${table.prestigePoints} >= 0 AND ${table.prestigePoints} <= 9999`,
     ),
   }),
 );
@@ -863,6 +874,7 @@ export const characterInventory = pgTable(
     name: text('name').notNull(),
     quantity: integer('quantity').notNull().default(1),
     spacePerUnit: integer('space_per_unit').notNull().default(0),
+    category: integer('category').notNull().default(0),
     isEquipped: boolean('is_equipped').notNull().default(false),
     visibleNotes: text('visible_notes'),
     gmNotes: text('gm_notes'),
@@ -879,6 +891,10 @@ export const characterInventory = pgTable(
   (table) => ({
     characterIdx: index('character_inventory_character_id_idx').on(
       table.characterId,
+    ),
+    categoryCheck: check(
+      'character_inventory_category_check',
+      sql`${table.category} >= 0 AND ${table.category} <= 4`,
     ),
   }),
 );

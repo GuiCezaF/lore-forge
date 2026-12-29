@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import {
   ITEM_ELEMENTS,
   ITEM_EQUIPMENT_TYPES,
@@ -282,5 +283,98 @@ describe('ItemEquipmentData validator and normalizer', () => {
       effects: [{ name: 'Efeito válido', summary: 'Resumo' }],
       notes: '',
     });
+  });
+
+  it('accepts modification and curse types with optional weapon and modification fields', () => {
+    expect(ITEM_EQUIPMENT_TYPES).toContain('modification');
+    expect(ITEM_EQUIPMENT_TYPES).toContain('curse');
+
+    const weapon = parseItemEquipmentData(
+      buildStructuredItem({
+        equipmentType: 'weapon',
+        weapon: buildWeaponStats({
+          secondaryDamageFormula: '1d6',
+          properties: ['Versátil', 'Ligeira'],
+        }),
+      }),
+    ).weapon;
+    expect(weapon?.secondaryDamageFormula).toBe('1d6');
+    expect(weapon?.properties).toEqual(['Versátil', 'Ligeira']);
+
+    const modification = parseItemEquipmentData(
+      buildStructuredItem({
+        equipmentType: 'modification',
+        weapon: undefined,
+        modification: {
+          targetTypes: ['weapon', 'protection'],
+          categoryDelta: 1,
+          element: 'blood',
+          prerequisites: ['Grau 1 em Ocultismo'],
+        },
+      }),
+    );
+    expect(modification.modification).toEqual({
+      targetTypes: ['weapon', 'protection'],
+      categoryDelta: 1,
+      element: 'blood',
+      prerequisites: ['Grau 1 em Ocultismo'],
+    });
+
+    const curse = parseItemEquipmentData(
+      buildStructuredItem({
+        equipmentType: 'curse',
+        weapon: undefined,
+        modification: {
+          targetTypes: ['weapon'],
+          categoryDelta: 2,
+          prerequisites: [],
+        },
+      }),
+    );
+    expect(curse.equipmentType).toBe('curse');
+    expect(curse.modification?.element).toBeUndefined();
+    expect(curse.modification?.prerequisites).toEqual([]);
+  });
+
+  it('rejects invalid equipmentType, secondaryDamageFormula, properties and modification data', () => {
+    const invalidCases: unknown[] = [
+      buildStructuredItem({ equipmentType: 'unknown-type' }),
+      buildStructuredItem({
+        weapon: buildWeaponStats({ secondaryDamageFormula: '200d6' }),
+      }),
+      buildStructuredItem({
+        weapon: buildWeaponStats({
+          properties: Array.from({ length: 9 }, (_, index) => `Prop ${index}`),
+        }),
+      }),
+      buildStructuredItem({
+        weapon: buildWeaponStats({ properties: ['x'.repeat(41)] }),
+      }),
+      buildStructuredItem({
+        equipmentType: 'modification',
+        weapon: undefined,
+        modification: {
+          targetTypes: ['weapon'],
+          categoryDelta: 1.5,
+          prerequisites: [],
+        },
+      }),
+      buildStructuredItem({
+        equipmentType: 'curse',
+        weapon: undefined,
+        modification: {
+          targetTypes: ['weapon'],
+          categoryDelta: 1,
+          element: 'chaos',
+          prerequisites: [],
+        },
+      }),
+    ];
+
+    for (const invalid of invalidCases) {
+      expect(() => parseItemEquipmentData(invalid)).toThrow(
+        BadRequestException,
+      );
+    }
   });
 });

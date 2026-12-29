@@ -127,6 +127,13 @@
       "when": 1785003600004,
       "tag": "0017_interactive_clue_board",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1785003600005,
+      "tag": "0018_rituals_patents_and_catalog_v1_3",
+      "breakpoints": true
     }
   ]
 }

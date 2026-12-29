@@ -76,4 +76,70 @@ describe('campaign play-state patches', () => {
       ),
     ).toThrow(BadRequestException);
   });
+
+  it('restricts prestigePoints to the GM with integer bounds 0..9999', () => {
+    const gmPatch = parseCampaignStatePatch(
+      { prestigePoints: 125 },
+      ['currentHp'],
+      true,
+      true,
+      true,
+    );
+    expect(gmPatch).toEqual({ prestigePoints: 125 });
+    expect(
+      normalizeCampaignStatePatch(gmPatch, {
+        currentHp: 20,
+        currentSan: 10,
+        currentEp: 5,
+      }),
+    ).toEqual({ prestigePoints: 125 });
+    expect(
+      parseCampaignStatePatch(
+        { prestigePoints: 0 },
+        ['currentHp'],
+        true,
+        true,
+        true,
+      ),
+    ).toEqual({ prestigePoints: 0 });
+    expect(
+      parseCampaignStatePatch(
+        { prestigePoints: 9999 },
+        ['currentHp'],
+        true,
+        true,
+        true,
+      ),
+    ).toEqual({ prestigePoints: 9999 });
+
+    expect(() =>
+      parseCampaignStatePatch(
+        { prestigePoints: 10 },
+        ['currentHp'],
+        true,
+        true,
+        false,
+      ),
+    ).toThrow(ForbiddenException);
+    expect(() =>
+      parseCampaignStatePatch(
+        { prestigePoints: 10 },
+        ['currentHp'],
+        true,
+        false,
+      ),
+    ).toThrow(ForbiddenException);
+
+    for (const invalid of [-1, 10000, 1.5, '10', null]) {
+      expect(() =>
+        parseCampaignStatePatch(
+          { prestigePoints: invalid },
+          ['currentHp'],
+          true,
+          true,
+          true,
+        ),
+      ).toThrow(BadRequestException);
+    }
+  });
 });

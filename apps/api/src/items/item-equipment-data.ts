@@ -14,6 +14,8 @@ export const ITEM_EQUIPMENT_TYPES = [
   'paranormal',
   'ammunition',
   'accessory',
+  'modification',
+  'curse',
 ] as const;
 
 export type ItemEquipmentType = (typeof ITEM_EQUIPMENT_TYPES)[number];
@@ -37,6 +39,8 @@ export interface ItemWeaponStats {
   damageType: string;
   criticalThreshold: number;
   criticalMultiplier: number;
+  secondaryDamageFormula?: string;
+  properties?: string[];
 }
 
 export interface ItemProtectionStats {
@@ -57,6 +61,13 @@ export interface ItemEffectEntry {
   summary: string;
 }
 
+export interface ItemModificationStats {
+  targetTypes: string[];
+  categoryDelta: number;
+  element?: ItemElement;
+  prerequisites: string[];
+}
+
 export interface ItemEquipmentData {
   schemaVersion: 1;
   equipmentType: ItemEquipmentType;
@@ -64,6 +75,7 @@ export interface ItemEquipmentData {
   weapon?: ItemWeaponStats;
   protection?: ItemProtectionStats;
   paranormal?: ItemParanormalStats;
+  modification?: ItemModificationStats;
   effects: ItemEffectEntry[];
   notes: string;
 }
@@ -95,6 +107,14 @@ export const ITEM_LIMITS = {
   effectsMax: 12,
   effectNameMax: 120,
   effectSummaryMax: 1000,
+  weaponPropertiesMax: 8,
+  weaponPropertyMaxLength: 40,
+  modificationTargetTypesMax: 12,
+  modificationTargetTypeMax: 80,
+  modificationPrerequisitesMax: 12,
+  modificationPrerequisiteMax: 120,
+  modificationCategoryDeltaMin: -4,
+  modificationCategoryDeltaMax: 4,
   notesMax: 1000,
 } as const;
 
@@ -159,6 +179,20 @@ const weaponSchema = z.strictObject(
       ITEM_LIMITS.criticalMultiplierMin,
       ITEM_LIMITS.criticalMultiplierMax,
     ),
+    secondaryDamageFormula: boundedDiceFormulaSchema.optional(),
+    properties: z
+      .array(
+        requiredTextSchema(
+          'Propriedade da arma',
+          ITEM_LIMITS.weaponPropertyMaxLength,
+        ),
+        'Propriedades da arma devem ser uma lista',
+      )
+      .max(
+        ITEM_LIMITS.weaponPropertiesMax,
+        `Propriedades da arma devem ter no máximo ${ITEM_LIMITS.weaponPropertiesMax} itens`,
+      )
+      .optional(),
   },
   'Dados de arma inválidos',
 );
@@ -211,6 +245,46 @@ const effectSchema = z.strictObject(
   'Efeito de equipamento inválido',
 );
 
+const modificationSchema = z.strictObject(
+  {
+    targetTypes: z
+      .array(
+        requiredTextSchema(
+          'Tipo-alvo da modificação',
+          ITEM_LIMITS.modificationTargetTypeMax,
+        ),
+        'Tipos-alvo devem ser uma lista',
+      )
+      .max(
+        ITEM_LIMITS.modificationTargetTypesMax,
+        `Tipos-alvo devem ter no máximo ${ITEM_LIMITS.modificationTargetTypesMax} itens`,
+      )
+      .default([]),
+    categoryDelta: integerRangeSchema(
+      'Delta de categoria',
+      ITEM_LIMITS.modificationCategoryDeltaMin,
+      ITEM_LIMITS.modificationCategoryDeltaMax,
+    ),
+    element: z
+      .enum(ITEM_ELEMENTS, 'Elemento da modificação inválido')
+      .optional(),
+    prerequisites: z
+      .array(
+        limitedTextSchema(
+          'Pré-requisito',
+          ITEM_LIMITS.modificationPrerequisiteMax,
+        ),
+        'Pré-requisitos devem ser uma lista',
+      )
+      .max(
+        ITEM_LIMITS.modificationPrerequisitesMax,
+        `Pré-requisitos devem ter no máximo ${ITEM_LIMITS.modificationPrerequisitesMax} itens`,
+      )
+      .default([]),
+  },
+  'Dados de modificação inválidos',
+);
+
 const itemEquipmentDataSchema = z.strictObject(
   {
     schemaVersion: z.literal(
@@ -222,6 +296,7 @@ const itemEquipmentDataSchema = z.strictObject(
     weapon: weaponSchema.optional(),
     protection: protectionSchema.optional(),
     paranormal: paranormalSchema.optional(),
+    modification: modificationSchema.optional(),
     effects: z
       .array(effectSchema, 'Efeitos devem ser uma lista')
       .max(
@@ -352,6 +427,13 @@ export function normalizeItemEquipmentData(raw: unknown): ItemEquipmentData {
   const paranormal = normalizeOptionalSection(paranormalSchema, raw.paranormal);
   if (paranormal) {
     data.paranormal = paranormal;
+  }
+  const modification = normalizeOptionalSection(
+    modificationSchema,
+    raw.modification,
+  );
+  if (modification) {
+    data.modification = modification;
   }
 
   return data;

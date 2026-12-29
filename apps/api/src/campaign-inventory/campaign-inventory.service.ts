@@ -24,6 +24,10 @@ import {
   type PrivateClueImageResponse,
 } from '../campaign-clues/clue-image-http';
 import {
+  computePatent,
+  summarizePatentInventoryLimits,
+} from '../characters/ordem-patents';
+import {
   parseCreateInventoryInput,
   parseUpdateInventoryInput,
 } from './campaign-inventory.parsers';
@@ -55,6 +59,17 @@ export class CampaignInventoryService {
     const used = mapped.reduce((total, item) => total + item.totalSpace, 0);
     const capacity = access.character.carryCapacity ?? 0;
     const clues = await this.listClues(characterId);
+    const patent = computePatent(
+      access.character.prestigePoints ?? 0,
+      access.character.origin,
+    );
+    const patentSummary = summarizePatentInventoryLimits(
+      patent,
+      mapped.map((item) => ({
+        category: item.category,
+        quantity: item.quantity,
+      })),
+    );
     return {
       load: {
         capacity,
@@ -62,6 +77,7 @@ export class CampaignInventoryService {
         excess: Math.max(used - capacity, 0),
         isOverloaded: used > capacity,
       },
+      patent: patentSummary,
       items: mapped,
       clues,
     };
@@ -148,6 +164,7 @@ export class CampaignInventoryService {
     let name: string;
     let spacePerUnit: number;
     let itemId: string | null = null;
+    let category = input.category ?? 0;
     if ('sourceItemId' in input) {
       const [item] = await this.db
         .select()
@@ -167,6 +184,7 @@ export class CampaignInventoryService {
       name = item.name;
       spacePerUnit = item.space;
       itemId = item.id;
+      category = input.category ?? resolveCatalogItemCategory(item.data);
     } else {
       name = input.name;
       spacePerUnit = input.spacePerUnit;
@@ -178,6 +196,7 @@ export class CampaignInventoryService {
         itemId,
         name,
         spacePerUnit,
+        category,
         quantity: input.quantity,
         isEquipped: input.isEquipped,
         visibleNotes: input.visibleNotes,
@@ -368,6 +387,7 @@ export class CampaignInventoryService {
     const entry: CampaignInventoryEntryDto = {
       id: row.id,
       name: row.name,
+      category: row.category ?? 0,
       quantity: row.quantity,
       spacePerUnit: row.spacePerUnit,
       totalSpace: row.quantity * row.spacePerUnit,
@@ -379,4 +399,19 @@ export class CampaignInventoryService {
     if (includeGmNotes) entry.gmNotes = row.gmNotes ?? null;
     return entry;
   }
+}
+
+function resolveCatalogItemCategory(data: unknown): number {
+  if (typeof data !== 'object' || data === null || Array.isArray(data))
+    return 0;
+  const category = (data as Record<string, unknown>).category;
+  if (
+    typeof category === 'number' &&
+    Number.isInteger(category) &&
+    category >= 0 &&
+    category <= 4
+  ) {
+    return category;
+  }
+  return 0;
 }

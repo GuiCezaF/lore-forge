@@ -11,6 +11,7 @@ import {
   type ItemElement,
   type ItemEquipmentData,
   type ItemEquipmentType,
+  type ItemModificationStats,
   type ItemParanormalStats,
   type ItemProtectionStats,
   type ItemWeaponStats,
@@ -47,6 +48,19 @@ export class ItemWeaponStatsDto implements ItemWeaponStats {
     maximum: ITEM_LIMITS.criticalMultiplierMax,
   })
   criticalMultiplier!: number;
+
+  @ApiPropertyOptional({
+    minLength: 1,
+    maxLength: ITEM_LIMITS.diceFormulaMaxLength,
+    example: '1d6',
+  })
+  secondaryDamageFormula?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: ITEM_LIMITS.weaponPropertiesMax,
+  })
+  properties?: string[];
 }
 
 export class ItemProtectionStatsDto implements ItemProtectionStats {
@@ -91,6 +105,29 @@ export class ItemEffectEntryDto implements ItemEffectEntry {
   summary!: string;
 }
 
+export class ItemModificationStatsDto implements ItemModificationStats {
+  @ApiProperty({
+    type: [String],
+    maxItems: ITEM_LIMITS.modificationTargetTypesMax,
+  })
+  targetTypes!: string[];
+
+  @ApiProperty({
+    minimum: ITEM_LIMITS.modificationCategoryDeltaMin,
+    maximum: ITEM_LIMITS.modificationCategoryDeltaMax,
+  })
+  categoryDelta!: number;
+
+  @ApiPropertyOptional({ enum: ITEM_ELEMENTS })
+  element?: ItemElement;
+
+  @ApiProperty({
+    type: [String],
+    maxItems: ITEM_LIMITS.modificationPrerequisitesMax,
+  })
+  prerequisites!: string[];
+}
+
 export class ItemEquipmentDataDto implements ItemEquipmentData {
   @ApiProperty({ enum: [ITEM_SCHEMA_VERSION], example: ITEM_SCHEMA_VERSION })
   schemaVersion!: 1;
@@ -113,6 +150,9 @@ export class ItemEquipmentDataDto implements ItemEquipmentData {
 
   @ApiPropertyOptional({ type: ItemParanormalStatsDto })
   paranormal?: ItemParanormalStatsDto;
+
+  @ApiPropertyOptional({ type: ItemModificationStatsDto })
+  modification?: ItemModificationStatsDto;
 
   @ApiProperty({
     type: [ItemEffectEntryDto],

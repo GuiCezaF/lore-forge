@@ -18,4 +18,7 @@ export class UpdateCampaignPlayStateDto {
 
   @ApiPropertyOptional({ nullable: true, maxLength: 4000 })
   gmNotes?: string | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 9999, type: 'integer' })
+  prestigePoints?: number;
 }

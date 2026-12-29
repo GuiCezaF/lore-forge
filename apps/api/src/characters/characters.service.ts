@@ -38,10 +38,13 @@ import {
   calculateDerived,
   calculateDerivedPreview,
   analyzeBuild,
+  resolveRitualBuildLimits,
+  resolveRitualCircle,
   type CharacterSelectionInput,
   type CharacterSkillInput,
   validateBuild,
 } from './ordem-ruleset';
+import { computePatent, type Patent } from './ordem-patents';
 import { RulesService, type RulesetCatalog } from '../rules/rules.service';
 import { MediaService } from '../media/media.service';
 import { NpcStatBlocksService } from './npc-stat-blocks.service';
@@ -78,6 +81,8 @@ export interface CharacterDto {
   characterClass: string | null;
   path: string | null;
   nex: number;
+  prestigePoints: number;
+  patent: Patent;
   attributes: {
     agility: number;
     strength: number;
@@ -130,6 +135,8 @@ export interface CharacterEditDraftDto {
   characterClass: string | null;
   path: string | null;
   nex: number;
+  prestigePoints: number;
+  patent: Patent;
   attributes: {
     agility: number;
     strength: number;
@@ -160,6 +167,8 @@ export interface CampaignPlayStateDto {
   conditions: string;
   temporaryEffects: string;
   gmNotes: string | null;
+  prestigePoints: number;
+  patent: Patent;
   updatedAt: string;
   rituals: Array<{
     slug: string;
@@ -183,6 +192,7 @@ export type CharacterInput = {
   characterClass?: string | null;
   path?: string | null;
   nex?: number;
+  prestigePoints?: number;
   agility?: number;
   strength?: number;
   intellect?: number;
@@ -300,6 +310,10 @@ export class CharactersService {
     await this.ensureOwnedImageAsset(userId, body.imageAssetId);
     const attributes = this.getAttributes(body);
     const nex = body.nex ?? 5;
+    const prestigePoints =
+      body.prestigePoints === undefined
+        ? 0
+        : this.normalizePrestigePoints(body.prestigePoints);
     await this.validatePlayerBuild({ ...body, nex, attributes });
     // Drafts deliberately retain incomplete or temporarily invalid values.
     // A derived value is only useful once the inputs can be calculated; it
@@ -309,6 +323,7 @@ export class CharactersService {
       nex,
       attributes,
       body.status !== 'active',
+      body.origin,
     );
     const [row] = await this.db
       .insert(characters)
@@ -330,6 +345,7 @@ export class CharactersService {
         characterClass: body.characterClass?.trim() || null,
         path: body.path?.trim() || null,
         nex,
+        prestigePoints,
         ...attributes,
         ...derived,
         imageAssetId: this.normalizeImageAssetId(body.imageAssetId),
@@ -375,6 +391,10 @@ export class CharactersService {
         name: body.name.trim(),
         concept: body.concept?.trim() || null,
         nex: body.nex ?? 5,
+        prestigePoints:
+          body.prestigePoints === undefined
+            ? 0
+            : this.normalizePrestigePoints(body.prestigePoints),
         ...attributes,
         imageAssetId: this.normalizeImageAssetId(body.imageAssetId),
       })
@@ -486,6 +506,7 @@ export class CharactersService {
         characterClass: character.characterClass,
         path: character.path,
         nex: character.nex,
+        prestigePoints: character.prestigePoints ?? 0,
         agility: character.agility,
         strength: character.strength,
         intellect: character.intellect,
@@ -525,6 +546,10 @@ export class CharactersService {
     if (!isUnchangedPortrait) {
       await this.ensureOwnedImageAsset(userId, nextImageAssetId);
     }
+    const nextPrestigePoints =
+      body.prestigePoints === undefined
+        ? (current.prestigePoints ?? character.prestigePoints ?? 0)
+        : this.normalizePrestigePoints(body.prestigePoints);
     const now = new Date().toISOString();
     const [draft] = await this.db.transaction(async (tx) => {
       const [updated] = await tx
@@ -546,6 +571,7 @@ export class CharactersService {
           characterClass: body.characterClass?.trim() || null,
           path: body.path?.trim() || null,
           nex: body.nex ?? current.nex,
+          prestigePoints: nextPrestigePoints,
           ...this.getAttributes(body),
           imageAssetId: nextImageAssetId,
           updatedAt: now,
@@ -613,8 +639,12 @@ export class CharactersService {
     const ritualConflicts = await this.getCampaignRitualConflicts(
       characterId,
       catalog,
-      draft.characterClass,
-      draft.nex,
+      {
+        characterClass: draft.characterClass,
+        nex: draft.nex,
+        intellect: draft.intellect,
+        powers: review.powers,
+      },
     );
     const conflicts = [...review.conflicts, ...ritualConflicts];
     if (conflicts.length) throw new UnprocessableEntityException({ conflicts });
@@ -629,6 +659,7 @@ export class CharactersService {
         presence: draft.presence,
         vigor: draft.vigor,
       },
+      draft.origin,
     );
     const [published] = await this.db.transaction(async (tx) => {
       const [updated] = await tx
@@ -647,6 +678,7 @@ export class CharactersService {
           characterClass: draft.characterClass,
           path: draft.path,
           nex: draft.nex,
+          prestigePoints: draft.prestigePoints ?? 0,
           agility: draft.agility,
           strength: draft.strength,
           intellect: draft.intellect,
@@ -797,10 +829,16 @@ export class CharactersService {
     });
     const nex = body.nex ?? current.nex;
     const characterClass = body.characterClass ?? current.characterClass;
+    const prestigePoints =
+      body.prestigePoints === undefined
+        ? (current.prestigePoints ?? 0)
+        : this.normalizePrestigePoints(body.prestigePoints);
+    const origin =
+      body.origin === undefined ? current.origin : body.origin?.trim() || null;
     if (current.kind === 'pc')
       await this.validatePlayerBuild({
         ...body,
-        origin: body.origin ?? current.origin,
+        origin,
         characterClass,
         path: body.path ?? current.path,
         nex,
@@ -814,6 +852,7 @@ export class CharactersService {
             nex,
             attributes,
             (body.status ?? current.status) !== 'active',
+            origin,
           )
         : {};
     const [updated] = await this.db
@@ -852,10 +891,7 @@ export class CharactersService {
           body.playerNotes === undefined
             ? current.playerNotes
             : body.playerNotes?.trim() || null,
-        origin:
-          body.origin === undefined
-            ? current.origin
-            : body.origin?.trim() || null,
+        origin,
         characterClass:
           body.characterClass === undefined
             ? current.characterClass
@@ -863,6 +899,7 @@ export class CharactersService {
         path:
           body.path === undefined ? current.path : body.path?.trim() || null,
         nex,
+        prestigePoints,
         ...attributes,
         ...derived,
         imageAssetId: nextImageAssetId,
@@ -999,6 +1036,7 @@ export class CharactersService {
           characterClass: source.characterClass,
           path: source.path,
           nex: source.nex,
+          prestigePoints: source.prestigePoints ?? 0,
           agility: source.agility,
           strength: source.strength,
           intellect: source.intellect,
@@ -1205,6 +1243,7 @@ export class CharactersService {
         applicableResources,
         character.kind === 'pc',
         isGm,
+        isGm,
       ),
       maximums,
     );
@@ -1234,15 +1273,26 @@ export class CharactersService {
         : {}),
       ...(patch.gmNotes !== undefined ? { gmNotes: patch.gmNotes } : {}),
     };
-    await this.db
-      .insert(campaignCharacterStates)
-      .values(insertState)
-      .onConflictDoUpdate({
-        target: campaignCharacterStates.characterId,
-        set: updateState,
-      });
-    const fullState = await this.loadCampaignPlayState(character, true);
-    this.emitCampaignStateUpdated(character, fullState);
+    const updatedCharacter = await this.db.transaction(async (tx) => {
+      await tx
+        .insert(campaignCharacterStates)
+        .values(insertState)
+        .onConflictDoUpdate({
+          target: campaignCharacterStates.characterId,
+          set: updateState,
+        });
+      if (patch.prestigePoints !== undefined) {
+        await tx
+          .update(characters)
+          .set({ prestigePoints: patch.prestigePoints })
+          .where(eq(characters.id, characterId));
+      }
+      return patch.prestigePoints === undefined
+        ? character
+        : { ...character, prestigePoints: patch.prestigePoints };
+    });
+    const fullState = await this.loadCampaignPlayState(updatedCharacter, true);
+    this.emitCampaignStateUpdated(updatedCharacter, fullState);
     return isGm ? fullState : { ...fullState, gmNotes: null };
   }
 
@@ -1297,6 +1347,8 @@ export class CharactersService {
       conditions: state?.conditions ?? '',
       temporaryEffects: state?.temporaryEffects ?? '',
       gmNotes: includeGmNotes ? (state?.gmNotes ?? null) : null,
+      prestigePoints: character.prestigePoints ?? 0,
+      patent: computePatent(character.prestigePoints ?? 0, character.origin),
       updatedAt: state?.updatedAt ?? character.updatedAt,
       rituals: ritualRows.map((ritual) => {
         const option = catalog?.rituals.find(
@@ -1330,12 +1382,43 @@ export class CharactersService {
     const catalog = await this.rulesService.getCatalog(
       character.rulesetVersion,
     );
+    const isGm = await this.isCampaignManager(userId, character.campaignId!);
+    const [powerSelections, existingRituals] = await Promise.all([
+      this.db
+        .select({
+          name: characterSelections.name,
+          rank: characterSelections.rank,
+        })
+        .from(characterSelections)
+        .where(
+          and(
+            eq(characterSelections.characterId, characterId),
+            eq(characterSelections.category, 'power'),
+          ),
+        ),
+      this.db
+        .select({ ritualSlug: campaignCharacterRituals.ritualSlug })
+        .from(campaignCharacterRituals)
+        .where(eq(campaignCharacterRituals.characterId, characterId)),
+    ]);
     const option = this.getValidCampaignRitual(
       catalog,
-      character.characterClass,
-      character.nex,
+      {
+        characterClass: character.characterClass,
+        nex: character.nex,
+        intellect: character.intellect,
+        selections: powerSelections.map((selection) => ({
+          category: 'power' as const,
+          name: selection.name,
+          rank: selection.rank,
+        })),
+      },
       ritualSlug,
       rank,
+      {
+        isGm,
+        existingRitualSlugs: existingRituals.map((row) => row.ritualSlug),
+      },
     );
     await this.db
       .insert(campaignCharacterRituals)
@@ -1631,16 +1714,23 @@ export class CharactersService {
 
   private getCampaignRitualConflict(
     catalog: RulesetCatalog,
-    characterClass: string | null,
-    nex: number,
+    build: {
+      characterClass: string | null;
+      nex: number;
+      intellect: number;
+      selections: CharacterSelectionInput[];
+    },
     ritualSlug: string,
     rank: number,
   ): { message: string } | null {
     const ritual = catalog.rituals.find((option) => option.slug === ritualSlug);
     if (!ritual) return { message: `Ritual inválido: ${ritualSlug}` };
-    if (ritual.minNex > nex)
+    if (ritual.minNex > build.nex)
       return { message: `O ritual ${ritual.name} exige NEX ${ritual.minNex}%` };
-    if (ritual.requiredClassSlug && ritual.requiredClassSlug !== characterClass)
+    if (
+      ritual.requiredClassSlug &&
+      ritual.requiredClassSlug !== build.characterClass
+    )
       return {
         message: `O ritual ${ritual.name} exige a classe ${ritual.requiredClassSlug}`,
       };
@@ -1648,58 +1738,119 @@ export class CharactersService {
       return {
         message: `O grau de ${ritual.name} deve ser de 1 a ${ritual.maxRank}`,
       };
+    const limits = resolveRitualBuildLimits(build);
+    if (limits.maxCircle <= 0)
+      return {
+        message:
+          'Somente Ocultistas ou personagens com o poder Aprender Ritual podem aprender rituais',
+      };
+    const ritualCircle = resolveRitualCircle(ritual);
+    if (ritualCircle > limits.maxCircle || rank > limits.maxCircle)
+      return {
+        message: `O ritual ${ritual.name} excede o círculo máximo disponível (${limits.maxCircle})`,
+      };
     return null;
   }
 
   private getValidCampaignRitual(
     catalog: RulesetCatalog,
-    characterClass: string | null,
-    nex: number,
+    build: {
+      characterClass: string | null;
+      nex: number;
+      intellect: number;
+      selections: CharacterSelectionInput[];
+    },
     ritualSlug: string,
     rank: number,
+    options: { isGm?: boolean; existingRitualSlugs?: string[] } = {},
   ) {
+    const ritual = catalog.rituals.find((option) => option.slug === ritualSlug);
+    if (options.isGm) {
+      if (!ritual)
+        throw new BadRequestException(`Ritual inválido: ${ritualSlug}`);
+      if (!Number.isInteger(rank) || rank < 1 || rank > ritual.maxRank)
+        throw new BadRequestException(
+          `O grau de ${ritual.name} deve ser de 1 a ${ritual.maxRank}`,
+        );
+      return ritual;
+    }
     const conflict = this.getCampaignRitualConflict(
       catalog,
-      characterClass,
-      nex,
+      build,
       ritualSlug,
       rank,
     );
     if (conflict) throw new BadRequestException(conflict.message);
-    const ritual = catalog.rituals.find((option) => option.slug === ritualSlug);
     if (!ritual) throw new BadRequestException('Ritual inválido');
+    const limits = resolveRitualBuildLimits(build);
+    if (limits.maxRituals !== null) {
+      const otherRitualCount = new Set(
+        (options.existingRitualSlugs ?? []).filter(
+          (slug) => slug !== ritualSlug,
+        ),
+      ).size;
+      if (otherRitualCount >= limits.maxRituals) {
+        throw new BadRequestException(
+          `Esta ficha pode aprender no máximo ${limits.maxRituals} ritual${limits.maxRituals === 1 ? '' : 's'}`,
+        );
+      }
+    }
     return ritual;
   }
 
   private async getCampaignRitualConflicts(
     characterId: string,
     catalog: RulesetCatalog,
-    characterClass: string | null,
-    nex: number,
+    build: {
+      characterClass: string | null;
+      nex: number;
+      intellect: number;
+      powers: Array<{ name: string; rank: number }>;
+    },
   ): Promise<CharacterEditDraftDto['conflicts']> {
     const rituals = await this.db
       .select()
       .from(campaignCharacterRituals)
       .where(eq(campaignCharacterRituals.characterId, characterId));
-    return rituals.flatMap((ritual) => {
-      const conflict = this.getCampaignRitualConflict(
-        catalog,
-        characterClass,
-        nex,
-        ritual.ritualSlug,
-        ritual.rank,
-      );
-      return conflict
-        ? [
-            {
-              code: 'INVALID_CAMPAIGN_RITUAL',
-              field: 'rituals',
-              optionId: ritual.ritualSlug,
-              message: conflict.message,
-            },
-          ]
-        : [];
-    });
+    const context = {
+      characterClass: build.characterClass,
+      nex: build.nex,
+      intellect: build.intellect,
+      selections: build.powers.map((power) => ({
+        category: 'power' as const,
+        name: power.name,
+        rank: power.rank,
+      })),
+    };
+    const conflicts: CharacterEditDraftDto['conflicts'] = rituals.flatMap(
+      (ritual) => {
+        const conflict = this.getCampaignRitualConflict(
+          catalog,
+          context,
+          ritual.ritualSlug,
+          ritual.rank,
+        );
+        return conflict
+          ? [
+              {
+                code: 'INVALID_CAMPAIGN_RITUAL',
+                field: 'rituals',
+                optionId: ritual.ritualSlug,
+                message: conflict.message,
+              },
+            ]
+          : [];
+      },
+    );
+    const limits = resolveRitualBuildLimits(context);
+    if (limits.maxRituals !== null && rituals.length > limits.maxRituals) {
+      conflicts.push({
+        code: 'RITUAL_LIMIT_EXCEEDED',
+        field: 'rituals',
+        message: `Esta ficha pode aprender no máximo ${limits.maxRituals} ritual${limits.maxRituals === 1 ? '' : 's'}`,
+      });
+    }
+    return conflicts;
   }
 
   private ensureName(name: string | undefined): asserts name is string {
@@ -1709,9 +1860,9 @@ export class CharactersService {
 
   private async ensureOwnedImageAsset(
     userId: string,
-    assetId: string | null | undefined,
+    assetId: unknown,
   ): Promise<void> {
-    const trimmedAssetId = assetId?.trim();
+    const trimmedAssetId = this.normalizeImageAssetId(assetId);
     if (!trimmedAssetId) return;
     if (!IMAGE_ASSET_ID_PATTERN.test(trimmedAssetId)) {
       throw new BadRequestException('Choose an image uploaded by this user');
@@ -1747,10 +1898,26 @@ export class CharactersService {
     return age;
   }
 
-  private normalizeImageAssetId(
-    imageAssetId: string | null | undefined,
-  ): string | null {
-    return imageAssetId?.trim() || null;
+  private normalizeImageAssetId(imageAssetId: unknown): string | null {
+    if (imageAssetId === null || imageAssetId === undefined) return null;
+    if (typeof imageAssetId !== 'string') {
+      throw new BadRequestException('imageAssetId must be a string or null');
+    }
+    return imageAssetId.trim() || null;
+  }
+
+  private normalizePrestigePoints(prestigePoints: unknown): number {
+    if (
+      typeof prestigePoints !== 'number' ||
+      !Number.isInteger(prestigePoints) ||
+      prestigePoints < 0 ||
+      prestigePoints > 9999
+    ) {
+      throw new BadRequestException(
+        'prestigePoints must be an integer between 0 and 9999',
+      );
+    }
+    return prestigePoints;
   }
 
   private getAttributes(
@@ -1807,6 +1974,7 @@ export class CharactersService {
       vigor: number;
     },
     tolerateInvalid = false,
+    origin?: string | null,
   ) {
     if (!characterClass)
       return {
@@ -1825,8 +1993,14 @@ export class CharactersService {
         DEFAULT_RULESET_VERSION,
       );
       return tolerateInvalid
-        ? calculateDerivedPreview(catalog, characterClass, nex, attributes)
-        : calculateDerived(catalog, characterClass, nex, attributes);
+        ? calculateDerivedPreview(
+            catalog,
+            characterClass,
+            nex,
+            attributes,
+            origin,
+          )
+        : calculateDerived(catalog, characterClass, nex, attributes, origin);
     } catch (error) {
       if (!tolerateInvalid) throw error;
       return {
@@ -2016,6 +2190,8 @@ export class CharactersService {
       characterClass: row.characterClass ?? null,
       path: row.path ?? null,
       nex: row.nex,
+      prestigePoints: row.prestigePoints ?? 0,
+      patent: computePatent(row.prestigePoints ?? 0, row.origin),
       attributes: {
         agility: row.agility,
         strength: row.strength,
@@ -2198,6 +2374,7 @@ export class CharactersService {
         draft.characterClass ?? '',
         draft.nex,
         attributes,
+        draft.origin,
       );
     } catch {
       /* conflicts provide the actionable reason */
@@ -2219,6 +2396,8 @@ export class CharactersService {
       characterClass: draft.characterClass ?? null,
       path: draft.path ?? null,
       nex: draft.nex,
+      prestigePoints: draft.prestigePoints ?? 0,
+      patent: computePatent(draft.prestigePoints ?? 0, draft.origin),
       attributes,
       imageAssetId: draft.imageAssetId ?? null,
       skills,

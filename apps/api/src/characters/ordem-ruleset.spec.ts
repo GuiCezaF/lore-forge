@@ -5,6 +5,9 @@ import {
   calculateDerivedPreview,
   getAttributeBudget,
   getClassPowerSlotCount,
+  resolveMaxRitualCircleForBuild,
+  resolveRitualBuildLimits,
+  resolveRitualCircle,
   validateBuild,
 } from './ordem-ruleset';
 import type { RulesetCatalog } from '../rules/rules.service';
@@ -109,20 +112,48 @@ const catalog: RulesetCatalog = {
     },
   ],
   skills: allSkills.map((slug) => ({ slug, name: slug })),
-  powers: Array.from({ length: 6 }, (_, index) => ({
-    slug: `power-${index + 1}`,
-    name: `Power ${index + 1}`,
-    minNex: 5,
-    maxRank: 1,
-    requiredClassSlug: null,
-  })),
+  powers: [
+    ...Array.from({ length: 6 }, (_, index) => ({
+      slug: `power-${index + 1}`,
+      name: `Power ${index + 1}`,
+      minNex: 5,
+      maxRank: 1,
+      requiredClassSlug: null,
+      data: null,
+    })),
+    {
+      slug: 'aprender-ritual',
+      name: 'Aprender Ritual',
+      minNex: 5,
+      maxRank: 5,
+      requiredClassSlug: null,
+      data: null,
+    },
+  ],
   rituals: [
     {
       slug: 'ritual',
       name: 'Ritual',
       minNex: 25,
-      maxRank: 2,
-      requiredClassSlug: 'ocultista',
+      maxRank: 4,
+      requiredClassSlug: null,
+      data: null,
+    },
+    {
+      slug: 'ritual-circle-3',
+      name: 'Ritual 3',
+      minNex: 55,
+      maxRank: 4,
+      requiredClassSlug: null,
+      data: null,
+    },
+    {
+      slug: 'ritual-circle-4',
+      name: 'Ritual 4',
+      minNex: 85,
+      maxRank: 4,
+      requiredClassSlug: null,
+      data: null,
     },
   ],
 };
@@ -612,5 +643,156 @@ describe('Ordem Paranormal 1.3 rules', () => {
         expect.objectContaining({ code: 'POWER_SLOT_COUNT_MISMATCH' }),
       ]),
     );
+  });
+
+  it('computes the ocultista ritual circle at NEX 5, 25, 55, and 85', () => {
+    expect(
+      resolveMaxRitualCircleForBuild({ characterClass: 'ocultista', nex: 5 }),
+    ).toBe(1);
+    expect(
+      resolveMaxRitualCircleForBuild({ characterClass: 'ocultista', nex: 25 }),
+    ).toBe(2);
+    expect(
+      resolveMaxRitualCircleForBuild({ characterClass: 'ocultista', nex: 55 }),
+    ).toBe(3);
+    expect(
+      resolveMaxRitualCircleForBuild({ characterClass: 'ocultista', nex: 85 }),
+    ).toBe(4);
+  });
+
+  it('unlocks non-occultist aprender-ritual circles and ritual caps separately', () => {
+    const aprender = (rank = 5) => [
+      { category: 'power' as const, name: 'aprender-ritual', rank },
+    ];
+    expect(
+      resolveRitualBuildLimits({
+        characterClass: 'combatente',
+        nex: 5,
+        intellect: 3,
+        selections: aprender(),
+      }),
+    ).toEqual({ maxCircle: 1, maxRituals: 3 });
+    expect(
+      resolveRitualBuildLimits({
+        characterClass: 'combatente',
+        nex: 45,
+        intellect: 3,
+        selections: aprender(1),
+      }),
+    ).toEqual({ maxCircle: 2, maxRituals: 1 });
+    expect(
+      resolveRitualBuildLimits({
+        characterClass: 'especialista',
+        nex: 45,
+        intellect: 3,
+        selections: aprender(),
+      }),
+    ).toEqual({ maxCircle: 2, maxRituals: 3 });
+    expect(
+      resolveRitualBuildLimits({
+        characterClass: 'combatente',
+        nex: 75,
+        intellect: 1,
+        selections: aprender(),
+      }),
+    ).toEqual({ maxCircle: 3, maxRituals: 1 });
+    expect(
+      resolveRitualBuildLimits({
+        characterClass: 'combatente',
+        nex: 45,
+        intellect: 3,
+        selections: aprender(2),
+      }),
+    ).toEqual({ maxCircle: 2, maxRituals: 2 });
+    expect(
+      resolveRitualBuildLimits({
+        characterClass: 'especialista',
+        nex: 75,
+        intellect: 3,
+        selections: [],
+      }),
+    ).toEqual({ maxCircle: 0, maxRituals: 0 });
+    expect(
+      resolveRitualBuildLimits({ characterClass: 'ocultista', nex: 25 }),
+    ).toEqual({ maxCircle: 2, maxRituals: null });
+  });
+
+  it('resolves ritual circle from option data or minNex fallback', () => {
+    expect(resolveRitualCircle({ minNex: 5, data: { circle: 4 } })).toBe(4);
+    expect(resolveRitualCircle({ minNex: 85, data: { circle: 2 } })).toBe(2);
+    expect(resolveRitualCircle({ minNex: 85, data: { circle: 9 } })).toBe(4);
+    expect(resolveRitualCircle({ minNex: 5, data: null })).toBe(1);
+    expect(resolveRitualCircle({ minNex: 25 })).toBe(2);
+    expect(resolveRitualCircle({ minNex: 55 })).toBe(3);
+    expect(resolveRitualCircle({ minNex: 85 })).toBe(4);
+  });
+
+  it.each([
+    { nex: 25, ritual: 'ritual', circle: 2 },
+    { nex: 55, ritual: 'ritual-circle-3', circle: 3 },
+    { nex: 85, ritual: 'ritual-circle-4', circle: 4 },
+  ])(
+    'rejects a non-occultist rank 1 ritual of circle $circle at NEX $nex%',
+    ({ nex, ritual }) => {
+      const input = valid('combatente');
+      input.nex = nex;
+      input.attributes = {
+        ...input.attributes,
+        vigor: 1 + (getAttributeBudget(catalog, nex) - 10),
+      };
+      input.selections = [
+        ...buildClassPowerSelections(nex).map((selection, index) =>
+          index === 0
+            ? { ...selection, name: 'aprender-ritual', rank: 1 }
+            : selection,
+        ),
+        { category: 'ritual' as const, name: ritual, rank: 1 },
+      ];
+      expect(() => validateBuild(catalog, input)).toThrow(/círculo máximo/);
+      expect(analyzeBuild(catalog, input)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            code: 'INVALID_SELECTION_RANK',
+            optionId: ritual,
+          }),
+        ]),
+      );
+    },
+  );
+
+  it('grants cultista-arrependido an extra power slot and halves base Sanity', () => {
+    expect(getClassPowerSlotCount(catalog, 5)).toBe(0);
+    expect(getClassPowerSlotCount(catalog, 5, 'cultista-arrependido')).toBe(1);
+    expect(getClassPowerSlotCount(catalog, 30)).toBe(2);
+    expect(getClassPowerSlotCount(catalog, 30, 'cultista-arrependido')).toBe(3);
+
+    const baseAttributes = {
+      agility: 1,
+      strength: 1,
+      intellect: 1,
+      presence: 2,
+      vigor: 1,
+    };
+    expect(
+      calculateDerived(catalog, 'combatente', 5, baseAttributes).maxSan,
+    ).toBe(14);
+    expect(
+      calculateDerived(
+        catalog,
+        'combatente',
+        5,
+        baseAttributes,
+        'cultista-arrependido',
+      ).maxSan,
+    ).toBe(8);
+    expect(
+      calculateDerived(
+        catalog,
+        'combatente',
+        10,
+        baseAttributes,
+        'cultista-arrependido',
+      ).maxSan,
+    ).toBe(13);
   });
 });

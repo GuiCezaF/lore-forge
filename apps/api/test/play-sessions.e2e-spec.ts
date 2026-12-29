@@ -1967,7 +1967,7 @@ describe('Play Sessions and Dice API (e2e)', () => {
       players[0].user.id,
       players[0].pcId,
       'cicatrizacao',
-      { rank: 2 },
+      { rank: 1 },
     );
     const ritualGmUpdate = await ritualGmPromise;
     const ritualPlayerUpdate = await ritualPlayerPromise;
@@ -1980,7 +1980,7 @@ describe('Play Sessions and Dice API (e2e)', () => {
       expect.arrayContaining([
         expect.objectContaining({
           slug: 'cicatrizacao',
-          rank: 2,
+          rank: 1,
         }),
       ]),
     );

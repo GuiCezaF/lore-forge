@@ -836,6 +836,184 @@ describe('CharactersService creation, campaign GM edit, and copies', () => {
     expect(db.update).not.toHaveBeenCalled();
   });
 
+  it('rejects non-string imageAssetId with BadRequestException instead of TypeError', async () => {
+    const { service, db } = createNpcDraftUpdateService();
+
+    await expect(
+      service.saveDraft(userId, charId, {
+        imageAssetId: 123 as never,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.updateCharacter(userId, charId, {
+        name: 'NPC Rascunho',
+        imageAssetId: { invalid: true } as never,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.createDraft(userId, {
+        name: 'Bianca',
+        imageAssetId: ['not-an-image'] as never,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(db.update).not.toHaveBeenCalled();
+  });
+
+  it('validates and returns prestigePoints plus computed patent on create and update', async () => {
+    const emptyCatalog = {
+      nex: { min: 5, max: 99, step: 5 },
+      origins: [],
+      classes: [],
+      skills: [],
+      powers: [],
+      rituals: [],
+    };
+    const rulesService = {
+      getCatalog: jest.fn().mockResolvedValue(emptyCatalog),
+    };
+    const insertValues = jest.fn().mockImplementation((values) => ({
+      returning: jest.fn().mockResolvedValue([
+        {
+          id: charId,
+          ownerUserId: userId,
+          campaignId: null,
+          sourceCharacterId: null,
+          kind: 'pc',
+          npcMode: null,
+          statusChangedAt: '2026-01-01T00:00:00.000Z',
+          archiveReason: null,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          deletedAt: null,
+          ...values,
+        },
+      ]),
+    }));
+    const createDb = {
+      insert: jest.fn().mockReturnValue({ values: insertValues }),
+    };
+    const createService = new CharactersService(
+      createDb as never,
+      {} as never,
+      rulesService as never,
+      {} as never,
+    );
+
+    const created = await createService.createDraft(userId, {
+      name: 'Bianca',
+      prestigePoints: 50,
+    });
+    expect(createDb.insert).toHaveBeenCalled();
+    expect(insertValues).toHaveBeenCalledWith(
+      expect.objectContaining({ prestigePoints: 50 }),
+    );
+    expect(created.prestigePoints).toBe(50);
+    expect(created.patent).toMatchObject({
+      slug: 'agente-especial',
+      creditLimit: 'medium',
+      limitsByCategory: { 1: 3, 2: 2, 3: 1, 4: 0 },
+    });
+
+    const defaultCreated = await createService.createDraft(userId, {
+      name: 'Sem prestígio',
+    });
+    expect(defaultCreated.prestigePoints).toBe(0);
+    expect(defaultCreated.patent.slug).toBe('recruta');
+
+    for (const invalid of [-1, 10000, 1.5, '20', null]) {
+      await expect(
+        createService.createDraft(userId, {
+          name: 'Inválida',
+          prestigePoints: invalid as never,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    }
+
+    const currentCharacter = {
+      id: charId,
+      ownerUserId: userId,
+      campaignId: null,
+      sourceCharacterId: null,
+      kind: 'pc',
+      status: 'draft',
+      npcMode: null,
+      rulesetVersion: 'op-rpg-1.3',
+      name: 'Bianca',
+      concept: null,
+      gender: null,
+      age: null,
+      appearance: null,
+      personality: null,
+      history: null,
+      objective: null,
+      playerNotes: null,
+      origin: 'magnata',
+      characterClass: null,
+      path: null,
+      nex: 5,
+      prestigePoints: 50,
+      agility: 1,
+      strength: 1,
+      intellect: 1,
+      presence: 1,
+      vigor: 1,
+      maxHp: null,
+      maxSan: null,
+      maxEp: null,
+      epLimit: null,
+      defense: null,
+      dodge: null,
+      block: null,
+      movement: null,
+      carryCapacity: null,
+      imageAssetId: null,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      deletedAt: null,
+    };
+    const updateSet = jest.fn().mockImplementation((values) => ({
+      where: jest.fn().mockReturnValue({
+        returning: jest
+          .fn()
+          .mockResolvedValue([{ ...currentCharacter, ...values }]),
+      }),
+    }));
+    const updateDb = {
+      select: jest.fn(() => ({
+        from: jest.fn(() => ({
+          where: jest.fn().mockResolvedValue([currentCharacter]),
+        })),
+      })),
+      update: jest.fn().mockReturnValue({ set: updateSet }),
+    };
+    const updateService = new CharactersService(
+      updateDb as never,
+      {} as never,
+      rulesService as never,
+      {} as never,
+    );
+
+    const updated = await updateService.updateCharacter(userId, charId, {
+      name: 'Bianca',
+      prestigePoints: 100,
+    });
+    expect(updateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ prestigePoints: 100 }),
+    );
+    expect(updated.prestigePoints).toBe(100);
+    expect(updated.patent).toMatchObject({
+      slug: 'oficial-de-operacoes',
+      creditLimit: 'unlimited',
+    });
+
+    await expect(
+      updateService.updateCharacter(userId, charId, {
+        name: 'Bianca',
+        prestigePoints: 10000,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('masks and preserves playerNotes when a campaign GM opens or saves an edit draft', async () => {
     const campaignPc = {
       id: charId,
@@ -1007,7 +1185,11 @@ describe('CharactersService creation, campaign GM edit, and copies', () => {
           onConflictDoUpdate: jest.fn().mockResolvedValue(undefined),
         }),
       }),
+      transaction: jest.fn(),
     };
+    db.transaction.mockImplementation((callback: (tx: typeof db) => unknown) =>
+      callback(db),
+    );
     const campaignsService = {
       getCampaign: jest.fn().mockResolvedValue({
         ownerUserId: gmUserId,
@@ -1156,7 +1338,11 @@ describe('CharactersService creation, campaign GM edit, and copies', () => {
           ),
         })),
       })),
+      transaction: jest.fn(),
     };
+    db.transaction.mockImplementation((callback: (tx: typeof db) => unknown) =>
+      callback(db),
+    );
     const campaignsService = {
       getCampaign: jest.fn().mockResolvedValue({
         ownerUserId: campaignOwnerUserId,

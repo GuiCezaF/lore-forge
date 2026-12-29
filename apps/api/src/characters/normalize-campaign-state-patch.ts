@@ -7,6 +7,7 @@ interface CampaignStatePatch {
   conditions?: string;
   temporaryEffects?: string;
   gmNotes?: string | null;
+  prestigePoints?: number;
 }
 
 const campaignResourceKeys: CampaignResourceKey[] = [
@@ -26,6 +27,9 @@ export function normalizeCampaignStatePatch(
       : {}),
     ...(patch.gmNotes !== undefined
       ? { gmNotes: patch.gmNotes === '' ? null : patch.gmNotes }
+      : {}),
+    ...(patch.prestigePoints !== undefined
+      ? { prestigePoints: patch.prestigePoints }
       : {}),
   };
   for (const key of campaignResourceKeys) {
