@@ -39,8 +39,9 @@ export default async function TermsPage() {
               <p>
                 O <strong className="text-paper">LoreForge</strong> é uma mesa
                 virtual (VTT) não oficial voltada para partidas privadas entre
-                amigos de <strong className="text-paper">Ordem Paranormal RPG</strong>.
-                O acesso às áreas autenticadas é feito exclusivamente via Google
+                amigos de{" "}
+                <strong className="text-paper">Ordem Paranormal RPG</strong>. O
+                acesso às áreas autenticadas é feito exclusivamente via Google
                 OAuth e pode ser restringido pela lista de e-mails autorizados
                 configurada pelo administrador da instância.
               </p>

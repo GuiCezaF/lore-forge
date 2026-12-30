@@ -126,7 +126,9 @@ describe("LandingHero", () => {
     );
 
     expect(
-      screen.getByRole("link", { name: /termos de uso e política de cookies/i }),
+      screen.getByRole("link", {
+        name: /termos de uso e política de cookies/i,
+      }),
     ).toHaveAttribute("href", "/termos");
   });
 });
