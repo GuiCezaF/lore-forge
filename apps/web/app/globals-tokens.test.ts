@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -136,6 +136,35 @@ describe("Tabloid pressroom design tokens", () => {
     expect(layoutModule.viewport).toEqual(
       expect.objectContaining({ colorScheme: "dark" }),
     );
+  });
+
+  it("declares animated GIF favicon and static fallbacks in RootLayout metadata", async () => {
+    const layoutModule = await import("./layout");
+    const metadata = await layoutModule.generateMetadata();
+
+    expect(metadata.icons).toEqual({
+      icon: [
+        { url: "/favicon.gif", type: "image/gif" },
+        { url: "/favicon.ico", sizes: "any" },
+      ],
+      shortcut: "/favicon.gif",
+      apple: "/apple-touch-icon.png",
+    });
+
+    const gifPath = path.join(WEB_ROOT, "public", "favicon.gif");
+    const icoPath = path.join(WEB_ROOT, "public", "favicon.ico");
+    const applePath = path.join(WEB_ROOT, "public", "apple-touch-icon.png");
+
+    expect(existsSync(path.join(WEB_ROOT, "app", "favicon.ico"))).toBe(false);
+    expect(existsSync(gifPath)).toBe(true);
+    expect(existsSync(icoPath)).toBe(true);
+    expect(existsSync(applePath)).toBe(true);
+
+    const gifHeader = readFileSync(gifPath).subarray(0, 6).toString("ascii");
+    expect(gifHeader).toBe("GIF89a");
+
+    const pngSig = readFileSync(applePath).subarray(0, 4);
+    expect(pngSig.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))).toBe(true);
   });
 
   it("uses zero-network local font stacks", () => {
