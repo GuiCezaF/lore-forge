@@ -17,6 +17,14 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: t("title"),
     description: t("description"),
+    icons: {
+      icon: [
+        { url: "/favicon.gif", type: "image/gif" },
+        { url: "/favicon.ico", sizes: "any" },
+      ],
+      shortcut: "/favicon.gif",
+      apple: "/apple-touch-icon.png",
+    },
   };
 }
 
