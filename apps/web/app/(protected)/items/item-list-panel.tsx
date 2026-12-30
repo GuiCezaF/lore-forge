@@ -31,6 +31,7 @@ type ItemListPanelProps = {
   onScopeChange: (value: ItemScopeFilter) => void;
   onTypeChange: (value: ItemTypeFilter) => void;
   onSearchChange: (value: string) => void;
+  onClearFilters: () => void;
   onSelect: (item: Item) => void;
   onCreateNew: () => void;
 };
@@ -52,6 +53,7 @@ export function ItemListPanel({
   onScopeChange,
   onTypeChange,
   onSearchChange,
+  onClearFilters,
   onSelect,
   onCreateNew,
 }: ItemListPanelProps) {
@@ -136,9 +138,16 @@ export function ItemListPanel({
       </div>
 
       {items.length === 0 ? (
-        <p className="rounded-sm border border-dashed border-rule p-4 text-xs text-muted">
-          Nenhum equipamento encontrado para o filtro selecionado.
-        </p>
+        <div className="space-y-3 rounded-sm border border-dashed border-rule p-4 text-xs text-muted">
+          <p>Nenhum item corresponde aos filtros.</p>
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="dossier-paper__nav-btn min-h-11 px-3 text-xs uppercase tracking-[0.08em]"
+          >
+            Limpar filtros
+          </button>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {items.map((item) => {

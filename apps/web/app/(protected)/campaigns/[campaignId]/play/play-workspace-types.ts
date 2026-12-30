@@ -1,5 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { ClueStyle } from "@/app/components/clues/clue-types";
+import type { PatentLimitsSummary } from "@/lib/ordem-patents";
+import type { RitualOptionData } from "@/lib/rule-option-data";
 import type {
   CampaignRitual,
   ClueAlertEvent,
@@ -95,6 +97,7 @@ export type PlayInventoryItem = {
   spacePerUnit: number;
   totalSpace: number;
   isEquipped: boolean;
+  category: number;
   visibleNotes: string | null;
   gmNotes?: string | null;
 };
@@ -115,6 +118,7 @@ export type PlayInventory = {
     excess: number;
     isOverloaded: boolean;
   };
+  patent: PatentLimitsSummary;
   items: PlayInventoryItem[];
   clues: PlayInventoryClue[];
 };
@@ -127,6 +131,7 @@ export type PlayRulesCatalog = {
     minNex: number;
     maxRank: number;
     requiredClassSlug: string | null;
+    data?: RitualOptionData | null;
   }>;
 };
 
@@ -275,6 +280,7 @@ export type PlayStatePatch = Partial<
     | "conditions"
     | "temporaryEffects"
     | "gmNotes"
+    | "prestigePoints"
   >
 >;
 
@@ -423,3 +429,5 @@ export type {
   PlaySessionSummary,
   PlayState,
 };
+
+export type { RitualOptionData };

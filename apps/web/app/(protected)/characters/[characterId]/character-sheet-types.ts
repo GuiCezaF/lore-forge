@@ -1,3 +1,12 @@
+import type { Patent } from "@/lib/ordem-patents";
+import type {
+  PowerOptionData,
+  RitualOptionData,
+  RuleOptionElement,
+} from "@/lib/rule-option-data";
+
+export type { PowerOptionData, RitualOptionData, RuleOptionElement };
+
 export const attributeKeys = [
   "agility",
   "strength",
@@ -67,6 +76,8 @@ export type Character = {
   campaignId: string | null;
   campaignName: string | null;
   nex: number;
+  prestigePoints: number;
+  patent: Patent;
   origin: string | null;
   characterClass: string | null;
   path: string | null;
@@ -124,6 +135,8 @@ export type PlayState = {
   conditions: string;
   temporaryEffects: string;
   gmNotes: string | null;
+  prestigePoints: number;
+  patent: Patent;
   updatedAt: string;
   rituals: Array<{ slug: string; name: string; rank: number; maxRank: number }>;
 };
@@ -137,13 +150,19 @@ export type RulesCatalog = {
     paths: Array<{ slug: string; name: string }>;
   }>;
   skills: Array<{ slug: string; name: string }>;
-  powers: Array<{ slug: string; name: string; maxRank: number }>;
+  powers: Array<{
+    slug: string;
+    name: string;
+    maxRank: number;
+    data?: PowerOptionData | null;
+  }>;
   rituals: Array<{
     slug: string;
     name: string;
     minNex: number;
     maxRank: number;
     requiredClassSlug: string | null;
+    data?: RitualOptionData | null;
   }>;
 };
 
@@ -164,6 +183,7 @@ export function getDraftPayload(draft: EditDraft) {
     characterClass: draft.characterClass,
     path: draft.path,
     nex: draft.nex,
+    prestigePoints: draft.prestigePoints,
     ...draft.attributes,
     imageAssetId: draft.imageAssetId,
     skills: draft.skills,

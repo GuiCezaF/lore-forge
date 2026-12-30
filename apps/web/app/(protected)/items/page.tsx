@@ -18,6 +18,7 @@ import {
   type EditableItemScope,
   type ItemWritePayload,
   createEmptyItemForm,
+  getEquipmentTypeLabel,
   itemToFormValues,
   normalizeItemEquipmentData,
 } from "./item-form";
@@ -123,7 +124,10 @@ export default function ItemsPage() {
         if (!query) return true;
         return (
           item.name.toLowerCase().includes(query) ||
-          data.equipmentType.toLowerCase().includes(query)
+          data.equipmentType.toLowerCase().includes(query) ||
+          getEquipmentTypeLabel(data.equipmentType)
+            .toLowerCase()
+            .includes(query)
         );
       })
       .sort((left, right) => left.name.localeCompare(right.name, "pt-BR"));
@@ -273,6 +277,11 @@ export default function ItemsPage() {
             onScopeChange={setScopeFilter}
             onTypeChange={setTypeFilter}
             onSearchChange={setSearchQuery}
+            onClearFilters={() => {
+              setScopeFilter("all");
+              setTypeFilter("all");
+              setSearchQuery("");
+            }}
             onSelect={(item) => {
               setIsReadingEditable(false);
               setWorkspaceMode({ kind: "selected", itemId: item.id });

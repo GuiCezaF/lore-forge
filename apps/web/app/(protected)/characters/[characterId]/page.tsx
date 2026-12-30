@@ -514,8 +514,6 @@ export default function CharacterDetailPage() {
                     <RitualPanel
                       state={playState}
                       rules={rules}
-                      characterClass={character.characterClass}
-                      nex={character.nex}
                       canManage={
                         character.permissions.canManageRituals && !isArchived
                       }
@@ -530,6 +528,7 @@ export default function CharacterDetailPage() {
                     <CampaignInventoryPanel
                       characterId={id}
                       inventory={inventory}
+                      patent={character.patent}
                       canManage={character.permissions.canManageInventory}
                       canEditGmNotes={Boolean(
                         character.permissions.isCampaignGm,

@@ -636,6 +636,8 @@
       "imageAssetId": "ID do recurso de imagem (opcional)",
       "vd": "VD",
       "element": "Elemento",
+      "secondaryElements": "Elementos secundários",
+      "secondaryElementsHint": "Selecione elementos adicionais. O elemento principal é excluído automaticamente.",
       "creatureType": "Tipo de criatura",
       "size": "Tamanho",
       "defense": "Defesa",

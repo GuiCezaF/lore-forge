@@ -36,6 +36,7 @@ export function PlaySheetModal({
   onUpdateState,
   onPutRitual,
   onDeleteRitual,
+  onUpdateInventoryCategory,
   onOpenClue,
   onPublishClue,
   onDeliverClue,
@@ -64,6 +65,11 @@ export function PlaySheetModal({
     rank: number,
   ) => Promise<void>;
   onDeleteRitual: (characterId: string, slug: string) => Promise<void>;
+  onUpdateInventoryCategory: (
+    characterId: string,
+    itemId: string,
+    category: number,
+  ) => Promise<void>;
   onOpenClue: (input: {
     source: "inventory";
     characterId: string;
@@ -180,6 +186,7 @@ export function PlaySheetModal({
                   onUpdateState={onUpdateState}
                   onPutRitual={onPutRitual}
                   onDeleteRitual={onDeleteRitual}
+                  onUpdateInventoryCategory={onUpdateInventoryCategory}
                   onOpenClue={onOpenClue}
                   onPublishClue={onPublishClue}
                   onDeliverClue={onDeliverClue}

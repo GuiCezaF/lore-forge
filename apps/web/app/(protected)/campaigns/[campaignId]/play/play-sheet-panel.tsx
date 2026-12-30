@@ -11,8 +11,14 @@ import {
   textareaClassName,
 } from "@/app/components/app-ui";
 import { DiceIcon } from "@/app/components/dice-icon";
+import { RitualDossierList } from "@/app/components/ritual-dossier-list";
+import {
+  computePatentPreview,
+  summarizePatentInventoryLimits,
+} from "@/lib/ordem-patents";
 import type { PlaySessionSummary, PlayState } from "@/lib/play-session-socket";
 import { PlayGmNotesEditor } from "./play-gm-notes-editor";
+import { PlaySheetInventorySection } from "./play-sheet-inventory-section";
 import {
   formatSigned,
   getResourceStatus,
@@ -184,6 +190,88 @@ function ResourceControl({
   );
 }
 
+const PRESTIGE_POINTS_MAX = 9999;
+
+function clampPrestigePoints(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(PRESTIGE_POINTS_MAX, Math.max(0, Math.trunc(value)));
+}
+
+function PrestigeAdjuster({
+  characterId,
+  prestigePoints,
+  patentName,
+  onUpdateState,
+}: {
+  characterId: string;
+  prestigePoints: number;
+  patentName: string | null;
+  onUpdateState: (characterId: string, patch: PlayStatePatch) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(clampPrestigePoints(prestigePoints));
+
+  function applyPrestigePoints(value: number) {
+    const next = clampPrestigePoints(value);
+    setDraft(next);
+    void onUpdateState(characterId, { prestigePoints: next });
+  }
+
+  return (
+    <section
+      aria-label="Ajuste rápido de PP"
+      className="space-y-2 border-t border-rule/70 pt-3"
+    >
+      <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
+        Patente &amp; Prestígio · Mestre
+      </h4>
+      <p className="text-xs text-muted">
+        {patentName ?? "Patente"} ·{" "}
+        <span className="font-mono font-bold text-hazard">
+          {clampPrestigePoints(prestigePoints)} PP
+        </span>
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+          aria-label="Diminuir PP"
+          onClick={() => applyPrestigePoints(draft - 1)}
+        >
+          −
+        </button>
+        <input
+          type="number"
+          aria-label="Pontos de Prestígio (PP)"
+          className={`${inputClassName} dossier-stepper-input w-24 py-1.5 text-center`}
+          min={0}
+          max={PRESTIGE_POINTS_MAX}
+          step={1}
+          value={draft}
+          onChange={(event) =>
+            setDraft(clampPrestigePoints(Number(event.target.value)))
+          }
+        />
+        <button
+          type="button"
+          className={`${secondaryButtonClassName} min-h-11 min-w-9 px-2`}
+          aria-label="Aumentar PP"
+          onClick={() => applyPrestigePoints(draft + 1)}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className={secondaryButtonClassName}
+          aria-label="Salvar pontos de prestígio"
+          onClick={() => applyPrestigePoints(draft)}
+        >
+          Salvar PP
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function EffectsEditor({
   characterId,
   conditions,
@@ -260,6 +348,7 @@ export function PlaySheetPanel({
   onUpdateState,
   onPutRitual,
   onDeleteRitual,
+  onUpdateInventoryCategory,
   onOpenClue,
   onPublishClue,
   onDeliverClue,
@@ -286,6 +375,11 @@ export function PlaySheetPanel({
     rank: number,
   ) => Promise<void>;
   onDeleteRitual: (characterId: string, slug: string) => Promise<void>;
+  onUpdateInventoryCategory: (
+    characterId: string,
+    itemId: string,
+    category: number,
+  ) => Promise<void>;
   onOpenClue: (input: {
     source: "inventory";
     characterId: string;
@@ -303,26 +397,36 @@ export function PlaySheetPanel({
   const canRoll = session?.status === "active";
   const canEditState = character?.permissions?.canEditPlayState ?? false;
   const canManageRituals = character?.permissions?.canManageRituals ?? false;
+  const canManageInventory =
+    character?.permissions?.canManageInventory ?? false;
 
   const [bonusDice, setBonusDice] = useState(0);
   const [penaltyDice, setPenaltyDice] = useState(0);
   const [flatModifier, setFlatModifier] = useState(0);
-  const [selectedRitual, setSelectedRitual] = useState<{
-    characterId: string;
-    slug: string;
-  } | null>(null);
   const [deliverClueId, setDeliverClueId] = useState("");
   const [deliverCharacterId, setDeliverCharacterId] = useState("");
 
-  const selectedRitualSlug =
-    selectedRitual?.characterId === selectedCharacterId
-      ? selectedRitual.slug
-      : "";
-
-  const availableRituals = (rules?.rituals ?? []).filter(
-    (ritual) =>
-      !(playState?.rituals ?? []).some((known) => known.slug === ritual.slug),
+  const knownRitualSlugs = (playState?.rituals ?? []).map(
+    (ritual) => ritual.slug,
   );
+  const patentLimits = playState?.patent ?? computePatentPreview(0, null);
+  const derivedPatentUsage = inventory
+    ? summarizePatentInventoryLimits(
+        patentLimits,
+        inventory.items.map((item) => ({
+          category: item.category ?? 0,
+          quantity: item.quantity,
+        })),
+      )
+    : null;
+  const patentUsage = playState?.patent
+    ? derivedPatentUsage
+    : (inventory?.patent ?? derivedPatentUsage);
+  const isOverPatentLimit = playState?.patent
+    ? (derivedPatentUsage?.isOverPatentLimit ?? false)
+    : (inventory?.patent?.isOverPatentLimit ??
+      derivedPatentUsage?.isOverPatentLimit ??
+      false);
   const deliverableClues = gmClues.filter((clue) => !clue.archivedAt);
   const deliverableCharacters = candidates.filter(
     (candidate) => candidate.kind === "pc",
@@ -693,6 +797,15 @@ export function PlaySheetPanel({
                       onUpdateState={onUpdateState}
                     />
                   ) : null}
+                  {isGm ? (
+                    <PrestigeAdjuster
+                      key={`${character.id}:${playState.prestigePoints ?? 0}`}
+                      characterId={character.id}
+                      prestigePoints={playState.prestigePoints ?? 0}
+                      patentName={playState.patent?.name ?? null}
+                      onUpdateState={onUpdateState}
+                    />
+                  ) : null}
                 </>
               ) : null}
 
@@ -732,159 +845,32 @@ export function PlaySheetPanel({
                       ))}
                     </ul>
                   )}
-                  {canManageRituals && availableRituals.length > 0 ? (
-                    <div className="flex flex-wrap items-end gap-2">
-                      <label className="min-w-0 flex-1 space-y-1 text-[0.7rem] text-muted">
-                        <span>{t("ritualSelect")}</span>
-                        <select
-                          aria-label={t("ritualSelect")}
-                          className={`${selectClassName} py-1.5 text-xs`}
-                          value={selectedRitualSlug}
-                          onChange={(event) =>
-                            setSelectedRitual({
-                              characterId: character.id,
-                              slug: event.target.value,
-                            })
-                          }
-                        >
-                          <option value="">—</option>
-                          {availableRituals.map((ritual) => (
-                            <option key={ritual.slug} value={ritual.slug}>
-                              {ritual.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <button
-                        type="button"
-                        className={secondaryButtonClassName}
-                        disabled={!selectedRitualSlug}
-                        onClick={() => {
-                          if (!selectedRitualSlug) {
-                            return;
-                          }
-                          void onPutRitual(character.id, selectedRitualSlug, 1);
-                          setSelectedRitual({
-                            characterId: character.id,
-                            slug: "",
-                          });
-                        }}
-                      >
-                        {t("ritualAdd")}
-                      </button>
-                    </div>
+                  {rules && rules.rituals.length > 0 ? (
+                    <RitualDossierList
+                      rituals={rules.rituals}
+                      knownSlugs={knownRitualSlugs}
+                      canAdd={canManageRituals}
+                      onAdd={(slug) => onPutRitual(character.id, slug, 1)}
+                    />
                   ) : null}
                 </section>
               ) : null}
 
               {inventory ? (
-                <section className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                      {t("inventoryTitle")}
-                    </h4>
-                    <span className="font-mono text-[0.68rem] text-muted">
-                      {t("inventoryLoad", {
-                        used: inventory.load.used,
-                        capacity: inventory.load.capacity,
-                      })}
-                    </span>
-                  </div>
-                  {inventory.items.length === 0 ? (
-                    <p className="text-xs text-muted">{t("inventoryEmpty")}</p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {inventory.items.map((item) => (
-                        <li
-                          key={item.id}
-                          className="border border-rule/70 bg-ink/60 px-2.5 py-1.5 text-xs"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-paper">
-                              {item.name} ×{item.quantity}
-                            </span>
-                            {item.isEquipped ? (
-                              <StampBadge variant="classified">
-                                {t("equippedLabel")}
-                              </StampBadge>
-                            ) : null}
-                          </div>
-                          {item.visibleNotes ? (
-                            <p className="mt-1 text-muted">
-                              {item.visibleNotes}
-                            </p>
-                          ) : null}
-                          {isGm && item.gmNotes ? (
-                            <p className="mt-1 border-l-2 border-blood pl-2 text-blood">
-                              {t("gmNotes")}: {item.gmNotes}
-                            </p>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  <h4 className="pt-1 font-mono text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted">
-                    {t("cluesTitle")}
-                  </h4>
-                  {inventory.clues.length === 0 ? (
-                    <p className="text-xs text-muted">{t("cluesEmpty")}</p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {inventory.clues.map((clue) => {
-                        const title = clue.title || t("clueNamedFallback");
-                        const isPublished = publishedClueIds.includes(clue.id);
-                        return (
-                          <li
-                            key={clue.id}
-                            className="space-y-2 border border-rule/70 bg-ink/60 px-2.5 py-2 text-xs"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="text-paper">{title}</span>
-                              <span className="font-mono text-[0.65rem] uppercase text-muted">
-                                {clue.kind === "image"
-                                  ? t("clueKindImage")
-                                  : t("clueKindText")}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                className={secondaryButtonClassName}
-                                aria-label={t("clueOpen", { title })}
-                                onClick={() =>
-                                  onOpenClue({
-                                    source: "inventory",
-                                    characterId: character.id,
-                                    clueId: clue.id,
-                                    fallbackTitle: title,
-                                  })
-                                }
-                              >
-                                {t("openClueButton")}
-                              </button>
-                              {isPublished ? (
-                                <span className="inline-flex items-center text-[0.7rem] text-muted">
-                                  {t("publishedClue")}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className={secondaryButtonClassName}
-                                  onClick={() => {
-                                    void onPublishClue(clue.id);
-                                  }}
-                                >
-                                  {t("publishClue")}
-                                </button>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </section>
+                <PlaySheetInventorySection
+                  characterId={character.id}
+                  inventory={inventory}
+                  patentName={playState?.patent?.name ?? null}
+                  patentLimits={patentLimits}
+                  patentUsage={patentUsage}
+                  isOverPatentLimit={isOverPatentLimit}
+                  isGm={isGm}
+                  canManageInventory={canManageInventory}
+                  publishedClueIds={publishedClueIds}
+                  onUpdateInventoryCategory={onUpdateInventoryCategory}
+                  onOpenClue={onOpenClue}
+                  onPublishClue={onPublishClue}
+                />
               ) : null}
 
               {isGm ? (

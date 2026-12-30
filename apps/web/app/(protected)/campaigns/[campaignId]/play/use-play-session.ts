@@ -107,6 +107,7 @@ export function usePlaySession(campaignId: string) {
   });
   const [hasUnreadBoardUpdates, setHasUnreadBoardUpdates] = useState(false);
   const [playStates, setPlayStates] = useState<Record<string, PlayState>>({});
+  const lastPrestigeByCharacterRef = useRef<Record<string, number>>({});
   const [inventories, setInventories] = useState<Record<string, PlayInventory>>(
     {},
   );
@@ -171,6 +172,9 @@ export function usePlaySession(campaignId: string) {
         return;
       }
       const state = (await response.json()) as PlayState;
+      if (typeof state.prestigePoints === "number") {
+        lastPrestigeByCharacterRef.current[characterId] = state.prestigePoints;
+      }
       setPlayStates((previous) => ({ ...previous, [characterId]: state }));
     },
     [apiUrl],
@@ -339,6 +343,7 @@ export function usePlaySession(campaignId: string) {
       setEncounter(null);
       setClueBoard(EMPTY_CLUE_BOARD_SNAPSHOT);
       setHasUnreadBoardUpdates(false);
+      lastPrestigeByCharacterRef.current = {};
       setPlayStates({});
       setInventories({});
       setCharacters({});
@@ -574,10 +579,23 @@ export function usePlaySession(campaignId: string) {
     };
 
     const handleStateUpdated = (event: CampaignStateUpdatedEvent): void => {
+      const nextPoints = event.state.prestigePoints;
+      const previousPoints =
+        lastPrestigeByCharacterRef.current[event.characterId];
+      if (typeof nextPoints === "number") {
+        lastPrestigeByCharacterRef.current[event.characterId] = nextPoints;
+      }
       setPlayStates((previous) => ({
         ...previous,
         [event.characterId]: event.state,
       }));
+      if (
+        typeof nextPoints === "number" &&
+        previousPoints !== undefined &&
+        nextPoints !== previousPoints
+      ) {
+        void refreshInventory(event.characterId);
+      }
     };
 
     const handleEncounterUpdated = (next: Encounter | null): void => {
@@ -975,12 +993,19 @@ export function usePlaySession(campaignId: string) {
           return;
         }
         const state = (await response.json()) as PlayState;
+        if (typeof state.prestigePoints === "number") {
+          lastPrestigeByCharacterRef.current[characterId] =
+            state.prestigePoints;
+        }
         setPlayStates((previous) => ({ ...previous, [characterId]: state }));
+        if (patch.prestigePoints !== undefined) {
+          void refreshInventory(characterId);
+        }
       } catch {
         setSheetError(t("stateError"));
       }
     },
-    [apiUrl, t],
+    [apiUrl, refreshInventory, t],
   );
 
   const putRitual = useCallback(
@@ -1057,6 +1082,34 @@ export function usePlaySession(campaignId: string) {
       }
     },
     [apiUrl, t],
+  );
+
+  const updateInventoryItemCategory = useCallback(
+    async (
+      characterId: string,
+      itemId: string,
+      category: number,
+    ): Promise<void> => {
+      setSheetError(null);
+      try {
+        const response = await apiFetch(
+          `${apiUrl}/characters/${characterId}/inventory/${itemId}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ category }),
+          },
+        );
+        if (!response.ok) {
+          setSheetError(await readApiMessage(response, t("stateError")));
+          return;
+        }
+        await refreshInventory(characterId);
+      } catch {
+        setSheetError(t("stateError"));
+      }
+    },
+    [apiUrl, refreshInventory, t],
   );
 
   const deliverClue = useCallback(
@@ -1719,6 +1772,7 @@ export function usePlaySession(campaignId: string) {
     updatePlayState,
     putRitual,
     deleteRitual,
+    updateInventoryItemCategory,
     deliverClue,
     publishClue,
     moveClue,

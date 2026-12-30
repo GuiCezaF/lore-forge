@@ -65,6 +65,7 @@ export type MonsterFormValues = {
   imageAssetId: string;
   vd: string;
   element: ParanormalElement;
+  secondaryElements: ParanormalElement[];
   creatureType: string;
   size: CreatureSize;
   defense: string;
@@ -155,6 +156,7 @@ export function createEmptyMonsterForm(
     imageAssetId: "",
     vd: String(defaults.vd),
     element: defaults.element,
+    secondaryElements: defaults.secondaryElements,
     creatureType: defaults.creatureType,
     size: defaults.size,
     defense: String(defaults.defense),
@@ -195,6 +197,7 @@ export function monsterToFormValues(monster: Monster): MonsterFormValues {
     imageAssetId: monster.imageAssetId ?? "",
     vd: String(threat.vd),
     element: threat.element,
+    secondaryElements: threat.secondaryElements,
     creatureType: threat.creatureType,
     size: threat.size,
     defense: String(threat.defense),
@@ -444,13 +447,34 @@ export function validateMonsterForm(
   return errors;
 }
 
+export function toggleSecondaryElement(
+  values: Pick<MonsterFormValues, "element" | "secondaryElements">,
+  element: ParanormalElement,
+): ParanormalElement[] {
+  if (element === values.element) {
+    return values.secondaryElements;
+  }
+  return values.secondaryElements.includes(element)
+    ? values.secondaryElements.filter((entry) => entry !== element)
+    : [...values.secondaryElements, element];
+}
+
 export function buildMonsterPayload(
   values: MonsterFormValues,
   options: { isEdit?: boolean } = {},
 ): MonsterWritePayload {
+  const secondaryElements: ParanormalElement[] = [];
+  for (const element of values.secondaryElements) {
+    if (element === values.element) continue;
+    if (!secondaryElements.includes(element)) {
+      secondaryElements.push(element);
+    }
+  }
+
   const threatData: MonsterThreatData = {
     vd: Number(values.vd.trim()),
     element: values.element,
+    secondaryElements,
     creatureType: values.creatureType.trim(),
     size: values.size,
     defense: Number(values.defense.trim()),

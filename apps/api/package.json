@@ -15,6 +15,7 @@
     "db:migrate": "pnpm exec drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "db:seed:demo": "ts-node src/database/seed-demo.ts",
+    "db:seed:book": "ts-node src/database/seed-book.ts",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",

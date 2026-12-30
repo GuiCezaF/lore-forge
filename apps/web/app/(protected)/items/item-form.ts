@@ -4,6 +4,7 @@ import type {
   ItemEffectEntry,
   ItemEquipmentData,
   ItemEquipmentType,
+  ItemModificationStats,
   ParanormalElement,
 } from "@/app/types/entities";
 
@@ -19,6 +20,8 @@ export const ITEM_EQUIPMENT_TYPE_OPTIONS: readonly {
   { value: "paranormal", label: "Paranormal" },
   { value: "ammunition", label: "Munição" },
   { value: "accessory", label: "Acessório" },
+  { value: "modification", label: "Modificação" },
+  { value: "curse", label: "Maldição" },
 ];
 
 export const ITEM_CATEGORY_OPTIONS: readonly {
@@ -45,6 +48,18 @@ export const ITEM_ELEMENT_OPTIONS: readonly {
 ];
 
 export const ITEM_MAX_EFFECTS = 12;
+export const ITEM_MAX_WEAPON_PROPERTIES = 8;
+export const ITEM_MAX_MODIFICATION_TARGETS = 12;
+export const ITEM_MAX_MODIFICATION_PREREQUISITES = 12;
+
+export const ITEM_FIELD_LIMITS = {
+  diceFormulaMaxLength: 60,
+  weaponPropertyMaxLength: 40,
+  modificationTargetTypeMaxLength: 80,
+  modificationPrerequisiteMaxLength: 120,
+  modificationCategoryDeltaMin: -4,
+  modificationCategoryDeltaMax: 4,
+} as const;
 
 export type ItemFormValues = {
   scope: EditableItemScope;
@@ -61,6 +76,8 @@ export type ItemFormValues = {
   weaponDamageType: string;
   weaponCriticalThreshold: string;
   weaponCriticalMultiplier: string;
+  weaponSecondaryDamageFormula: string;
+  weaponProperties: string;
   protectionDefenseBonus: string;
   protectionPenalty: string;
   protectionNotes: string;
@@ -68,6 +85,10 @@ export type ItemFormValues = {
   paranormalCostPe: string;
   paranormalActivation: string;
   paranormalSideEffect: string;
+  modificationTargetTypes: string;
+  modificationCategoryDelta: string;
+  modificationElement: "" | ParanormalElement;
+  modificationPrerequisites: string;
   effects: ItemEffectEntry[];
   notes: string;
 };
@@ -110,6 +131,31 @@ export function getCategoryLabel(category: ItemCategory): string {
 
 export function getElementLabel(element: ParanormalElement): string {
   return ELEMENT_LABEL.get(element) ?? "Mundano";
+}
+
+export function formatCategoryDelta(delta: number): string {
+  if (delta > 0) return `+${delta}`;
+  return String(delta);
+}
+
+function parseListField(value: string): string[] {
+  return value
+    .split(/[\n,]/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+function normalizeStringList(raw: unknown, maxItems: number): string[] {
+  if (!Array.isArray(raw)) return [];
+  const entries: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry === "string") {
+      const trimmed = entry.trim();
+      if (trimmed.length > 0) entries.push(trimmed);
+    }
+    if (entries.length >= maxItems) break;
+  }
+  return entries;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -187,6 +233,21 @@ export function normalizeItemEquipmentData(raw: unknown): ItemEquipmentData {
       criticalThreshold: asInteger(raw.weapon.criticalThreshold, 20),
       criticalMultiplier: asInteger(raw.weapon.criticalMultiplier, 2),
     };
+
+    const secondaryDamageFormula = asString(
+      raw.weapon.secondaryDamageFormula,
+    ).trim();
+    if (secondaryDamageFormula) {
+      normalized.weapon.secondaryDamageFormula = secondaryDamageFormula;
+    }
+
+    const properties = normalizeStringList(
+      raw.weapon.properties,
+      ITEM_MAX_WEAPON_PROPERTIES,
+    );
+    if (properties.length > 0) {
+      normalized.weapon.properties = properties;
+    }
   }
 
   if (isRecord(raw.protection)) {
@@ -204,6 +265,30 @@ export function normalizeItemEquipmentData(raw: unknown): ItemEquipmentData {
       activation: asString(raw.paranormal.activation),
       sideEffect: asString(raw.paranormal.sideEffect),
     };
+  }
+
+  if (isRecord(raw.modification)) {
+    const modification: ItemModificationStats = {
+      targetTypes: normalizeStringList(
+        raw.modification.targetTypes,
+        ITEM_MAX_MODIFICATION_TARGETS,
+      ),
+      categoryDelta: Math.min(
+        ITEM_FIELD_LIMITS.modificationCategoryDeltaMax,
+        Math.max(
+          ITEM_FIELD_LIMITS.modificationCategoryDeltaMin,
+          asInteger(raw.modification.categoryDelta, 0),
+        ),
+      ),
+      prerequisites: normalizeStringList(
+        raw.modification.prerequisites,
+        ITEM_MAX_MODIFICATION_PREREQUISITES,
+      ),
+    };
+    if (raw.modification.element !== undefined) {
+      modification.element = normalizeElement(raw.modification.element);
+    }
+    normalized.modification = modification;
   }
 
   return normalized;
@@ -227,6 +312,8 @@ export function createEmptyItemForm(
     weaponDamageType: "Balístico",
     weaponCriticalThreshold: "20",
     weaponCriticalMultiplier: "2",
+    weaponSecondaryDamageFormula: "",
+    weaponProperties: "",
     protectionDefenseBonus: "5",
     protectionPenalty: "0",
     protectionNotes: "",
@@ -234,6 +321,10 @@ export function createEmptyItemForm(
     paranormalCostPe: "2",
     paranormalActivation: "Padrão",
     paranormalSideEffect: "",
+    modificationTargetTypes: "",
+    modificationCategoryDelta: "0",
+    modificationElement: "",
+    modificationPrerequisites: "",
     effects: [],
     notes: "",
   };
@@ -263,6 +354,8 @@ export function itemToFormValues(item: Item): ItemFormValues {
     weaponCriticalMultiplier: String(
       data.weapon?.criticalMultiplier ?? base.weaponCriticalMultiplier,
     ),
+    weaponSecondaryDamageFormula: data.weapon?.secondaryDamageFormula ?? "",
+    weaponProperties: (data.weapon?.properties ?? []).join(", "),
     protectionDefenseBonus: String(
       data.protection?.defenseBonus ?? base.protectionDefenseBonus,
     ),
@@ -275,6 +368,12 @@ export function itemToFormValues(item: Item): ItemFormValues {
     paranormalActivation:
       data.paranormal?.activation ?? base.paranormalActivation,
     paranormalSideEffect: data.paranormal?.sideEffect ?? "",
+    modificationTargetTypes: (data.modification?.targetTypes ?? []).join(", "),
+    modificationCategoryDelta: String(data.modification?.categoryDelta ?? 0),
+    modificationElement: data.modification?.element ?? "",
+    modificationPrerequisites: (data.modification?.prerequisites ?? []).join(
+      "\n",
+    ),
     effects: data.effects.map((entry) => ({ ...entry })),
     notes: data.notes,
   };
@@ -361,6 +460,38 @@ export function validateItemForm(
         message: "Informe o tipo de dano.",
       });
     }
+    const secondaryFormula = values.weaponSecondaryDamageFormula.trim();
+    if (
+      secondaryFormula.length > ITEM_FIELD_LIMITS.diceFormulaMaxLength ||
+      (secondaryFormula.length > 0 &&
+        !DICE_FORMULA_PATTERN.test(secondaryFormula))
+    ) {
+      errors.push({
+        fieldId: "item-weapon-secondary-damage",
+        pageIndex: 1,
+        message:
+          "Fórmula de dano versátil inválida (ex.: 1d8, 2d6+2; máx. 60 caracteres).",
+      });
+    }
+    const weaponProperties = parseListField(values.weaponProperties);
+    if (weaponProperties.length > ITEM_MAX_WEAPON_PROPERTIES) {
+      errors.push({
+        fieldId: "item-weapon-properties",
+        pageIndex: 1,
+        message: `Propriedades da arma: máximo de ${ITEM_MAX_WEAPON_PROPERTIES} itens.`,
+      });
+    } else if (
+      weaponProperties.some(
+        (property) =>
+          property.length > ITEM_FIELD_LIMITS.weaponPropertyMaxLength,
+      )
+    ) {
+      errors.push({
+        fieldId: "item-weapon-properties",
+        pageIndex: 1,
+        message: `Cada propriedade deve ter no máximo ${ITEM_FIELD_LIMITS.weaponPropertyMaxLength} caracteres.`,
+      });
+    }
     const threshold = parseIntStrict(values.weaponCriticalThreshold);
     if (threshold === null || threshold < 1 || threshold > 20) {
       errors.push({
@@ -405,6 +536,64 @@ export function validateItemForm(
         fieldId: "item-paranormal-cost",
         pageIndex: 1,
         message: "Custo em PE deve estar entre 0 e 50.",
+      });
+    }
+  }
+
+  if (
+    values.equipmentType === "modification" ||
+    values.equipmentType === "curse"
+  ) {
+    const delta = parseIntStrict(values.modificationCategoryDelta);
+    if (
+      delta === null ||
+      delta < ITEM_FIELD_LIMITS.modificationCategoryDeltaMin ||
+      delta > ITEM_FIELD_LIMITS.modificationCategoryDeltaMax
+    ) {
+      errors.push({
+        fieldId: "item-modification-delta",
+        pageIndex: 1,
+        message: "Delta de categoria deve estar entre -4 e 4.",
+      });
+    }
+
+    const targetTypes = parseListField(values.modificationTargetTypes);
+    if (targetTypes.length > ITEM_MAX_MODIFICATION_TARGETS) {
+      errors.push({
+        fieldId: "item-modification-targets",
+        pageIndex: 1,
+        message: `Tipos-alvo: máximo de ${ITEM_MAX_MODIFICATION_TARGETS} itens.`,
+      });
+    } else if (
+      targetTypes.some(
+        (target) =>
+          target.length > ITEM_FIELD_LIMITS.modificationTargetTypeMaxLength,
+      )
+    ) {
+      errors.push({
+        fieldId: "item-modification-targets",
+        pageIndex: 1,
+        message: `Cada tipo-alvo deve ter no máximo ${ITEM_FIELD_LIMITS.modificationTargetTypeMaxLength} caracteres.`,
+      });
+    }
+
+    const prerequisites = parseListField(values.modificationPrerequisites);
+    if (prerequisites.length > ITEM_MAX_MODIFICATION_PREREQUISITES) {
+      errors.push({
+        fieldId: "item-modification-prerequisites",
+        pageIndex: 1,
+        message: `Pré-requisitos: máximo de ${ITEM_MAX_MODIFICATION_PREREQUISITES} itens.`,
+      });
+    } else if (
+      prerequisites.some(
+        (entry) =>
+          entry.length > ITEM_FIELD_LIMITS.modificationPrerequisiteMaxLength,
+      )
+    ) {
+      errors.push({
+        fieldId: "item-modification-prerequisites",
+        pageIndex: 1,
+        message: `Cada pré-requisito deve ter no máximo ${ITEM_FIELD_LIMITS.modificationPrerequisiteMaxLength} caracteres.`,
       });
     }
   }
@@ -455,6 +644,14 @@ export function buildItemPayload(
       criticalThreshold: Number.parseInt(values.weaponCriticalThreshold, 10),
       criticalMultiplier: Number.parseInt(values.weaponCriticalMultiplier, 10),
     };
+    const secondaryFormula = values.weaponSecondaryDamageFormula.trim();
+    if (secondaryFormula) {
+      data.weapon.secondaryDamageFormula = secondaryFormula;
+    }
+    const properties = parseListField(values.weaponProperties);
+    if (properties.length > 0) {
+      data.weapon.properties = properties;
+    }
   }
 
   if (values.equipmentType === "protection") {
@@ -472,6 +669,24 @@ export function buildItemPayload(
       activation: values.paranormalActivation.trim(),
       sideEffect: values.paranormalSideEffect.trim(),
     };
+  }
+
+  if (
+    values.equipmentType === "modification" ||
+    values.equipmentType === "curse"
+  ) {
+    const modification: ItemModificationStats = {
+      targetTypes: parseListField(values.modificationTargetTypes),
+      categoryDelta: Number.parseInt(
+        values.modificationCategoryDelta.trim(),
+        10,
+      ),
+      prerequisites: parseListField(values.modificationPrerequisites),
+    };
+    if (values.modificationElement) {
+      modification.element = values.modificationElement;
+    }
+    data.modification = modification;
   }
 
   const base: ItemWritePayload = {

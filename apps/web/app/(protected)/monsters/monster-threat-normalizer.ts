@@ -210,6 +210,7 @@ export function createDefaultMonsterThreatData(): MonsterThreatData {
   return {
     vd: L.defaultVd,
     element: "blood",
+    secondaryElements: [],
     creatureType: L.defaultCreatureType,
     size: "medium",
     defense: L.defaultDefense,
@@ -354,9 +355,28 @@ export function normalizeMonsterThreatData(raw: unknown): MonsterThreatData {
       ? raw.fearEnigma.trim().slice(0, L.fearEnigmaMax)
       : null;
 
+  const element = normalizeEnum(
+    raw.element,
+    PARANORMAL_ELEMENTS,
+    defaults.element,
+  );
+  const secondaryElements: ParanormalElement[] = [];
+  if (Array.isArray(raw.secondaryElements)) {
+    for (const entry of raw.secondaryElements) {
+      const match = PARANORMAL_ELEMENTS.find(
+        (candidate) => candidate === entry,
+      );
+      if (!match || match === element) continue;
+      if (!secondaryElements.includes(match)) {
+        secondaryElements.push(match);
+      }
+    }
+  }
+
   return {
     vd: normalizeInt(raw.vd, 0, L.vdMax, defaults.vd),
-    element: normalizeEnum(raw.element, PARANORMAL_ELEMENTS, defaults.element),
+    element,
+    secondaryElements,
     creatureType: normalizeBoundedString(
       raw.creatureType,
       defaults.creatureType,

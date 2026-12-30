@@ -1,17 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import type { useTranslations } from "next-intl";
 import {
   fieldCaptionClassName,
   fieldLabelClassName,
   inputClassName,
-  primaryButtonClassName,
   secondaryButtonClassName,
-  selectClassName,
   surfaceClassName,
   textareaClassName,
 } from "@/app/components/app-ui";
+import { RitualDossierList } from "@/app/components/ritual-dossier-list";
 import {
   LOW_RESOURCE_PERCENTAGE,
   resourceDefinitions,
@@ -175,8 +173,6 @@ export function EffectsPanel({
 export function RitualPanel({
   state,
   rules,
-  characterClass,
-  nex,
   canManage,
   onPut,
   onRemove,
@@ -184,97 +180,67 @@ export function RitualPanel({
 }: {
   state: PlayState;
   rules: RulesCatalog | null;
-  characterClass: string | null;
-  nex: number;
   canManage: boolean;
   onPut: (slug: string, rank: number) => Promise<void>;
   onRemove: (slug: string) => Promise<void>;
   t: ReturnType<typeof useTranslations>;
 }) {
-  const [selectedSlug, setSelectedSlug] = useState("");
-  const availableRituals = (rules?.rituals ?? []).filter(
-    (ritual) =>
-      ritual.minNex <= nex &&
-      (!ritual.requiredClassSlug ||
-        ritual.requiredClassSlug === characterClass),
-  );
-  const selected = availableRituals.find(
-    (ritual) => ritual.slug === selectedSlug,
-  );
+  const knownSlugs = state.rituals.map((ritual) => ritual.slug);
 
   return (
     <section className={`${surfaceClassName} space-y-4 p-5`}>
       <h2 className="font-display text-xl font-semibold text-paper">
         {t("ritualsTitle")}
       </h2>
-      <ul className="space-y-2">
-        {state.rituals.map((ritual) => (
-          <li
-            key={ritual.slug}
-            className="flex items-center gap-2 rounded-sm border border-rule/60 bg-dossier/40 p-2 text-sm text-paper"
-          >
-            <span className="flex-1">{ritual.name}</span>
-            {canManage ? (
-              <select
-                aria-label={`Grau de ${ritual.name}`}
-                value={ritual.rank}
-                onChange={(event) =>
-                  void onPut(ritual.slug, Number(event.target.value))
-                }
-                className="rounded-sm border border-rule bg-dossier p-1 text-xs text-paper"
-              >
-                {Array.from(
-                  { length: ritual.maxRank },
-                  (_, index) => index + 1,
-                ).map((rank) => (
-                  <option key={rank} value={rank}>
-                    {rank}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span className="text-xs text-muted">Grau {ritual.rank}</span>
-            )}
-            {canManage ? (
-              <button
-                type="button"
-                onClick={() => void onRemove(ritual.slug)}
-                className="text-xs font-semibold text-blood"
-              >
-                {t("remove")}
-              </button>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      {canManage && rules ? (
-        <div className="flex gap-2">
-          <select
-            value={selectedSlug}
-            onChange={(event) => setSelectedSlug(event.target.value)}
-            className={`${selectClassName} min-w-0 flex-1`}
-          >
-            <option value="">{t("selectRitual")}</option>
-            {availableRituals
-              .filter(
-                (ritual) =>
-                  !state.rituals.some((entry) => entry.slug === ritual.slug),
-              )
-              .map((ritual) => (
-                <option key={ritual.slug} value={ritual.slug}>
-                  {ritual.name}
-                </option>
-              ))}
-          </select>
-          <button
-            type="button"
-            disabled={!selected}
-            onClick={() => selected && void onPut(selected.slug, 1)}
-            className={primaryButtonClassName}
-          >
-            {t("add")}
-          </button>
-        </div>
+      {state.rituals.length > 0 ? (
+        <ul className="space-y-2">
+          {state.rituals.map((ritual) => (
+            <li
+              key={ritual.slug}
+              className="flex items-center gap-2 rounded-sm border border-rule/60 bg-dossier/40 p-2 text-sm text-paper"
+            >
+              <span className="flex-1">{ritual.name}</span>
+              {canManage ? (
+                <select
+                  aria-label={`Grau de ${ritual.name}`}
+                  value={ritual.rank}
+                  onChange={(event) =>
+                    void onPut(ritual.slug, Number(event.target.value))
+                  }
+                  className="rounded-sm border border-rule bg-dossier p-1 text-xs text-paper"
+                >
+                  {Array.from(
+                    { length: ritual.maxRank },
+                    (_, index) => index + 1,
+                  ).map((rank) => (
+                    <option key={rank} value={rank}>
+                      {rank}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-xs text-muted">Grau {ritual.rank}</span>
+              )}
+              {canManage ? (
+                <button
+                  type="button"
+                  onClick={() => void onRemove(ritual.slug)}
+                  className="text-xs font-semibold text-blood"
+                >
+                  {t("remove")}
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {rules ? (
+        <RitualDossierList
+          rituals={rules.rituals}
+          knownSlugs={knownSlugs}
+          canAdd={canManage}
+          onAdd={(slug) => onPut(slug, 1)}
+        />
       ) : null}
     </section>
   );
