@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertOctagon, AlertTriangle, ArrowLeft, Info } from "lucide-react";
+import NextLink from "next/link";
 import type { ReactNode } from "react";
 import { Link } from "@/i18n/navigation";
 
@@ -272,6 +273,8 @@ type LicenseDisclaimerFooterProps = {
   licenseLinkLabel: string;
   licenseUrl: string;
   rightsNotice: string;
+  termsHref?: string;
+  termsLabel?: string;
   className?: string;
 };
 
@@ -281,6 +284,8 @@ export function LicenseDisclaimerFooter({
   licenseLinkLabel,
   licenseUrl,
   rightsNotice,
+  termsHref = "/termos",
+  termsLabel = "Termos e Cookies",
   className,
 }: LicenseDisclaimerFooterProps) {
   return (
@@ -301,7 +306,14 @@ export function LicenseDisclaimerFooter({
         >
           {licenseLinkLabel}
         </a>
-        . {rightsNotice}
+        . {rightsNotice}{" "}
+        <NextLink
+          href={termsHref}
+          className="font-medium text-paper underline decoration-rule underline-offset-2 transition hover:text-hazard hover:decoration-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+        >
+          {termsLabel}
+        </NextLink>
+        .
       </p>
     </footer>
   );

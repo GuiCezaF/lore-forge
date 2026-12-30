@@ -294,7 +294,7 @@ export function CampaignRosterPanel({
           </div>
 
           <div className="flex flex-wrap items-end gap-3 rounded-sm border border-rule/60 bg-dossier/40 p-4">
-            <label className="min-w-[14rem] flex-1 space-y-2">
+            <label className="w-full min-w-0 flex-1 space-y-2 sm:w-auto sm:min-w-[14rem]">
               <span className={fieldCaptionClassName}>
                 {tHub("attachNpcLabel")}
               </span>

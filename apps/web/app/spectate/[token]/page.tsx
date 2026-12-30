@@ -16,6 +16,9 @@ type SpectatorCampaign = {
 };
 
 export const metadata: Metadata = {
+  title: "Modo Espectador",
+  description:
+    "Visualização pública somente leitura das informações publicadas de uma campanha no LoreForge.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };
