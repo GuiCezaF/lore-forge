@@ -13,6 +13,7 @@ import {
   secondaryButtonClassName,
   surfaceClassName,
 } from "@/app/components/app-ui";
+import { ListPagination } from "@/app/components/list-pagination";
 import { PlayCampaignButton } from "@/app/components/play-campaign-button";
 import { Link, useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
@@ -38,6 +39,7 @@ type InvitationSummary = {
 type AuthUser = { id: string };
 
 const EMPTY_FORM = { name: "", description: "" };
+const CAMPAIGN_PAGE_SIZE = 12;
 
 export default function CampaignsPage() {
   const t = useTranslations("campaigns");
@@ -58,6 +60,7 @@ export default function CampaignsPage() {
   const [isCreating, setIsCreating] = useState(false);
   const [isStartingPlay, setIsStartingPlay] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [page, setPage] = useState(1);
   const [notice, setNotice] = useState<{
     tone: "info" | "error";
     text: string;
@@ -66,6 +69,16 @@ export default function CampaignsPage() {
   const triggerReload = useCallback(() => {
     setReloadKey((current) => current + 1);
   }, []);
+
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(campaigns.length / CAMPAIGN_PAGE_SIZE)),
+  );
+  const pageStart = (safePage - 1) * CAMPAIGN_PAGE_SIZE;
+  const visibleCampaigns = campaigns.slice(
+    pageStart,
+    pageStart + CAMPAIGN_PAGE_SIZE,
+  );
 
   useEffect(() => {
     let isCancelled = false;
@@ -335,46 +348,59 @@ export default function CampaignsPage() {
             {t("emptyDirectory")}
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {campaigns.map((campaign) => {
-              const isGm = Boolean(
-                currentUserId && campaign.ownerUserId === currentUserId,
-              );
-              return (
-                <article
-                  key={campaign.id}
-                  className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5`}
-                >
-                  <div className="space-y-2">
-                    <StampBadge variant={isGm ? "hazard" : "classified"}>
-                      {isGm ? t("roles.gm") : t("roles.player")}
-                    </StampBadge>
-                    <h3 className="font-display text-xl font-semibold text-paper">
-                      {campaign.name}
-                    </h3>
-                    <p className="text-sm text-muted">
-                      {campaign.description || t("noDescription")}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 border-t border-rule/60 pt-3">
-                    <PlayCampaignButton
-                      campaignId={campaign.id}
-                      isGm={isGm}
-                      isSessionActive={false}
-                      variant="compact"
-                    />
-                    <Link
-                      href={`/campaigns/${campaign.id}`}
-                      className={secondaryButtonClassName}
-                    >
-                      <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Abrir dossiê</span>
-                    </Link>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleCampaigns.map((campaign) => {
+                const isGm = Boolean(
+                  currentUserId && campaign.ownerUserId === currentUserId,
+                );
+                return (
+                  <article
+                    key={campaign.id}
+                    className={`${surfaceClassName} flex flex-col justify-between gap-4 p-5`}
+                  >
+                    <div className="space-y-2">
+                      <StampBadge variant={isGm ? "hazard" : "classified"}>
+                        {isGm ? t("roles.gm") : t("roles.player")}
+                      </StampBadge>
+                      <h3 className="font-display text-xl font-semibold text-paper">
+                        {campaign.name}
+                      </h3>
+                      <p className="text-sm text-muted">
+                        {campaign.description || t("noDescription")}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-rule/60 pt-3">
+                      <PlayCampaignButton
+                        campaignId={campaign.id}
+                        isGm={isGm}
+                        isSessionActive={false}
+                        variant="compact"
+                      />
+                      <Link
+                        href={`/campaigns/${campaign.id}`}
+                        className={secondaryButtonClassName}
+                      >
+                        <FolderOpen
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
+                        <span>Abrir dossiê</span>
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <ListPagination
+              currentPage={safePage}
+              totalItems={campaigns.length}
+              pageSize={CAMPAIGN_PAGE_SIZE}
+              onPageChange={setPage}
+              itemLabel="campanhas"
+              variant="board"
+            />
+          </>
         )}
       </section>
     </main>

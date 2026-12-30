@@ -10,6 +10,9 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import { listCampaignParticipantUserIds } from '../cache/list-campaign-participant-user-ids';
+import { CACHE_KEYS } from '../cache/cache-keys';
+import { RedisCacheService } from '../cache/redis-cache.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
@@ -254,9 +257,21 @@ export class CharactersService {
     private readonly mediaService: MediaService,
     private readonly npcStatBlocksService?: NpcStatBlocksService,
     @Optional() private readonly realtime?: PlaySessionRealtimeService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async listMyCharacters(userId: string): Promise<CharacterDto[]> {
+    if (!this.cache) {
+      return this.loadMyCharacters(userId);
+    }
+    return this.cache.getOrSet(
+      CACHE_KEYS.charactersList(userId),
+      this.cache.getListTtlSeconds(),
+      () => this.loadMyCharacters(userId),
+    );
+  }
+
+  private async loadMyCharacters(userId: string): Promise<CharacterDto[]> {
     const rows = await this.db
       .select()
       .from(characters)
@@ -276,6 +291,17 @@ export class CharactersService {
   }
 
   async listNpcsForGm(userId: string): Promise<CharacterDto[]> {
+    if (!this.cache) {
+      return this.loadNpcsForGm(userId);
+    }
+    return this.cache.getOrSet(
+      CACHE_KEYS.npcsList(userId),
+      this.cache.getListTtlSeconds(),
+      () => this.loadNpcsForGm(userId),
+    );
+  }
+
+  private async loadNpcsForGm(userId: string): Promise<CharacterDto[]> {
     const rows = await this.db
       .select()
       .from(characters)
@@ -352,6 +378,12 @@ export class CharactersService {
       })
       .returning();
     await this.replaceBuildSelections(row.id, body);
+    await this.invalidateCharacterCaches(
+      userId,
+      row.ownerUserId,
+      row.campaignId,
+      row.kind,
+    );
     return this.toDto(row);
   }
 
@@ -405,6 +437,12 @@ export class CharactersService {
         body.npcStatBlock ?? {},
         false,
       );
+    await this.invalidateCharacterCaches(
+      userId,
+      row.ownerUserId,
+      row.campaignId,
+      row.kind,
+    );
     return this.toDto(row);
   }
 
@@ -523,6 +561,12 @@ export class CharactersService {
       await this.db
         .insert(characterEditDraftPowers)
         .values(powers.map((power) => ({ draftId: draft.id, ...power })));
+    await this.invalidateCharacterCaches(
+      userId,
+      character.ownerUserId,
+      character.campaignId,
+      character.kind,
+    );
     return this.getEditDraftDto(draft, character.ownerUserId === userId);
   }
 
@@ -617,6 +661,12 @@ export class CharactersService {
         );
       }
     }
+    await this.invalidateCharacterCaches(
+      userId,
+      character.ownerUserId,
+      character.campaignId,
+      character.kind,
+    );
     return this.getEditDraftDto(draft, character.ownerUserId === userId);
   }
 
@@ -754,6 +804,12 @@ export class CharactersService {
         character.imageAssetId,
       );
     }
+    await this.invalidateCharacterCaches(
+      userId,
+      published.ownerUserId,
+      published.campaignId,
+      published.kind,
+    );
     return this.getCharacterDto(
       published,
       published.ownerUserId === userId,
@@ -779,6 +835,12 @@ export class CharactersService {
           draft.imageAssetId,
         );
       }
+      await this.invalidateCharacterCaches(
+        userId,
+        character.ownerUserId,
+        character.campaignId,
+        character.kind,
+      );
     }
   }
 
@@ -943,6 +1005,12 @@ export class CharactersService {
         current.imageAssetId,
       );
     }
+    await this.invalidateCharacterCaches(
+      userId,
+      updated.ownerUserId,
+      updated.campaignId,
+      updated.kind,
+    );
     return this.toDto(updated);
   }
 
@@ -1135,6 +1203,12 @@ export class CharactersService {
       }
       return created;
     });
+    await this.invalidateCharacterCaches(
+      userId,
+      copy.ownerUserId,
+      copy.campaignId,
+      copy.kind,
+    );
     return this.toDto(copy);
   }
 
@@ -1157,6 +1231,12 @@ export class CharactersService {
           updatedAt: now,
         })
         .where(eq(characters.id, characterId));
+      await this.invalidateCharacterCaches(
+        userId,
+        current.ownerUserId,
+        current.campaignId,
+        current.kind,
+      );
       return;
     }
     if (current.kind !== 'pc' || current.ownerUserId !== userId) {
@@ -1174,7 +1254,7 @@ export class CharactersService {
   }
 
   async deleteCharacter(userId: string, characterId: string): Promise<void> {
-    const imageAssetIds = await this.db.transaction(async (tx) => {
+    const { imageAssetIds, kind } = await this.db.transaction(async (tx) => {
       const [character] = await tx
         .select()
         .from(characters)
@@ -1206,13 +1286,16 @@ export class CharactersService {
       if (!deleted.length)
         throw new ConflictException('Campaign Characters cannot be deleted');
 
-      return [
-        ...new Set(
-          [character.imageAssetId, editDraft?.imageAssetId].filter(
-            (assetId): assetId is string => Boolean(assetId),
+      return {
+        imageAssetIds: [
+          ...new Set(
+            [character.imageAssetId, editDraft?.imageAssetId].filter(
+              (assetId): assetId is string => Boolean(assetId),
+            ),
           ),
-        ),
-      ];
+        ],
+        kind: character.kind,
+      };
     });
 
     for (const imageAssetId of imageAssetIds) {
@@ -1225,6 +1308,7 @@ export class CharactersService {
         this.logger.error('Failed to release a character image after deletion');
       }
     }
+    await this.invalidateCharacterCaches(userId, userId, null, kind);
   }
 
   async updateCampaignState(
@@ -1293,6 +1377,14 @@ export class CharactersService {
     });
     const fullState = await this.loadCampaignPlayState(updatedCharacter, true);
     this.emitCampaignStateUpdated(updatedCharacter, fullState);
+    if (patch.prestigePoints !== undefined) {
+      await this.invalidateCharacterCaches(
+        userId,
+        updatedCharacter.ownerUserId,
+        updatedCharacter.campaignId,
+        updatedCharacter.kind,
+      );
+    }
     return isGm ? fullState : { ...fullState, gmNotes: null };
   }
 
@@ -1475,6 +1567,35 @@ export class CharactersService {
       characterKind: character.kind,
       state,
     });
+  }
+
+  private async invalidateCharacterCaches(
+    actorUserId: string,
+    ownerUserId: string | null,
+    campaignId: string | null,
+    kind: CharacterKind,
+  ): Promise<void> {
+    if (!this.cache) {
+      return;
+    }
+    const targetIds = new Set<string>([actorUserId]);
+    if (ownerUserId) {
+      targetIds.add(ownerUserId);
+    }
+    if (campaignId) {
+      const participants = await listCampaignParticipantUserIds(
+        this.db,
+        campaignId,
+      );
+      for (const participantId of participants) {
+        targetIds.add(participantId);
+      }
+    }
+    const ids = [...targetIds];
+    await this.cache.invalidateCharactersList(ids);
+    if (kind === 'npc') {
+      await this.cache.invalidateNpcsList(ids);
+    }
   }
 
   private async getAccessibleCharacter(userId: string, characterId: string) {

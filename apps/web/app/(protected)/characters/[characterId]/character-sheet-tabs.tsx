@@ -112,7 +112,9 @@ export function SheetTab({
   }
 
   return (
-    <section className={`${surfaceClassName} space-y-5 p-5`}>
+    <section
+      className={`${surfaceClassName} min-w-0 space-y-5 break-words p-5`}
+    >
       <div className="grid gap-3 sm:grid-cols-2">
         <Field
           label={t("name")}
@@ -176,7 +178,7 @@ export function SheetTab({
             {attributeError}
           </p>
         ) : null}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-3 break-words sm:grid-cols-2 md:grid-cols-3">
           {attributeKeys.map((key) => (
             <AttributeStepper
               key={key}
@@ -236,7 +238,7 @@ export function BuildTab({
     }));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid min-w-0 gap-6 break-words lg:grid-cols-2">
       <SelectionList
         title={t("skills")}
         entries={
@@ -300,7 +302,7 @@ function SelectionList({
 }) {
   const isSkill = onDegree !== undefined;
   return (
-    <section className={`${surfaceClassName} p-5`}>
+    <section className={`${surfaceClassName} min-w-0 break-words p-5`}>
       <h2 className="font-display text-xl font-semibold text-paper">{title}</h2>
       <ul className="mt-3 space-y-2">
         {entries.map((entry) => {
@@ -308,7 +310,7 @@ function SelectionList({
           return (
             <li
               key={entry.slug}
-              className="flex flex-wrap items-center gap-2 rounded-sm border border-rule/60 bg-dossier/40 p-2 text-sm text-paper"
+              className="flex min-w-0 flex-wrap items-center gap-2 break-words rounded-sm border border-rule/60 bg-dossier/40 p-2 text-sm text-paper"
             >
               <input
                 type="checkbox"
@@ -382,7 +384,9 @@ export function DescriptionTab({
     ? allFields
     : allFields.filter(([key]) => key !== "playerNotes");
   return (
-    <section className={`${surfaceClassName} grid gap-4 p-5 sm:grid-cols-2`}>
+    <section
+      className={`${surfaceClassName} grid min-w-0 gap-4 break-words p-5 sm:grid-cols-2`}
+    >
       {fields.map(([key, label, multiline]) => (
         <label
           key={key}
@@ -444,7 +448,7 @@ function Field({
       className={`${fieldLabelClassName} flex h-full min-w-0 flex-col justify-between gap-1.5`}
     >
       <span
-        className={`${fieldCaptionClassName} ${compactLabel ? "whitespace-nowrap tracking-[0.06em]" : ""}`}
+        className={`${fieldCaptionClassName} break-words ${compactLabel ? "whitespace-nowrap tracking-[0.06em]" : ""}`}
       >
         {label}
       </span>

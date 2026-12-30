@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 import { deleteClueBoardEntriesForCharacters } from '../campaign-clues/clue-board-cascade';
+import { RedisCacheService } from '../cache/redis-cache.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import {
@@ -26,6 +27,7 @@ export class CampaignCharactersService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     @Optional() private readonly realtime?: PlaySessionRealtimeService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async activateCharacter(
@@ -34,7 +36,7 @@ export class CampaignCharactersService {
     characterId: string,
   ): Promise<typeof characters.$inferSelect> {
     try {
-      return await this.db.transaction(async (tx) => {
+      const activatedCharacter = await this.db.transaction(async (tx) => {
         const [campaign] = await tx
           .select()
           .from(campaigns)
@@ -165,6 +167,8 @@ export class CampaignCharactersService {
         }
         return activated;
       });
+      await this.cache?.invalidateCharactersList([playerUserId]);
+      return activatedCharacter;
     } catch (error: unknown) {
       if (this.isActiveSlotViolation(error))
         throw new ConflictException(
@@ -209,6 +213,7 @@ export class CampaignCharactersService {
       );
     });
     this.emitClueBoardRemovals(campaignId, removedClueIds);
+    await this.cache?.invalidateCharactersList([playerUserId]);
   }
 
   async leaveCampaign(
@@ -277,6 +282,11 @@ export class CampaignCharactersService {
     });
     this.emitClueBoardRemovals(campaignId, removedClueIds);
     this.realtime?.revokeUserFromCampaign(campaignId, memberUserId, 'removed');
+    await Promise.all([
+      this.cache?.invalidateCampaignsList([memberUserId]),
+      this.cache?.invalidateItemsList([memberUserId]),
+      this.cache?.invalidateCharactersList([memberUserId]),
+    ]);
   }
 
   async archiveCharacter(
@@ -285,7 +295,7 @@ export class CampaignCharactersService {
     characterId: string,
     reason: Extract<CharacterArchiveReason, 'retired' | 'deceased'>,
   ): Promise<void> {
-    const removedClueIds = await this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       const [campaign] = await tx
         .select()
         .from(campaigns)
@@ -299,6 +309,7 @@ export class CampaignCharactersService {
       const [character] = await tx
         .select({
           id: characters.id,
+          ownerUserId: characters.ownerUserId,
           kind: characters.kind,
           status: characters.status,
         })
@@ -325,18 +336,22 @@ export class CampaignCharactersService {
           updatedAt: now,
         })
         .where(eq(characters.id, characterId));
-      return deleteClueBoardEntriesForCharacters(tx, campaignId, [
-        character.id,
-      ]);
+      const removedClueIds = await deleteClueBoardEntriesForCharacters(
+        tx,
+        campaignId,
+        [character.id],
+      );
+      return { removedClueIds, ownerUserId: character.ownerUserId };
     });
-    this.emitClueBoardRemovals(campaignId, removedClueIds);
+    this.emitClueBoardRemovals(campaignId, result.removedClueIds);
+    await this.cache?.invalidateCharactersList([result.ownerUserId]);
   }
 
   async archiveCampaignCharacters(campaignId: string): Promise<void> {
     const now = new Date().toISOString();
-    const removedClueIds = await this.db.transaction(async (tx) => {
+    const result = await this.db.transaction(async (tx) => {
       const archived = await tx
-        .select({ id: characters.id })
+        .select({ id: characters.id, ownerUserId: characters.ownerUserId })
         .from(characters)
         .where(
           and(
@@ -361,13 +376,18 @@ export class CampaignCharactersService {
             isNull(characters.deletedAt),
           ),
         );
-      return deleteClueBoardEntriesForCharacters(
+      const removedClueIds = await deleteClueBoardEntriesForCharacters(
         tx,
         campaignId,
         archived.map((row) => row.id),
       );
+      return {
+        removedClueIds,
+        ownerUserIds: archived.map((row) => row.ownerUserId),
+      };
     });
-    this.emitClueBoardRemovals(campaignId, removedClueIds);
+    this.emitClueBoardRemovals(campaignId, result.removedClueIds);
+    await this.cache?.invalidateCharactersList(result.ownerUserIds);
   }
 
   private emitClueBoardRemovals(campaignId: string, clueIds: string[]): void {

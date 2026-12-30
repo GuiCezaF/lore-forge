@@ -14,6 +14,7 @@ import { useTranslations } from "next-intl";
 import {
   HazardBanner,
   StampBadge,
+  cx,
   fieldCaptionClassName,
   fieldLabelClassName,
   inputClassName,
@@ -40,6 +41,12 @@ type ClonePayload = {
   name?: string;
 };
 
+const LONG_MOVEMENT_LENGTH = 8;
+const KPI_CARD_CLASS_NAME =
+  "min-w-0 overflow-hidden rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-3";
+const KPI_CAPTION_CLASS_NAME =
+  "font-mono text-xs uppercase tracking-[0.06em] break-words text-muted";
+
 type MonsterDossierViewProps = {
   monster: Monster;
   ownedCampaigns: readonly CampaignOption[];
@@ -58,6 +65,7 @@ export function MonsterDossierView({
   const t = useTranslations("monsters");
   const threat = normalizeMonsterThreatData(monster.data);
   const isReadOnly = monster.scope === "system" || monster.locked;
+  const hasLongMovement = threat.movement.length > LONG_MOVEMENT_LENGTH;
 
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [cloneScope, setCloneScope] = useState<EditableMonsterScope>("user");
@@ -229,41 +237,48 @@ export function MonsterDossierView({
             </StampBadge>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-3">
-              <p className={fieldCaptionClassName}>{t("editor.hpMax")}</p>
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+            <div className={KPI_CARD_CLASS_NAME}>
+              <p className={KPI_CAPTION_CLASS_NAME}>{t("editor.hpMax")}</p>
               <p className="mt-1 font-display text-2xl font-bold text-[#1f1719]">
                 {threat.hp.max}
               </p>
             </div>
-            <div className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-3">
-              <p className={fieldCaptionClassName}>{t("editor.hpBloodied")}</p>
+            <div className={KPI_CARD_CLASS_NAME}>
+              <p className={KPI_CAPTION_CLASS_NAME}>{t("editor.hpBloodied")}</p>
               <p className="mt-1 font-display text-2xl font-bold text-[#7a1622]">
                 {threat.hp.bloodied}
               </p>
             </div>
-            <div className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-3">
-              <p className={fieldCaptionClassName}>{t("editor.defense")}</p>
+            <div className={KPI_CARD_CLASS_NAME}>
+              <p className={KPI_CAPTION_CLASS_NAME}>{t("editor.defense")}</p>
               <p className="mt-1 flex items-center gap-1.5 font-display text-2xl font-bold text-[#1f1719]">
                 <Shield className="h-4 w-4 text-[#4f4144]" aria-hidden="true" />
                 {threat.defense}
               </p>
             </div>
-            <div className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-3">
-              <p className={fieldCaptionClassName}>{t("editor.movement")}</p>
-              <p className="mt-1 font-display text-2xl font-bold text-[#1f1719]">
+            <div className={KPI_CARD_CLASS_NAME}>
+              <p className={KPI_CAPTION_CLASS_NAME}>{t("editor.movement")}</p>
+              <p
+                className={cx(
+                  "mt-1 font-display font-bold text-[#1f1719]",
+                  hasLongMovement
+                    ? "text-base sm:text-lg leading-snug break-words"
+                    : "text-2xl",
+                )}
+              >
                 {threat.movement}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-5 gap-2">
+          <div className="grid min-w-0 break-words grid-cols-5 gap-2">
             {MONSTER_ATTRIBUTES.map((attr) => (
               <div
                 key={attr}
-                className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] px-2 py-3 text-center"
+                className="min-w-0 break-words rounded-sm border border-[#9e8f86] bg-[#e6dcd8] px-2 py-3 text-center"
               >
-                <p className={fieldCaptionClassName}>
+                <p className={cx(fieldCaptionClassName, "break-words")}>
                   {t(`attributeShort.${attr}`)}
                 </p>
                 <p className="mt-1 font-mono text-lg font-bold text-[#1f1719]">
@@ -273,14 +288,14 @@ export function MonsterDossierView({
             ))}
           </div>
 
-          <dl className="grid gap-3 border-y border-[#9e8f86] py-4 text-sm sm:grid-cols-3">
-            <div>
+          <dl className="grid min-w-0 break-words gap-3 border-y border-[#9e8f86] py-4 text-sm sm:grid-cols-3">
+            <div className="min-w-0 break-words">
               <dt className={fieldCaptionClassName}>{t("editor.senses")}</dt>
               <dd className="mt-1 text-[#1f1719]">
                 {threat.senses || t("dossier.none")}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <dt className={fieldCaptionClassName}>
                 {t("editor.resistances")}
               </dt>
@@ -288,7 +303,7 @@ export function MonsterDossierView({
                 {threat.resistances || t("dossier.none")}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <dt className={fieldCaptionClassName}>
                 {t("editor.vulnerabilities")}
               </dt>

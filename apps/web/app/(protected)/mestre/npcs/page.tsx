@@ -15,6 +15,7 @@ import {
   secondaryButtonClassName,
   surfaceClassName,
 } from "@/app/components/app-ui";
+import { ListPagination } from "@/app/components/list-pagination";
 import { NPC_DRAFT_STORAGE_KEY } from "@/app/components/npc-editor-types";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
@@ -40,6 +41,7 @@ const NPC_FILTERS: readonly NpcFilter[] = [
   "attached",
   "archived",
 ];
+const NPC_PAGE_SIZE = 12;
 
 function getNpcBadgeKey(
   npc: NpcSummary,
@@ -60,6 +62,7 @@ export default function MestreNpcsPage() {
   const apiUrl = getBrowserApiUrl();
   const [items, setItems] = useState<NpcSummary[]>([]);
   const [filter, setFilter] = useState<NpcFilter>("all");
+  const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadError, setHasLoadError] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -175,6 +178,20 @@ export default function MestreNpcsPage() {
     () => items.filter((item) => matchesFilter(item, filter)),
     [items, filter],
   );
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(filteredItems.length / NPC_PAGE_SIZE)),
+  );
+  const pageStart = (safePage - 1) * NPC_PAGE_SIZE;
+  const visibleItems = filteredItems.slice(
+    pageStart,
+    pageStart + NPC_PAGE_SIZE,
+  );
+
+  function handleFilterChange(nextFilter: NpcFilter) {
+    setPage(1);
+    setFilter(nextFilter);
+  }
 
   return (
     <main className={`${pageClassName} mx-auto w-full max-w-6xl`}>
@@ -204,7 +221,7 @@ export default function MestreNpcsPage() {
           <TabButton
             key={key}
             active={filter === key}
-            onClick={() => setFilter(key)}
+            onClick={() => handleFilterChange(key)}
           >
             {t(`filters.${key}`)}
           </TabButton>
@@ -264,64 +281,74 @@ export default function MestreNpcsPage() {
           {items.length === 0 ? t("empty") : t("emptyFiltered")}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredItems.map((item) => {
-            const badgeKey = getNpcBadgeKey(item);
-            const canDelete = !item.campaignId && !item.campaignAttachedAt;
-            return (
-              <article
-                key={item.id}
-                className={`${surfaceClassName} dossier-card-folder flex flex-col justify-between gap-4 p-5`}
-              >
-                <Link
-                  href={`/mestre/npcs/${item.id}`}
-                  className="block space-y-2"
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleItems.map((item) => {
+              const badgeKey = getNpcBadgeKey(item);
+              const canDelete = !item.campaignId && !item.campaignAttachedAt;
+              return (
+                <article
+                  key={item.id}
+                  className={`${surfaceClassName} dossier-card-folder flex flex-col justify-between gap-4 p-5`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <StampBadge
-                      variant={
-                        badgeKey === "archived" ? "archive" : "classified"
-                      }
-                    >
-                      {t(`statuses.${badgeKey}`)}
-                    </StampBadge>
-                    <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
-                      {item.campaignName ?? t("noCampaign")}
-                    </span>
-                  </div>
-                  <h2 className="font-display text-xl font-semibold text-paper">
-                    {item.name}
-                  </h2>
-                  <p className="text-sm text-muted">
-                    {item.concept || t("noDescription")}
-                  </p>
-                </Link>
-                <div className="flex flex-wrap gap-2 border-t border-rule/60 pt-3">
-                  <button
-                    type="button"
-                    disabled={copyingId === item.id}
-                    onClick={() => void copyNpc(item)}
-                    className={secondaryButtonClassName}
+                  <Link
+                    href={`/mestre/npcs/${item.id}`}
+                    className="block space-y-2"
                   >
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    {copyingId === item.id ? t("copying") : t("copy")}
-                  </button>
-                  {canDelete ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <StampBadge
+                        variant={
+                          badgeKey === "archived" ? "archive" : "classified"
+                        }
+                      >
+                        {t(`statuses.${badgeKey}`)}
+                      </StampBadge>
+                      <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
+                        {item.campaignName ?? t("noCampaign")}
+                      </span>
+                    </div>
+                    <h2 className="font-display text-xl font-semibold text-paper">
+                      {item.name}
+                    </h2>
+                    <p className="text-sm text-muted">
+                      {item.concept || t("noDescription")}
+                    </p>
+                  </Link>
+                  <div className="flex flex-wrap gap-2 border-t border-rule/60 pt-3">
                     <button
                       type="button"
-                      disabled={deletingId === item.id}
-                      onClick={() => setConfirmDeleteNpc(item)}
-                      className={dangerButtonClassName}
+                      disabled={copyingId === item.id}
+                      onClick={() => void copyNpc(item)}
+                      className={secondaryButtonClassName}
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {deletingId === item.id ? t("deleting") : t("delete")}
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      {copyingId === item.id ? t("copying") : t("copy")}
                     </button>
-                  ) : null}
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                    {canDelete ? (
+                      <button
+                        type="button"
+                        disabled={deletingId === item.id}
+                        onClick={() => setConfirmDeleteNpc(item)}
+                        className={dangerButtonClassName}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        {deletingId === item.id ? t("deleting") : t("delete")}
+                      </button>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+          <ListPagination
+            currentPage={safePage}
+            totalItems={filteredItems.length}
+            pageSize={NPC_PAGE_SIZE}
+            onPageChange={setPage}
+            itemLabel="NPCs"
+            variant="board"
+          />
+        </>
       )}
     </main>
   );

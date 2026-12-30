@@ -669,4 +669,76 @@ describe("MonstersPage", () => {
       expect(screen.queryByText("Carniçal de Sangue")).not.toBeInTheDocument(),
     );
   });
+
+  it("fixes movement overflow in vitals cards for long movement values", async () => {
+    const longMovementMonster: Monster = {
+      ...SYSTEM_MONSTER,
+      id: "66666666-6666-4666-8666-666666666666",
+      name: "Aranha do Vão",
+      data: { ...SYSTEM_MONSTER.data, movement: "Voo 15m | 10q" },
+    };
+
+    mockInitialLoad({ monsters: [longMovementMonster] });
+    renderWithIntl(<MonstersPage />);
+
+    fireEvent.click(await screen.findByText("Aranha do Vão"));
+
+    const movementValue = screen.getByText("Voo 15m | 10q");
+    expect(movementValue.className).toContain(
+      "text-base sm:text-lg leading-snug break-words",
+    );
+    const movementCard = movementValue.parentElement;
+    expect(movementCard?.className).toContain("min-w-0 overflow-hidden");
+    const movementCaption = movementCard?.querySelector("p");
+    expect(movementCaption?.className).toContain("tracking-[0.06em]");
+    expect(movementCaption?.className).toContain("break-words");
+
+    const vitalsGrid = movementCard?.parentElement;
+    expect(vitalsGrid?.className).toContain("grid-cols-2");
+    expect(vitalsGrid?.className).toContain("xl:grid-cols-4");
+    expect(vitalsGrid?.className).not.toContain("sm:grid-cols-4");
+  });
+
+  it("paginates monsters and resets to page 1 on search or scope changes", async () => {
+    const manyMonsters: Monster[] = Array.from({ length: 12 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        ...USER_MONSTER,
+        id: `60000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        name: `Ameaça ${number}`,
+        scope: "user",
+      };
+    });
+
+    mockInitialLoad({ monsters: manyMonsters });
+    renderWithIntl(<MonstersPage />);
+
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 monstros"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ameaça 01")).toBeInTheDocument();
+    expect(screen.queryByText("Ameaça 11")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(
+      await screen.findByText("Mostrando 11–12 de 12 monstros"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ameaça 11")).toBeInTheDocument();
+    expect(screen.queryByText("Ameaça 01")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "Ameaça" },
+    });
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 monstros"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ameaça 01")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pessoal" }));
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 monstros"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ameaça 01")).toBeInTheDocument();
+  });
 });

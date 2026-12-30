@@ -4,9 +4,12 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
+import { CACHE_KEYS } from '../cache/cache-keys';
+import { RedisCacheService } from '../cache/redis-cache.service';
 import { CampaignsService } from '../campaigns/campaigns.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
@@ -138,9 +141,22 @@ export class MonstersService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly campaignsService: CampaignsService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async listMyMonsters(userId: string): Promise<MonsterDto[]> {
+    if (!this.cache) {
+      return this.loadMyMonsters(userId);
+    }
+    const catalogVersion = await this.cache.getCatalogVersion();
+    return this.cache.getOrSet(
+      CACHE_KEYS.monstersList(userId, catalogVersion),
+      this.cache.getListTtlSeconds(),
+      () => this.loadMyMonsters(userId),
+    );
+  }
+
+  private async loadMyMonsters(userId: string): Promise<MonsterDto[]> {
     const ownedCampaignIds = (
       await this.campaignsService.listMyCampaigns(userId)
     )
@@ -218,6 +234,7 @@ export class MonstersService {
       })
       .returning();
 
+    await this.cache?.invalidateMonstersList([userId]);
     return this.toDto(row);
   }
 
@@ -281,6 +298,7 @@ export class MonstersService {
       throw new NotFoundException('Monster not found');
     }
 
+    await this.cache?.invalidateMonstersList([userId, current.ownerUserId]);
     return this.toDto(updated);
   }
 
@@ -307,6 +325,8 @@ export class MonstersService {
     if (!deleted) {
       throw new NotFoundException('Monster not found');
     }
+
+    await this.cache?.invalidateMonstersList([userId, current.ownerUserId]);
   }
 
   async cloneMonster(
@@ -354,6 +374,7 @@ export class MonstersService {
       })
       .returning();
 
+    await this.cache?.invalidateMonstersList([userId]);
     return this.toDto(row);
   }
 

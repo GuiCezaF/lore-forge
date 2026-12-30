@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ListPagination } from "@/app/components/list-pagination";
 import { Link } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
@@ -19,6 +20,7 @@ type Character = {
 };
 
 const characterStatuses = new Set(["active", "draft", "archived", "inactive"]);
+const CHARACTER_PAGE_SIZE = 12;
 
 export default function CharactersPage() {
   const t = useTranslations("characters");
@@ -26,8 +28,18 @@ export default function CharactersPage() {
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
   const apiUrl = getBrowserApiUrl();
   const loadErrorMessage = t("deleteFailed");
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(characters.length / CHARACTER_PAGE_SIZE)),
+  );
+  const pageStart = (safePage - 1) * CHARACTER_PAGE_SIZE;
+  const visibleCharacters = characters.slice(
+    pageStart,
+    pageStart + CHARACTER_PAGE_SIZE,
+  );
 
   async function load() {
     setError("");
@@ -182,8 +194,16 @@ export default function CharactersPage() {
             {t("pc")}
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {characters.map(renderCharacter)}
+            {visibleCharacters.map(renderCharacter)}
           </div>
+          <ListPagination
+            currentPage={safePage}
+            totalItems={characters.length}
+            pageSize={CHARACTER_PAGE_SIZE}
+            onPageChange={setPage}
+            itemLabel="fichas"
+            variant="board"
+          />
         </section>
       )}
     </div>

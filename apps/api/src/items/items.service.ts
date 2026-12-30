@@ -4,8 +4,12 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { CACHE_KEYS } from '../cache/cache-keys';
+import { listCampaignParticipantUserIds } from '../cache/list-campaign-participant-user-ids';
+import { RedisCacheService } from '../cache/redis-cache.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import { items, type EntityScope, type ItemKind } from '../database/schema';
@@ -44,9 +48,22 @@ export class ItemsService {
   constructor(
     @Inject(DATABASE) private readonly db: Database,
     private readonly campaignsService: CampaignsService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async listMyItems(userId: string): Promise<ItemDto[]> {
+    if (!this.cache) {
+      return this.loadMyItems(userId);
+    }
+    const catalogVersion = await this.cache.getCatalogVersion();
+    return this.cache.getOrSet(
+      CACHE_KEYS.itemsList(userId, catalogVersion),
+      this.cache.getListTtlSeconds(),
+      () => this.loadMyItems(userId),
+    );
+  }
+
+  private async loadMyItems(userId: string): Promise<ItemDto[]> {
     const campaignIds = (
       await this.campaignsService.listMyCampaigns(userId)
     ).map((campaign) => campaign.id);
@@ -135,6 +152,7 @@ export class ItemsService {
       })
       .returning();
 
+    await this.invalidateItemCaches(userId, row.ownerUserId, row.campaignId);
     return this.toDto(row);
   }
 
@@ -198,6 +216,11 @@ export class ItemsService {
       .where(eq(items.id, itemId))
       .returning();
 
+    await this.invalidateItemCaches(
+      userId,
+      current.ownerUserId,
+      current.campaignId,
+    );
     return this.toDto(updated);
   }
 
@@ -219,6 +242,12 @@ export class ItemsService {
         updatedAt: new Date().toISOString(),
       })
       .where(eq(items.id, itemId));
+
+    await this.invalidateItemCaches(
+      userId,
+      current.ownerUserId,
+      current.campaignId,
+    );
   }
 
   async cloneItem(
@@ -267,6 +296,7 @@ export class ItemsService {
       })
       .returning();
 
+    await this.invalidateItemCaches(userId, row.ownerUserId, row.campaignId);
     return this.toDto(row);
   }
 
@@ -324,6 +354,30 @@ export class ItemsService {
     if (!canManage) {
       throw new ForbiddenException('You cannot edit this item');
     }
+  }
+
+  private async invalidateItemCaches(
+    actorUserId: string,
+    ownerUserId: string | null,
+    campaignId: string | null,
+  ): Promise<void> {
+    if (!this.cache) {
+      return;
+    }
+    const targetIds = new Set<string>([actorUserId]);
+    if (ownerUserId) {
+      targetIds.add(ownerUserId);
+    }
+    if (campaignId) {
+      const participants = await listCampaignParticipantUserIds(
+        this.db,
+        campaignId,
+      );
+      for (const participantId of participants) {
+        targetIds.add(participantId);
+      }
+    }
+    await this.cache.invalidateItemsList([...targetIds]);
   }
 
   private toDto(row: typeof items.$inferSelect): ItemDto {

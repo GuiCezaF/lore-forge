@@ -150,8 +150,8 @@ export function PatentSummaryCard({
         </div>
       </div>
 
-      <dl className="grid gap-2 sm:grid-cols-3">
-        <div className="rounded-sm border border-rule/60 bg-ink/50 px-3 py-2">
+      <dl className="grid min-w-0 gap-2 break-words sm:grid-cols-3">
+        <div className="min-w-0 break-words rounded-sm border border-rule/60 bg-ink/50 px-3 py-2">
           <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
             Limite de crédito base
           </dt>
@@ -159,7 +159,7 @@ export function PatentSummaryCard({
             {getPatentCreditLimitLabel(baseCreditLimit)}
           </dd>
         </div>
-        <div className="rounded-sm border border-rule/60 bg-ink/50 px-3 py-2">
+        <div className="min-w-0 break-words rounded-sm border border-rule/60 bg-ink/50 px-3 py-2">
           <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
             Bônus Magnata
           </dt>
@@ -169,7 +169,7 @@ export function PatentSummaryCard({
               : "—"}
           </dd>
         </div>
-        <div className="rounded-sm border border-rule/60 bg-ink/50 px-3 py-2">
+        <div className="min-w-0 break-words rounded-sm border border-rule/60 bg-ink/50 px-3 py-2">
           <dt className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
             Limite de crédito total
           </dt>
@@ -183,11 +183,11 @@ export function PatentSummaryCard({
         <p className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted">
           Limites por categoria
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid min-w-0 grid-cols-2 gap-2 break-words sm:grid-cols-4">
           {getPatentCategoryOptions().map((category) => (
             <div
               key={category}
-              className="rounded-sm border border-rule/60 bg-ink/50 px-3 py-2 text-center"
+              className="min-w-0 break-words rounded-sm border border-rule/60 bg-ink/50 px-3 py-2 text-center"
             >
               <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted">
                 {getPatentCategoryLabel(category)}
