@@ -105,7 +105,7 @@ export default function ProfilePage() {
             {profile?.picture ? (
               <Image
                 src={profile.picture}
-                alt={profile.name}
+                alt={profile.name || "Avatar do agente"}
                 width={56}
                 height={56}
                 unoptimized

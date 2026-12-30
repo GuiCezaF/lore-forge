@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import { GrantedClueReader } from "@/app/components/clues/granted-clue-reader";
+
+export const metadata: Metadata = {
+  title: "Pista Recebida",
+  description:
+    "Leitura confidencial de pista entregue ao personagem durante a campanha.",
+};
 
 export default async function CharacterCluePage({
   params,

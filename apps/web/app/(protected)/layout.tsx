@@ -189,7 +189,7 @@ export default function ProtectedLayout({
                 {user.picture ? (
                   <Image
                     src={user.picture}
-                    alt={user.name}
+                    alt={user.name || "Avatar do agente"}
                     width={32}
                     height={32}
                     unoptimized

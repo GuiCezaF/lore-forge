@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Eye, ShieldAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -119,6 +120,17 @@ export function LandingHero({
             </a>
           ) : null}
         </div>
+
+        <p className="text-center text-xs leading-relaxed text-muted">
+          Ao acessar, você concorda com os{" "}
+          <Link
+            href="/termos"
+            className="font-medium text-paper underline decoration-rule underline-offset-2 transition hover:text-hazard hover:decoration-hazard focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]"
+          >
+            Termos de Uso e Política de Cookies
+          </Link>
+          .
+        </p>
       </div>
     </section>
   );

@@ -1,8 +1,17 @@
+import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getAuthBypassUrl, getGoogleAuthUrl } from "@/lib/public-env";
 import { LicenseDisclaimerFooter } from "./components/app-ui";
 import { EvidenceBoardShell } from "./components/evidence-board-shell";
 import { LandingHero } from "./components/landing-hero";
+
+export const metadata: Metadata = {
+  title: {
+    absolute: "LoreForge — Mesa Virtual de Ordem Paranormal RPG",
+  },
+  description:
+    "Acesse sua mesa de Ordem Paranormal RPG no LoreForge: fichas validadas, pistas secretas, bestiário e sessões em tempo real.",
+};
 
 type HomeProps = {
   searchParams: Promise<{ auth?: string }>;

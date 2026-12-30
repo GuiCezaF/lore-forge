@@ -115,4 +115,18 @@ describe("LandingHero", () => {
       screen.queryByRole("link", { name: ptBRMessages.login.devBypass }),
     ).not.toBeInTheDocument();
   });
+
+  it("renders a link to /termos below the login actions", () => {
+    renderWithIntl(
+      <LandingHero
+        authUrl="http://localhost:3000/auth/google"
+        bypassUrl="http://localhost:3000/auth/bypass"
+        isDev={false}
+      />,
+    );
+
+    expect(
+      screen.getByRole("link", { name: /termos de uso e política de cookies/i }),
+    ).toHaveAttribute("href", "/termos");
+  });
 });

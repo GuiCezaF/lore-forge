@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages, getTranslations } from "next-intl/server";
+import { getSiteUrl } from "@/lib/public-env";
 import "./globals.css";
 import "./evidence-board.css";
 import "./dossier-book.css";
@@ -13,10 +14,28 @@ export const viewport: Viewport = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("metadata");
+  const siteUrl = getSiteUrl();
 
   return {
-    title: t("title"),
+    metadataBase: new URL(siteUrl),
+    title: {
+      default: t("title"),
+      template: "%s | LoreForge",
+    },
     description: t("description"),
+    openGraph: {
+      type: "website",
+      locale: "pt_BR",
+      siteName: "LoreForge",
+      title: t("title"),
+      description: t("description"),
+      url: "/",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: t("title"),
+      description: t("description"),
+    },
     icons: {
       icon: [
         { url: "/favicon.gif", type: "image/gif" },

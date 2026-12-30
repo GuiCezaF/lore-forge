@@ -23,7 +23,7 @@ export function ClueImagePreview({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={imageUrl}
-          alt={altText}
+          alt={altText || "Imagem da pista"}
           className="max-h-[70vh] w-full object-contain"
         />
       ) : (
