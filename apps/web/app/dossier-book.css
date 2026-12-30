@@ -684,7 +684,9 @@
   color: #6b4300;
 }
 
-.dossier-paper .bg-hazard-deep {
+.dossier-paper .bg-hazard-deep,
+.dossier-paper .bg-hazard-deep\/40,
+.dossier-paper .bg-hazard-deep\/20 {
   background-color: #efe2c8;
   border-color: #9e6a15;
 }

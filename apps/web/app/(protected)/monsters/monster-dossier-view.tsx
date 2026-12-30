@@ -124,6 +124,16 @@ export function MonsterDossierView({
           <dt className="font-mono uppercase text-[#4f4144]">Elemento</dt>
           <dd className="font-bold">{t(`elements.${threat.element}`)}</dd>
         </div>
+        {threat.secondaryElements.length > 0 ? (
+          <div className="flex justify-between gap-2">
+            <dt className="font-mono uppercase text-[#4f4144]">Secundários</dt>
+            <dd className="text-right font-bold">
+              {threat.secondaryElements
+                .map((element) => t(`elements.${element}`))
+                .join(", ")}
+            </dd>
+          </div>
+        ) : null}
         <div className="flex justify-between gap-2">
           <dt className="font-mono uppercase text-[#4f4144]">Defesa</dt>
           <dd className="font-bold">{threat.defense}</dd>
@@ -205,6 +215,11 @@ export function MonsterDossierView({
             <StampBadge variant="classified">
               {t(`elements.${threat.element}`)}
             </StampBadge>
+            {threat.secondaryElements.map((element) => (
+              <StampBadge key={element} variant="archive">
+                {t(`elements.${element}`)}
+              </StampBadge>
+            ))}
             <StampBadge variant="archive">{threat.creatureType}</StampBadge>
             <StampBadge variant="archive">
               {t(`sizes.${threat.size}`)}

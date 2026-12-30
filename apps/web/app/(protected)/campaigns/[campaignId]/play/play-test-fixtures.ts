@@ -20,11 +20,16 @@ import type {
   PlayRulesCatalog,
   PlaySessionSummary,
   PlayState,
+  RitualOptionData,
 } from "./play-workspace-types";
 import type {
   PlaySessionEventHandlers,
   PlaySessionSocket,
 } from "@/lib/play-session-socket";
+import {
+  computePatentPreview,
+  summarizePatentInventoryLimits,
+} from "@/lib/ordem-patents";
 
 export const CAMPAIGN_ID = "camp-1";
 export const SESSION_ID = "sess-1";
@@ -232,6 +237,7 @@ export function createBoardEntry(
 }
 
 export function createBaseState(overrides: Partial<PlayState> = {}): PlayState {
+  const prestigePoints = overrides.prestigePoints ?? 60;
   return {
     currentHp: 8,
     maxHp: 10,
@@ -242,6 +248,8 @@ export function createBaseState(overrides: Partial<PlayState> = {}): PlayState {
     conditions: "",
     temporaryEffects: "",
     gmNotes: "Segredo do mestre",
+    prestigePoints,
+    patent: computePatentPreview(prestigePoints),
     updatedAt: DEFAULT_TIMESTAMP,
     rituals: [{ slug: "luz", name: "Luz", rank: 1, maxRank: 3 }],
     ...overrides,
@@ -285,6 +293,11 @@ export function createBaseInventory(
 ): PlayInventory {
   return {
     load: { capacity: 10, used: 2, excess: 0, isOverloaded: false },
+    patent: {
+      usedByCategory: { 1: 0, 2: 0, 3: 0, 4: 0 },
+      exceededCategories: [],
+      isOverPatentLimit: false,
+    },
     items: [
       {
         id: "item-1",
@@ -293,6 +306,7 @@ export function createBaseInventory(
         spacePerUnit: 1,
         totalSpace: 1,
         isEquipped: true,
+        category: 0,
         visibleNotes: "Bateria fraca",
         gmNotes: "Item secreto",
       },
@@ -320,6 +334,38 @@ export const INVENTORY_IMAGE_CLUE: PlayInventoryClue = {
   updatedAt: DEFAULT_TIMESTAMP,
 };
 
+const LUZ_RITUAL_DATA: RitualOptionData = {
+  schemaVersion: 1,
+  circle: 1,
+  baseCostPe: 1,
+  elements: ["knowledge"],
+  execution: "Ação padrão",
+  range: "Curto",
+  target: "1 ser ou objeto",
+  duration: "Cena",
+  resistance: "Vontade",
+  description: "Cria uma luz equivalente a uma lanterna.",
+  discente: "A luz revela criaturas invisíveis.",
+  verdadeiro: "A luz ilumina toda a cena.",
+  requiresPath99Slug: null,
+};
+
+const BARREIRA_RITUAL_DATA: RitualOptionData = {
+  schemaVersion: 1,
+  circle: 2,
+  baseCostPe: 3,
+  elements: ["blood", "energy"],
+  execution: "Reação",
+  range: "Pessoal",
+  target: "Você",
+  duration: "1 turno",
+  resistance: "Vigor",
+  description: "Ergue uma barreira protetora.",
+  discente: "A barreira absorve dano extra.",
+  verdadeiro: "A barreira protege aliados próximos.",
+  requiresPath99Slug: null,
+};
+
 export function createRules(): PlayRulesCatalog {
   return {
     skills: [
@@ -333,13 +379,15 @@ export function createRules(): PlayRulesCatalog {
         minNex: 5,
         maxRank: 3,
         requiredClassSlug: null,
+        data: LUZ_RITUAL_DATA,
       },
       {
         slug: "barreira",
         name: "Barreira",
         minNex: 10,
         maxRank: 3,
-        requiredClassSlug: null,
+        requiredClassSlug: "ocultista",
+        data: BARREIRA_RITUAL_DATA,
       },
     ],
   };
@@ -1258,8 +1306,27 @@ function handleRequest(
           403,
         );
       }
+      if ("prestigePoints" in body && state.hub.viewerRole !== "gm") {
+        return jsonResponse(
+          { message: "Only the campaign GM can edit prestige points" },
+          403,
+        );
+      }
+      const nextPrestigePoints =
+        typeof body.prestigePoints === "number" &&
+        Number.isInteger(body.prestigePoints) &&
+        body.prestigePoints >= 0 &&
+        body.prestigePoints <= 9999
+          ? body.prestigePoints
+          : undefined;
       const updated: PlayState = {
         ...current,
+        ...(nextPrestigePoints !== undefined
+          ? {
+              prestigePoints: nextPrestigePoints,
+              patent: computePatentPreview(nextPrestigePoints),
+            }
+          : {}),
         ...(typeof body.currentHp === "number"
           ? { currentHp: body.currentHp }
           : {}),
@@ -1332,6 +1399,45 @@ function handleRequest(
     const characterId = decodeURIComponent(inventoryMatch[1] ?? "");
     const inventory = state.inventories[characterId];
     return inventory ? jsonResponse(inventory) : notFound();
+  }
+
+  const inventoryItemMatch = new RegExp(
+    `^/characters/([^/]+)/inventory/([^/]+)$`,
+  ).exec(path);
+  if (method === "PATCH" && inventoryItemMatch) {
+    const characterId = decodeURIComponent(inventoryItemMatch[1] ?? "");
+    const itemId = decodeURIComponent(inventoryItemMatch[2] ?? "");
+    const inventory = state.inventories[characterId];
+    if (!inventory) {
+      return notFound();
+    }
+    const category = body.category;
+    if (
+      typeof category !== "number" ||
+      !Number.isInteger(category) ||
+      category < 0 ||
+      category > 4
+    ) {
+      return jsonResponse({ message: "Invalid category" }, 400);
+    }
+    const items = inventory.items.map((item) =>
+      item.id === itemId ? { ...item, category } : item,
+    );
+    const targetItem = items.find((item) => item.id === itemId);
+    if (!targetItem) {
+      return notFound();
+    }
+    const patent =
+      state.playStates[characterId]?.patent ?? computePatentPreview(0);
+    const summary = summarizePatentInventoryLimits(
+      patent,
+      items.map((item) => ({
+        category: item.category ?? 0,
+        quantity: item.quantity,
+      })),
+    );
+    state.inventories[characterId] = { ...inventory, items, patent: summary };
+    return jsonResponse(targetItem);
   }
 
   const clueDetailMatch = new RegExp(

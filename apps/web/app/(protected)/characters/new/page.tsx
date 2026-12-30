@@ -28,6 +28,7 @@ import {
 import { useTranslations } from "next-intl";
 import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import { AttributeStepper } from "@/app/components/attribute-stepper";
+import { PatentSummaryCard } from "@/app/components/patent-summary-card";
 import { CharacterCreationSummary } from "./character-creation-summary";
 import {
   CharacterDescriptionStep,
@@ -88,6 +89,7 @@ export default function NewPlayerCharacterPage() {
     useState<AttributeErrorField | null>(null);
   const [values, setValues] = useState({
     name: "",
+    prestigePoints: 0,
     concept: "",
     origin: "",
     characterClass: "",
@@ -784,6 +786,12 @@ export default function NewPlayerCharacterPage() {
               t={t}
             />
           )}
+          <PatentSummaryCard
+            prestigePoints={values.prestigePoints}
+            origin={values.origin || null}
+            editable
+            onChange={(value) => update("prestigePoints", value)}
+          />
         </section>
         {error && (
           <p

@@ -43,6 +43,7 @@ export type NpcStatBlockValues = {
 
 export type NpcEditorValues = {
   name: string;
+  prestigePoints: number;
   concept: string;
   appearance: string;
   personality: string;
@@ -86,6 +87,7 @@ export type RawNpcStatBlockResponse = {
 export type RawNpcCharacterResponse = {
   id?: string;
   name?: string | null;
+  prestigePoints?: number | null;
   concept?: string | null;
   appearance?: string | null;
   personality?: string | null;
@@ -152,6 +154,7 @@ export const NPC_DRAFT_STORAGE_KEY = "lore-forge:npc-sheet-draft:v1";
 
 export const DEFAULT_NPC_VALUES: NpcEditorValues = {
   name: "",
+  prestigePoints: 0,
   concept: "",
   appearance: "",
   personality: "",
@@ -283,6 +286,11 @@ export function normalizeNpcValues(
   const attrs = raw.attributes;
   return {
     name: raw.name ?? "",
+    prestigePoints:
+      typeof raw.prestigePoints === "number" &&
+      Number.isFinite(raw.prestigePoints)
+        ? Math.max(0, Math.trunc(raw.prestigePoints))
+        : DEFAULT_NPC_VALUES.prestigePoints,
     concept: raw.concept ?? "",
     appearance: raw.appearance ?? "",
     personality: raw.personality ?? "",

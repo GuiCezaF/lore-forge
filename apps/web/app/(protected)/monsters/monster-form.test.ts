@@ -11,6 +11,7 @@ import {
   removeAbilityRow,
   removeAttackRow,
   removeSkillRow,
+  toggleSecondaryElement,
   updateAbilityRow,
   updateAttackRow,
   updateSkillRow,
@@ -24,6 +25,7 @@ describe("monster-form", () => {
     expect(fromEmpty).toEqual({
       vd: 20,
       element: "blood",
+      secondaryElements: [],
       creatureType: "Criatura",
       size: "medium",
       defense: 10,
@@ -212,5 +214,61 @@ describe("monster-form", () => {
     expect(dynamic.skills).toEqual([]);
     expect(dynamic.attacks).toEqual([]);
     expect(dynamic.abilities).toEqual([]);
+  });
+
+  it("normalizes, toggles and persists secondaryElements deduplicated against element", () => {
+    const legacy = normalizeMonsterThreatData({});
+    expect(legacy.secondaryElements).toEqual([]);
+
+    const normalized = normalizeMonsterThreatData({
+      element: "blood",
+      secondaryElements: [
+        "blood",
+        "death",
+        "death",
+        "knowledge",
+        "invalid",
+        42,
+      ],
+    });
+    expect(normalized.element).toBe("blood");
+    expect(normalized.secondaryElements).toEqual(["death", "knowledge"]);
+
+    const form = createEmptyMonsterForm("user");
+    expect(form.secondaryElements).toEqual([]);
+    form.name = "Arauto de Cinzas";
+    form.element = "blood";
+    expect(toggleSecondaryElement(form, "blood")).toEqual([]);
+    form.secondaryElements = toggleSecondaryElement(form, "death");
+    form.secondaryElements = toggleSecondaryElement(form, "death");
+    expect(form.secondaryElements).toEqual([]);
+    form.secondaryElements = toggleSecondaryElement(form, "death");
+    form.secondaryElements = [
+      ...toggleSecondaryElement(form, "knowledge"),
+      "death",
+      "blood",
+    ];
+
+    const payload = buildMonsterPayload(form);
+    expect(payload.data.element).toBe("blood");
+    expect(payload.data.secondaryElements).toEqual(["death", "knowledge"]);
+
+    const mapped = monsterToFormValues({
+      id: "22222222-2222-4222-8222-222222222222",
+      ownerUserId: "user-1",
+      campaignId: null,
+      scope: "user",
+      name: "Arauto de Cinzas",
+      description: "Registro v1.3",
+      data: {
+        element: "death",
+        secondaryElements: ["blood", "energy", "blood"],
+      },
+      imageAssetId: null,
+      locked: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    expect(mapped.secondaryElements).toEqual(["blood", "energy"]);
   });
 });

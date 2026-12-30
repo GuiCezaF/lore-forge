@@ -8,7 +8,12 @@ import {
   selectClassName,
   textareaClassName,
 } from "@/app/components/app-ui";
-import type { EditableMonsterScope, MonsterFormValues } from "./monster-form";
+import {
+  PARANORMAL_ELEMENTS,
+  type EditableMonsterScope,
+  type MonsterFormValues,
+  toggleSecondaryElement,
+} from "./monster-form";
 
 type CampaignOption = {
   id: string;
@@ -153,6 +158,50 @@ export function MonsterEditorIdentitySection({
             className={inputClassName}
           />
         </label>
+
+        <div className="space-y-2 border-t border-rule pt-4 sm:col-span-2">
+          <p
+            id="monster-secondary-elements-label"
+            className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-muted"
+          >
+            {t("editor.secondaryElements")}
+          </p>
+          <div
+            role="group"
+            aria-labelledby="monster-secondary-elements-label"
+            className="flex flex-wrap gap-2"
+          >
+            {PARANORMAL_ELEMENTS.filter(
+              (element) => element !== values.element,
+            ).map((element) => {
+              const isSelected = values.secondaryElements.includes(element);
+              return (
+                <button
+                  key={element}
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={t(`elements.${element}`)}
+                  onClick={() =>
+                    onUpdateField(
+                      "secondaryElements",
+                      toggleSecondaryElement(values, element),
+                    )
+                  }
+                  className={`min-h-11 rounded-sm border px-3 py-2 font-mono text-xs font-bold uppercase tracking-[0.08em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e5b023] ${
+                    isSelected
+                      ? "border-[#9d1d2b] bg-[#f2e9e8] text-[#1f1719]"
+                      : "border-rule bg-dossier text-paper hover:border-paper"
+                  }`}
+                >
+                  {t(`elements.${element}`)}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted">
+            {t("editor.secondaryElementsHint")}
+          </p>
+        </div>
       </div>
     </fieldset>
   );

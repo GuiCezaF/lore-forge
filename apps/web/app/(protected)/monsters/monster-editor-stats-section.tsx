@@ -67,12 +67,16 @@ export function MonsterEditorStatsSection({
               id="monster-element"
               name="element"
               value={values.element}
-              onChange={(event) =>
+              onChange={(event) => {
+                const nextElement = event.target.value as ParanormalElement;
+                onUpdateField("element", nextElement);
                 onUpdateField(
-                  "element",
-                  event.target.value as ParanormalElement,
-                )
-              }
+                  "secondaryElements",
+                  values.secondaryElements.filter(
+                    (entry) => entry !== nextElement,
+                  ),
+                );
+              }}
               className={selectClassName}
             >
               {PARANORMAL_ELEMENTS.map((element) => (

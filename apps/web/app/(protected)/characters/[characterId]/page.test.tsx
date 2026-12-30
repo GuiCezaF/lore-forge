@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@/test/render-with-intl";
@@ -40,6 +46,14 @@ const BASE_CHARACTER = {
   campaignId: "camp-1",
   campaignName: "A Torre de Vidro",
   nex: 15,
+  prestigePoints: 60,
+  patent: {
+    slug: "agente-especial" as const,
+    name: "Agente Especial",
+    minPrestigePoints: 50,
+    creditLimit: "medium" as const,
+    limitsByCategory: { 1: 3, 2: 2, 3: 1, 4: 0 },
+  },
   origin: "academico",
   characterClass: "ocultista",
   path: null,
@@ -124,12 +138,25 @@ const PLAY_STATE = {
   conditions: "Atordoada",
   temporaryEffects: "Proteção arcana",
   gmNotes: null,
+  prestigePoints: 60,
+  patent: {
+    slug: "agente-especial" as const,
+    name: "Agente Especial",
+    minPrestigePoints: 50,
+    creditLimit: "medium" as const,
+    limitsByCategory: { 1: 3, 2: 2, 3: 1, 4: 0 },
+  },
   updatedAt: "2026-01-01T00:00:00.000Z",
   rituals: [{ slug: "decadencia", name: "Decadência", rank: 1, maxRank: 4 }],
 };
 
 const INVENTORY = {
   load: { capacity: 5, used: 2, excess: 0, isOverloaded: false },
+  patent: {
+    usedByCategory: { 1: 0, 2: 0, 3: 0, 4: 0 },
+    exceededCategories: [],
+    isOverPatentLimit: false,
+  },
   items: [
     {
       id: "inv-1",
@@ -138,6 +165,7 @@ const INVENTORY = {
       spacePerUnit: 2,
       totalSpace: 2,
       isEquipped: true,
+      category: 0,
       visibleNotes: "Bateria cheia",
       gmNotes: null,
     },
@@ -164,6 +192,43 @@ const RULESET = {
       minNex: 5,
       maxRank: 4,
       requiredClassSlug: null,
+      data: {
+        schemaVersion: 1,
+        circle: 1,
+        baseCostPe: 1,
+        elements: ["death"],
+        execution: "Ação padrão",
+        range: "Curto",
+        target: "1 ser",
+        duration: "Instantâneo",
+        resistance: "Vigor",
+        description: "A criatura apodrece diante de você.",
+        discente: "Aumenta o alcance para médio.",
+        verdadeiro: "Afeta todas as criaturas na área.",
+        requiresPath99Slug: null,
+      },
+    },
+    {
+      slug: "purificacao",
+      name: "Purificação",
+      minNex: 10,
+      maxRank: 3,
+      requiredClassSlug: "guerreiro",
+      data: {
+        schemaVersion: 1,
+        circle: 2,
+        baseCostPe: 3,
+        elements: ["energy"],
+        execution: "Ação completa",
+        range: "Pessoal",
+        target: "Você",
+        duration: "Cena",
+        resistance: "Vontade",
+        description: "Remove efeitos paranormais.",
+        discente: "Cura mais PV.",
+        verdadeiro: "Protege aliados próximos.",
+        requiresPath99Slug: null,
+      },
     },
   ],
 };
@@ -175,6 +240,18 @@ function mockCharacterApis(draft = DRAFT_WITH_CONFLICTS) {
       init?.method === "POST"
     ) {
       return { ok: true, status: 200, json: async () => draft };
+    }
+    if (
+      url.endsWith("/characters/char-1/edit-draft") &&
+      init?.method === "PUT"
+    ) {
+      return { ok: true, status: 200, json: async () => draft };
+    }
+    if (
+      url.endsWith("/characters/char-1/edit-draft/publish") &&
+      init?.method === "POST"
+    ) {
+      return { ok: true, status: 200, json: async () => ({}) };
     }
     if (url.endsWith("/characters/char-1/play-state")) {
       return { ok: true, status: 200, json: async () => PLAY_STATE };
@@ -306,8 +383,125 @@ describe("CharacterDetailPage", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Virar canto para próxima página" }),
     );
-    expect(screen.getByText("Decadência")).toBeInTheDocument();
+    expect(screen.getAllByText("Decadência").length).toBeGreaterThan(0);
     expect(screen.getByText("Lanterna Tática")).toBeInTheDocument();
+  });
+
+  it("patent summary displays API limits and sends prestigePoints on edit", async () => {
+    mockCharacterApis({ ...DRAFT_WITH_CONFLICTS, conflicts: [] });
+    renderWithIntl(<CharacterDetailPage />);
+
+    const heading = await screen.findByRole("heading", {
+      name: "Patente & Prestígio",
+    });
+    const card = heading.closest("section");
+    if (!(card instanceof HTMLElement)) {
+      throw new Error("Patent summary card not found");
+    }
+
+    const input = within(card).getByLabelText("Pontos de Prestígio (PP)");
+    expect(input).toHaveValue(60);
+    expect(input).toHaveAttribute("readonly");
+    expect(within(card).getAllByText("Agente Especial").length).toBeGreaterThan(
+      0,
+    );
+    expect(within(card).getAllByText("Médio").length).toBeGreaterThan(0);
+    expect(within(card).getByText("Cat. I")).toBeInTheDocument();
+    expect(within(card).getByText("Cat. II")).toBeInTheDocument();
+    expect(within(card).getByText("Cat. III")).toBeInTheDocument();
+    expect(within(card).getByText("Cat. IV")).toBeInTheDocument();
+    expect(within(card).getByText("Recruta 0")).toBeInTheDocument();
+    expect(within(card).getByText("Operador 20")).toBeInTheDocument();
+    expect(within(card).getByText("Agente Especial 50")).toBeInTheDocument();
+    expect(
+      within(card).getByText("Oficial de Operações 100"),
+    ).toBeInTheDocument();
+    expect(within(card).getByText("Agente de Elite 200")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retomar edição" }));
+    await waitFor(() =>
+      expect(
+        within(card).getByLabelText("Pontos de Prestígio (PP)"),
+      ).not.toHaveAttribute("readonly"),
+    );
+
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Oficial de Operações 100" }),
+    );
+    expect(within(card).getByLabelText("Pontos de Prestígio (PP)")).toHaveValue(
+      100,
+    );
+    expect(
+      within(card).getAllByText("Oficial de Operações").length,
+    ).toBeGreaterThan(0);
+
+    await waitFor(
+      () => {
+        const putCall = apiFetch.mock.calls.find(
+          ([url, init]) =>
+            String(url).endsWith("/characters/char-1/edit-draft") &&
+            (init as RequestInit | undefined)?.method === "PUT",
+        );
+        expect(putCall).toBeDefined();
+        const body = JSON.parse(
+          String((putCall?.[1] as RequestInit | undefined)?.body),
+        ) as { prestigePoints?: number };
+        expect(body.prestigePoints).toBe(100);
+      },
+      { timeout: 3000 },
+    );
+  });
+
+  it("ritual dossier renders independent details cards with technical fields", async () => {
+    mockCharacterApis();
+    renderWithIntl(<CharacterDetailPage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Helena Duarte" });
+    fireEvent.click(screen.getByRole("tab", { name: /Inventário e campo/i }));
+
+    const details = Array.from(
+      document.querySelectorAll<HTMLDetailsElement>(
+        "details[data-ritual-slug]",
+      ),
+    );
+    expect(details.length).toBeGreaterThanOrEqual(2);
+    for (const element of details) {
+      expect(element).not.toHaveAttribute("name");
+      const summary = element.querySelector("summary");
+      expect(summary).not.toBeNull();
+      expect(summary?.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull();
+    }
+
+    const decadencia = document.querySelector<HTMLDetailsElement>(
+      'details[data-ritual-slug="decadencia"]',
+    );
+    if (!decadencia) {
+      throw new Error("Decadência dossier not found");
+    }
+    const summary = decadencia.querySelector("summary");
+    if (!summary) {
+      throw new Error("Decadência summary not found");
+    }
+    expect(summary).toHaveTextContent("Decadência");
+    expect(summary).toHaveTextContent("Morte");
+    expect(summary).toHaveTextContent("1º Círculo");
+    expect(summary).toHaveTextContent("1 PE");
+
+    expect(decadencia).toHaveTextContent(
+      "Execução: Ação padrão · Alcance: Curto · Alvo: 1 ser · Duração: Instantâneo · Resistência: Vigor",
+    );
+    expect(decadencia).toHaveTextContent("A criatura apodrece diante de você.");
+    expect(decadencia).toHaveTextContent("Discente");
+    expect(decadencia).toHaveTextContent("Aumenta o alcance para médio.");
+    expect(decadencia).toHaveTextContent("Verdadeiro");
+    expect(decadencia).toHaveTextContent("Afeta todas as criaturas na área.");
+
+    const purificacao = document.querySelector<HTMLDetailsElement>(
+      'details[data-ritual-slug="purificacao"]',
+    );
+    expect(purificacao).not.toBeNull();
+    expect(purificacao).toHaveTextContent("Purificação");
+    expect(purificacao).toHaveTextContent("Requer classe: guerreiro");
   });
 
   it("shows copy badge, 3x4 portrait summary, edge attribute steppers, and owner inventory without campaign", async () => {

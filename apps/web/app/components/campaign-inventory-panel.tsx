@@ -2,8 +2,17 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { StampBadge } from "@/app/components/app-ui";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
+import {
+  computePatentPreview,
+  formatCategoryBadge,
+  getPatentCategoryOptions,
+  summarizePatentInventoryLimits,
+  type Patent,
+  type PatentLimitsSummary,
+} from "@/lib/ordem-patents";
 
 type InventoryItem = {
   id: string;
@@ -12,6 +21,7 @@ type InventoryItem = {
   spacePerUnit: number;
   totalSpace: number;
   isEquipped: boolean;
+  category?: number;
   visibleNotes: string | null;
   gmNotes?: string | null;
 };
@@ -23,6 +33,7 @@ export type CampaignInventory = {
     excess: number;
     isOverloaded: boolean;
   };
+  patent?: PatentLimitsSummary;
   items: InventoryItem[];
   clues: {
     id: string;
@@ -32,6 +43,16 @@ export type CampaignInventory = {
     updatedAt: string;
   }[];
 };
+
+function getItemCategory(item: InventoryItem): number {
+  const category = item.category ?? 0;
+  return Number.isInteger(category) && category >= 0 && category <= 4
+    ? category
+    : 0;
+}
+
+const CATEGORY_SELECT_CLASS =
+  "min-h-11 rounded-sm border border-[#8a786d] bg-white px-2 py-1 font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#1f1719] outline-none transition focus:border-[#7a1622] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719]";
 
 type CatalogItem = {
   id: string;
@@ -43,6 +64,7 @@ type CatalogItem = {
 export function CampaignInventoryPanel({
   characterId,
   inventory,
+  patent,
   canManage,
   canEditGmNotes = false,
   isHistorical,
@@ -50,12 +72,24 @@ export function CampaignInventoryPanel({
 }: {
   characterId: string;
   inventory: CampaignInventory;
+  patent?: Patent | null;
   canManage: boolean;
   canEditGmNotes?: boolean;
   isHistorical: boolean;
   onChanged: () => Promise<void>;
 }) {
   const apiUrl = getBrowserApiUrl();
+  const patentLimits = patent ?? computePatentPreview(0, null);
+  const derivedLimits = summarizePatentInventoryLimits(
+    patentLimits,
+    inventory.items.map((item) => ({
+      category: getItemCategory(item),
+      quantity: item.quantity,
+    })),
+  );
+  const patentUsage = inventory.patent ?? derivedLimits;
+  const isOverPatentLimit =
+    inventory.patent?.isOverPatentLimit ?? derivedLimits.isOverPatentLimit;
   const [mode, setMode] = useState<"catalog" | "custom">("catalog");
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [form, setForm] = useState({
@@ -133,17 +167,55 @@ export function CampaignInventoryPanel({
     await onChanged();
   }
 
+  async function updateCategory(id: string, category: number) {
+    setError("");
+    const response = await apiFetch(
+      `${apiUrl}/characters/${characterId}/inventory/${id}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category }),
+      },
+    );
+    if (!response.ok) {
+      setError("Não foi possível atualizar a categoria do item.");
+      return;
+    }
+    await onChanged();
+  }
+
   return (
     <section className="space-y-5 text-[#1f1719]">
-      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-[#766758] pb-2.5">
-        <h2 className="font-display text-xl font-bold text-[#1f1719]">
-          Inventário
-        </h2>
-        <p className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-[#4f4144]">
-          Carga:{" "}
-          <span className="text-[#1f1719]">
-            {inventory.load.used} / {inventory.load.capacity}
-          </span>
+      <header className="space-y-2 border-b-2 border-[#766758] pb-2.5">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-bold text-[#1f1719]">
+            Inventário
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-mono text-xs font-bold uppercase tracking-[0.12em] text-[#4f4144]">
+              Carga:{" "}
+              <span className="text-[#1f1719]">
+                {inventory.load.used} / {inventory.load.capacity}
+              </span>
+            </p>
+            {isOverPatentLimit ? (
+              <StampBadge variant="hazard">Limite excedido</StampBadge>
+            ) : null}
+          </div>
+        </div>
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-[#4f4144]">
+          Patente
+          {patent?.name ? ` ${patent.name}` : ""}:{" "}
+          {getPatentCategoryOptions().map((category, index) => (
+            <span key={category}>
+              {index > 0 ? " · " : null}
+              <span className="text-[#1f1719]">
+                {formatCategoryBadge(category)}{" "}
+                {patentUsage.usedByCategory[category]}/
+                {patentLimits.limitsByCategory[category]}
+              </span>
+            </span>
+          ))}
         </p>
       </header>
 
@@ -168,24 +240,52 @@ export function CampaignInventoryPanel({
                   <span className="font-mono text-xs text-[#4f4144]">
                     ×{entry.quantity}
                   </span>
+                  <StampBadge variant="classified">
+                    {formatCategoryBadge(getItemCategory(entry))}
+                  </StampBadge>
                   {entry.isEquipped ? (
                     <span className="rounded-sm border border-[#4f4144] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#1f1719]">
                       Equipado
                     </span>
                   ) : null}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="font-mono text-xs text-[#4f4144]">
                     {entry.spacePerUnit} / un. ({entry.totalSpace} total)
                   </span>
                   {canManage && !isHistorical ? (
-                    <button
-                      type="button"
-                      onClick={() => void remove(entry.id)}
-                      className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#7a1622] underline-offset-2 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719]"
-                    >
-                      Remover
-                    </button>
+                    <>
+                      <label className="inline-flex items-center gap-1.5">
+                        <span className="sr-only">
+                          Categoria de {entry.name}
+                        </span>
+                        <select
+                          aria-label={`Categoria de ${entry.name}`}
+                          value={getItemCategory(entry)}
+                          onChange={(event) =>
+                            void updateCategory(
+                              entry.id,
+                              Number(event.target.value),
+                            )
+                          }
+                          className={CATEGORY_SELECT_CLASS}
+                        >
+                          <option value={0}>Cat. 0</option>
+                          {getPatentCategoryOptions().map((category) => (
+                            <option key={category} value={category}>
+                              {formatCategoryBadge(category)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void remove(entry.id)}
+                        className="inline-flex min-h-11 items-center font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#7a1622] underline-offset-2 transition hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1f1719]"
+                      >
+                        Remover
+                      </button>
+                    </>
                   ) : null}
                 </div>
               </div>

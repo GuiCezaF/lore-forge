@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "@/app/types/entities";
@@ -49,8 +55,11 @@ const SYSTEM_ITEM: Item = {
 };
 
 describe("ItemsPage structured dossier", () => {
+  let postCounter = 0;
+
   beforeEach(() => {
     apiFetch.mockReset();
+    postCounter = 0;
     apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url.endsWith("/auth/me")) {
         return { ok: true, status: 200, json: async () => ({ id: "gm-1" }) };
@@ -68,13 +77,15 @@ describe("ItemsPage structured dossier", () => {
         return { ok: true, status: 200, json: async () => [SYSTEM_ITEM] };
       }
       if (url.endsWith("/items") && init?.method === "POST") {
+        postCounter += 1;
         const parsed = JSON.parse(String(init.body)) as Record<string, unknown>;
+        const suffix = String(postCounter).padStart(12, "0");
         return {
           ok: true,
           status: 201,
           json: async () => ({
             ...parsed,
-            id: "22222222-2222-4222-8222-222222222222",
+            id: `22222222-2222-4222-8222-${suffix}`,
             ownerUserId: "gm-1",
             locked: false,
             createdAt: "2026-01-02T00:00:00.000Z",
@@ -145,6 +156,189 @@ describe("ItemsPage structured dossier", () => {
       expect(body.data.equipmentType).toBe("weapon");
       expect(body.data.weapon?.damageFormula).toBe("2d6");
     });
+  });
+
+  it("filters modification and curse dossiers and clears empty filters", async () => {
+    renderWithIntl(<ItemsPage />);
+
+    expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Modificação" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Maldição" }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Tipo"), {
+      target: { value: "modification" },
+    });
+    expect(
+      await screen.findByText("Nenhum item corresponde aos filtros."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Tipo"), {
+      target: { value: "curse" },
+    });
+    expect(
+      await screen.findByText("Nenhum item corresponde aos filtros."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Buscar"), {
+      target: { value: "maldição" },
+    });
+    expect(
+      await screen.findByText("Nenhum item corresponde aos filtros."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(await screen.findByText("Lanterna Tática")).toBeInTheDocument();
+  });
+
+  it("creates a curse modification with structured fields and views it in the dossier", async () => {
+    renderWithIntl(<ItemsPage />);
+    await screen.findByText("Lanterna Tática");
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo dossiê/i }));
+    fireEvent.change(screen.getByLabelText(/Nome do equipamento/i), {
+      target: { value: "Maldição de Ferrugem" },
+    });
+    fireEvent.change(screen.getByLabelText(/Tipo de equipamento/i), {
+      target: { value: "curse" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
+    expect(screen.getByText("Pág. 02 / 03")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Tipos-alvo/i), {
+      target: { value: "Arma, Proteção" },
+    });
+    fireEvent.change(screen.getByLabelText(/Delta de categoria/i), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText(/Elemento \(opcional\)/i), {
+      target: { value: "death" },
+    });
+    fireEvent.change(screen.getByLabelText(/Pré-requisitos/i), {
+      target: { value: "Força 2\nTreinado em Armas" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
+    expect(screen.getByText("Pág. 03 / 03")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Criar Equipamento/i }));
+
+    await waitFor(() => {
+      const postCall = apiFetch.mock.calls.find(
+        (call) =>
+          String(call[0]).endsWith("/items") && call[1]?.method === "POST",
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(String(postCall?.[1]?.body)) as {
+        name: string;
+        data: {
+          equipmentType: string;
+          modification?: {
+            targetTypes: string[];
+            categoryDelta: number;
+            element?: string;
+            prerequisites: string[];
+          };
+        };
+      };
+      expect(body.name).toBe("Maldição de Ferrugem");
+      expect(body.data.equipmentType).toBe("curse");
+      expect(body.data.modification).toEqual({
+        targetTypes: ["Arma", "Proteção"],
+        categoryDelta: 2,
+        element: "death",
+        prerequisites: ["Força 2", "Treinado em Armas"],
+      });
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Ler dossiê" }));
+    fireEvent.click(
+      await screen.findByRole("tab", {
+        name: /Especificações Técnicas/i,
+      }),
+    );
+    const dossier = document.querySelector(".dossier-folder");
+    if (!(dossier instanceof HTMLElement)) {
+      throw new Error("Item dossier not found");
+    }
+    expect(
+      await within(dossier).findByText("Ficha de Maldição"),
+    ).toBeInTheDocument();
+    expect(within(dossier).getByText("+2")).toBeInTheDocument();
+    expect(within(dossier).getByText("Morte")).toBeInTheDocument();
+    expect(within(dossier).getByText("Proteção")).toBeInTheDocument();
+    expect(within(dossier).getByText("Força 2")).toBeInTheDocument();
+    expect(within(dossier).getByText("Treinado em Armas")).toBeInTheDocument();
+  });
+
+  it("persists versatile weapon modification fields and displays them in the dossier", async () => {
+    renderWithIntl(<ItemsPage />);
+    await screen.findByText("Lanterna Tática");
+
+    fireEvent.click(screen.getByRole("button", { name: /Novo dossiê/i }));
+    fireEvent.change(screen.getByLabelText(/Nome do equipamento/i), {
+      target: { value: "Espada Longa" },
+    });
+    fireEvent.change(screen.getByLabelText(/Tipo de equipamento/i), {
+      target: { value: "weapon" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
+    fireEvent.change(screen.getByLabelText(/Dano versátil/i), {
+      target: { value: "1d10+2" },
+    });
+    fireEvent.change(screen.getByLabelText(/Propriedades da arma/i), {
+      target: { value: "Versátil, Duas mãos" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
+    fireEvent.click(screen.getByRole("button", { name: /Criar Equipamento/i }));
+
+    await waitFor(() => {
+      const postCall = apiFetch.mock.calls.find(
+        (call) =>
+          String(call[0]).endsWith("/items") && call[1]?.method === "POST",
+      );
+      expect(postCall).toBeDefined();
+      const body = JSON.parse(String(postCall?.[1]?.body)) as {
+        name: string;
+        data: {
+          equipmentType: string;
+          weapon?: {
+            secondaryDamageFormula?: string;
+            properties?: string[];
+          };
+        };
+      };
+      expect(body.name).toBe("Espada Longa");
+      expect(body.data.equipmentType).toBe("weapon");
+      expect(body.data.weapon?.secondaryDamageFormula).toBe("1d10+2");
+      expect(body.data.weapon?.properties).toEqual(["Versátil", "Duas mãos"]);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Ler dossiê" }));
+    fireEvent.click(
+      await screen.findByRole("tab", {
+        name: /Especificações Técnicas/i,
+      }),
+    );
+    const dossier = document.querySelector(".dossier-folder");
+    if (!(dossier instanceof HTMLElement)) {
+      throw new Error("Item dossier not found");
+    }
+    expect(
+      await within(dossier).findByText("Dano versátil"),
+    ).toBeInTheDocument();
+    expect(within(dossier).getByText("1d10+2")).toBeInTheDocument();
+    expect(within(dossier).getByText("Propriedades")).toBeInTheDocument();
+    expect(within(dossier).getByText("Versátil")).toBeInTheDocument();
+    expect(within(dossier).getByText("Duas mãos")).toBeInTheDocument();
   });
 
   it("clones a system dossier into the user scope", async () => {

@@ -7,6 +7,7 @@ import { DossierBookShell } from "@/app/components/dossier-book-shell";
 import type { Item } from "@/app/types/entities";
 import {
   type EditableItemScope,
+  formatCategoryDelta,
   getCategoryLabel,
   getElementLabel,
   getEquipmentTypeLabel,
@@ -229,6 +230,33 @@ export function ItemDossierView({
                   </dt>
                   <dd className="font-bold">{data.weapon.proficiency}</dd>
                 </div>
+                {data.weapon.secondaryDamageFormula ? (
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
+                      Dano versátil
+                    </dt>
+                    <dd className="font-bold">
+                      {data.weapon.secondaryDamageFormula}
+                    </dd>
+                  </div>
+                ) : null}
+                {data.weapon.properties && data.weapon.properties.length > 0 ? (
+                  <div className="sm:col-span-3">
+                    <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
+                      Propriedades
+                    </dt>
+                    <dd className="mt-1 flex flex-wrap gap-1.5">
+                      {data.weapon.properties.map((property, index) => (
+                        <span
+                          key={`${property}-${index}`}
+                          className="rounded-sm border border-[#9e8f86] bg-white/70 px-2 py-0.5 font-mono text-xs text-[#1f1719]"
+                        >
+                          {property}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                ) : null}
               </dl>
             </section>
           ) : null}
@@ -298,7 +326,73 @@ export function ItemDossierView({
             </section>
           ) : null}
 
-          {!data.weapon && !data.protection && !data.paranormal ? (
+          {data.modification ? (
+            <section className="space-y-3 rounded-sm border border-[#7a1622] bg-[#e6dcd8] p-4">
+              <h3 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#7a1622]">
+                {data.equipmentType === "curse"
+                  ? "Ficha de Maldição"
+                  : "Ficha de Modificação"}
+              </h3>
+              <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
+                    Delta de categoria
+                  </dt>
+                  <dd className="font-bold">
+                    {formatCategoryDelta(data.modification.categoryDelta)}
+                  </dd>
+                </div>
+                {data.modification.element ? (
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
+                      Elemento
+                    </dt>
+                    <dd className="font-bold">
+                      {getElementLabel(data.modification.element)}
+                    </dd>
+                  </div>
+                ) : null}
+                <div className="sm:col-span-3">
+                  <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
+                    Tipos-alvo
+                  </dt>
+                  <dd className="mt-1 flex flex-wrap gap-1.5">
+                    {data.modification.targetTypes.length > 0 ? (
+                      data.modification.targetTypes.map((target, index) => (
+                        <span
+                          key={`${target}-${index}`}
+                          className="rounded-sm border border-[#9e8f86] bg-white/70 px-2 py-0.5 font-mono text-xs text-[#1f1719]"
+                        >
+                          {target}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[#4f4144]">Nenhum tipo-alvo.</span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+              {data.modification.prerequisites.length > 0 ? (
+                <div>
+                  <h4 className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#4f4144]">
+                    Pré-requisitos
+                  </h4>
+                  <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-[#1f1719]">
+                    {data.modification.prerequisites.map(
+                      (prerequisite, index) => (
+                        <li key={`${prerequisite}-${index}`}>{prerequisite}</li>
+                      ),
+                    )}
+                  </ul>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
+          {!data.weapon &&
+          !data.protection &&
+          !data.paranormal &&
+          !data.modification ? (
             <div className="rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-4 text-sm text-[#4f4144]">
               Este equipamento não possui ficha técnica de arma, proteção ou
               artefato paranormal. Consulte a página 03 para efeitos especiais e

@@ -23,7 +23,9 @@ export type ItemEquipmentType =
   | "general"
   | "paranormal"
   | "ammunition"
-  | "accessory";
+  | "accessory"
+  | "modification"
+  | "curse";
 
 export type ItemCategory = 0 | 1 | 2 | 3 | 4;
 
@@ -35,6 +37,8 @@ export type ItemWeaponStats = {
   damageType: string;
   criticalThreshold: number;
   criticalMultiplier: number;
+  secondaryDamageFormula?: string;
+  properties?: string[];
 };
 
 export type ItemProtectionStats = {
@@ -50,6 +54,13 @@ export type ItemParanormalStats = {
   sideEffect: string;
 };
 
+export type ItemModificationStats = {
+  targetTypes: string[];
+  categoryDelta: number;
+  element?: ParanormalElement;
+  prerequisites: string[];
+};
+
 export type ItemEffectEntry = {
   name: string;
   summary: string;
@@ -62,6 +73,7 @@ export type ItemEquipmentData = {
   weapon?: ItemWeaponStats;
   protection?: ItemProtectionStats;
   paranormal?: ItemParanormalStats;
+  modification?: ItemModificationStats;
   effects: ItemEffectEntry[];
   notes: string;
 };
@@ -136,6 +148,7 @@ export type MonsterAbility = {
 export type MonsterThreatData = {
   vd: number;
   element: ParanormalElement;
+  secondaryElements: ParanormalElement[];
   creatureType: string;
   size: CreatureSize;
   defense: number;

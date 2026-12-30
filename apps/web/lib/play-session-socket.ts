@@ -1,4 +1,5 @@
 import { io } from "socket.io-client";
+import type { Patent } from "./ordem-patents";
 import { getSocketApiUrl } from "./api-url";
 
 export type PlaySessionStatus = "active" | "ended";
@@ -90,6 +91,8 @@ export type PlayState = {
   conditions: string;
   temporaryEffects: string;
   gmNotes: string | null;
+  prestigePoints: number;
+  patent: Patent;
   updatedAt: string;
   rituals: CampaignRitual[];
 };

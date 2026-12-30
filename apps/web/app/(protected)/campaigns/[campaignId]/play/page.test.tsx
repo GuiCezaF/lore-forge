@@ -852,10 +852,20 @@ describe("PlaySessionPage", () => {
     fake.trigger("connect");
     await screen.findByRole("button", { name: "Rolar Agilidade" });
 
-    fireEvent.change(screen.getByLabelText("Selecionar ritual"), {
-      target: { value: "barreira" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar ritual" }));
+    const barreiraDetails = document.querySelector<HTMLDetailsElement>(
+      'details[data-ritual-slug="barreira"]',
+    );
+    if (!barreiraDetails) {
+      throw new Error("Barreira ritual dossier not found");
+    }
+    const barreiraSummary = barreiraDetails.querySelector("summary");
+    if (!barreiraSummary) {
+      throw new Error("Barreira ritual summary not found");
+    }
+    fireEvent.click(barreiraSummary);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar ritual: Barreira" }),
+    );
     await waitFor(() =>
       expect(
         harness.requestsFor("PUT", "/characters/pc-1/rituals/barreira")[0]?.body
@@ -921,6 +931,136 @@ describe("PlaySessionPage", () => {
       ),
     );
     expect(within(imageDialog).getByText("Verso: 1927")).toBeInTheDocument();
+  });
+
+  it("prestige adjuster lets gm patch prestigePoints in the play sheet", async () => {
+    const harness = createHarness({ viewerRole: "gm" });
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+
+    fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+    const sheetModal = document.querySelector(
+      '[data-play-sheet-modal="true"]',
+    ) as HTMLElement;
+    expect(sheetModal).not.toBeNull();
+    await within(sheetModal).findByRole("button", { name: "Rolar Agilidade" });
+
+    expect(
+      within(sheetModal).getByText("Patente & Prestígio · Mestre"),
+    ).toBeInTheDocument();
+    const prestigeInput = within(sheetModal).getByLabelText(
+      "Pontos de Prestígio (PP)",
+    );
+    expect(prestigeInput).toHaveValue(60);
+
+    fireEvent.change(prestigeInput, { target: { value: "120" } });
+    fireEvent.click(
+      within(sheetModal).getByRole("button", {
+        name: "Salvar pontos de prestígio",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        harness
+          .requestsFor("PATCH", "/characters/pc-1/play-state")
+          .some(
+            (request) =>
+              (request.body as { prestigePoints?: number }).prestigePoints ===
+              120,
+          ),
+      ).toBe(true),
+    );
+  });
+
+  it("prestige adjuster is hidden from campaign players", async () => {
+    const harness = createHarness({ viewerRole: "player" });
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+    await screen.findByRole("button", { name: "Rolar Agilidade" });
+
+    expect(
+      screen.queryByLabelText("Pontos de Prestígio (PP)"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Patente & Prestígio · Mestre"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("ritual filter narrows catalog by element circle and search without class hiding", async () => {
+    const harness = createHarness({ viewerRole: "player" });
+    harness.install(apiFetch);
+    await renderWorkspace();
+    fake.trigger("connect");
+    await screen.findByRole("button", { name: "Rolar Agilidade" });
+
+    const filterBar = screen.getByRole("search", {
+      name: "Filtros de rituais",
+    });
+    expect(within(filterBar).getByRole("status")).toHaveTextContent(
+      "2 de 2 rituais",
+    );
+    const barreiraDetails = document.querySelector<HTMLDetailsElement>(
+      'details[data-ritual-slug="barreira"]',
+    );
+    expect(barreiraDetails).not.toBeNull();
+    expect(barreiraDetails).toHaveTextContent("Requer classe: ocultista");
+
+    fireEvent.change(within(filterBar).getByLabelText("Elemento"), {
+      target: { value: "blood" },
+    });
+    expect(within(filterBar).getByRole("status")).toHaveTextContent(
+      "1 de 2 rituais",
+    );
+    expect(
+      document.querySelector('details[data-ritual-slug="luz"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector('details[data-ritual-slug="barreira"]'),
+    ).not.toBeNull();
+
+    fireEvent.change(within(filterBar).getByLabelText("Círculo"), {
+      target: { value: "2" },
+    });
+    expect(within(filterBar).getByRole("status")).toHaveTextContent(
+      "1 de 2 rituais",
+    );
+
+    fireEvent.change(within(filterBar).getByLabelText("Buscar ritual"), {
+      target: { value: "luz" },
+    });
+    expect(within(filterBar).getByRole("status")).toHaveTextContent(
+      "0 de 2 rituais",
+    );
+    expect(screen.getByText("Nenhum ritual encontrado")).toBeInTheDocument();
+
+    fireEvent.click(
+      within(filterBar).getByRole("button", { name: "Limpar filtros" }),
+    );
+    expect(within(filterBar).getByRole("status")).toHaveTextContent(
+      "2 de 2 rituais",
+    );
+    expect(
+      document.querySelector('details[data-ritual-slug="luz"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('details[data-ritual-slug="barreira"]'),
+    ).not.toBeNull();
+
+    fireEvent.change(within(filterBar).getByLabelText("Buscar ritual"), {
+      target: { value: "barreira" },
+    });
+    expect(within(filterBar).getByRole("status")).toHaveTextContent(
+      "1 de 2 rituais",
+    );
+    expect(
+      document.querySelector('details[data-ritual-slug="barreira"]'),
+    ).not.toBeNull();
+    expect(
+      document.querySelector('details[data-ritual-slug="luz"]'),
+    ).toBeNull();
   });
 
   it("lets gm switch sheets and deliver clues", async () => {

@@ -359,6 +359,7 @@ export default function PlaySessionPage() {
               onUpdateState={controller.updatePlayState}
               onPutRitual={controller.putRitual}
               onDeleteRitual={controller.deleteRitual}
+              onUpdateInventoryCategory={controller.updateInventoryItemCategory}
               onOpenClue={controller.openClue}
               onPublishClue={controller.publishClue}
               onDeliverClue={controller.deliverClue}
@@ -416,6 +417,7 @@ export default function PlaySessionPage() {
           onUpdateState={controller.updatePlayState}
           onPutRitual={controller.putRitual}
           onDeleteRitual={controller.deleteRitual}
+          onUpdateInventoryCategory={controller.updateInventoryItemCategory}
           onOpenClue={controller.openClue}
           onPublishClue={controller.publishClue}
           onDeliverClue={controller.deliverClue}

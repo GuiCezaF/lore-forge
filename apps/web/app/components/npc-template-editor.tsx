@@ -17,6 +17,7 @@ import {
   textareaClassName,
 } from "@/app/components/app-ui";
 import { DossierBookShell } from "@/app/components/dossier-book-shell";
+import { PatentSummaryCard } from "@/app/components/patent-summary-card";
 import { useRouter } from "@/i18n/navigation";
 import { apiFetch } from "@/lib/api-client";
 import { getBrowserApiUrl } from "@/lib/api-url";
@@ -377,6 +378,13 @@ export function NpcSheetEditor({
               </button>
             ) : null}
           </label>
+          <div className="sm:col-span-2">
+            <PatentSummaryCard
+              prestigePoints={values.prestigePoints}
+              editable
+              onChange={(value) => updateField("prestigePoints", value)}
+            />
+          </div>
         </div>
 
         <div

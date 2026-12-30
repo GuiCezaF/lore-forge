@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { useTranslations } from "next-intl";
 import { AttributeStepper } from "@/app/components/attribute-stepper";
+import { PatentSummaryCard } from "@/app/components/patent-summary-card";
 import {
   fieldCaptionClassName,
   fieldLabelClassName,
@@ -194,6 +195,13 @@ export function SheetTab({
           ))}
         </div>
       </div>
+      <PatentSummaryCard
+        prestigePoints={character.prestigePoints ?? 0}
+        origin={character.origin}
+        patent={character.patent ?? null}
+        editable={editable}
+        onChange={(value) => set("prestigePoints", value)}
+      />
     </section>
   );
 }
