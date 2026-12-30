@@ -1,5 +1,12 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
+import { CACHE_KEYS } from '../cache/cache-keys';
+import { RedisCacheService } from '../cache/redis-cache.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import {
@@ -72,9 +79,23 @@ export interface RulesetCatalog {
 
 @Injectable()
 export class RulesService {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Optional() private readonly cache?: RedisCacheService,
+  ) {}
 
   async getCatalog(version: string): Promise<RulesetCatalog> {
+    if (!this.cache) {
+      return this.loadCatalog(version);
+    }
+    return this.cache.getOrSet(
+      CACHE_KEYS.ruleset(version),
+      this.cache.getRulesetTtlSeconds(),
+      () => this.loadCatalog(version),
+    );
+  }
+
+  private async loadCatalog(version: string): Promise<RulesetCatalog> {
     const [ruleset] = await this.db
       .select()
       .from(rulesets)

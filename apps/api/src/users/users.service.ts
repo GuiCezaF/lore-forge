@@ -22,6 +22,7 @@ import {
   users,
 } from '../database/schema';
 import { PlaySessionRealtimeService } from '../play-sessions/play-session-realtime.service';
+import { RedisCacheService } from '../cache/redis-cache.service';
 
 @Injectable()
 export class UsersService {
@@ -33,6 +34,8 @@ export class UsersService {
     private readonly db?: Database,
     @Optional()
     private readonly realtime?: PlaySessionRealtimeService,
+    @Optional()
+    private readonly cache?: RedisCacheService,
   ) {}
 
   async findPublicById(id: string): Promise<PublicUser> {
@@ -131,9 +134,17 @@ export class UsersService {
     if (!this.db) {
       await this.userRepository.softDelete(user.id, now);
       this.realtime?.revokeUser(user.id, 'account-deleted');
+      await this.invalidateDeletedAccountCaches(user.id);
       return;
     }
+    let affectedCampaignMemberIds: string[] = [];
     await this.db.transaction(async (trx) => {
+      const ownedMemberRows = await trx
+        .select({ userId: campaignMembers.userId })
+        .from(campaignMembers)
+        .innerJoin(campaigns, eq(campaigns.id, campaignMembers.campaignId))
+        .where(eq(campaigns.ownerUserId, user.id));
+      affectedCampaignMemberIds = ownedMemberRows.map((row) => row.userId);
       await trx
         .update(users)
         .set({
@@ -167,6 +178,29 @@ export class UsersService {
         .where(eq(authSessions.userId, user.id));
     });
     this.realtime?.revokeUser(user.id, 'account-deleted');
+    await this.invalidateDeletedAccountCaches(
+      user.id,
+      affectedCampaignMemberIds,
+    );
+  }
+
+  private async invalidateDeletedAccountCaches(
+    userId: string,
+    affectedCampaignMemberIds: string[] = [],
+  ): Promise<void> {
+    if (!this.cache) {
+      return;
+    }
+    await Promise.all([
+      this.cache.invalidateCampaignsList([
+        userId,
+        ...affectedCampaignMemberIds,
+      ]),
+      this.cache.invalidateItemsList([userId]),
+      this.cache.invalidateMonstersList([userId]),
+      this.cache.invalidateCharactersList([userId]),
+      this.cache.invalidateNpcsList([userId]),
+    ]);
   }
 
   async updateLoginMetadata(userId: string): Promise<AuthUser> {

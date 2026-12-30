@@ -688,8 +688,64 @@ export async function main(
         counts,
       )}, duplicates: 0`,
     );
+    await invalidateSeedCatalogCache(
+      environment.REDIS_URL,
+      environment.REDIS_KEY_PREFIX ?? 'lf:v1',
+      catalog.rulesetVersion,
+    );
   } finally {
     await pool.end();
+  }
+}
+
+async function invalidateSeedCatalogCache(
+  redisUrl: string,
+  keyPrefix: string,
+  rulesetVersion: string,
+): Promise<void> {
+  if (!redisUrl.trim()) {
+    return;
+  }
+  const { Redis } = await import('ioredis');
+  const normalizedPrefix = keyPrefix.trim().replace(/:+$/, '');
+  const client = new Redis(redisUrl, {
+    lazyConnect: true,
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 5000,
+    commandTimeout: 2000,
+    tls: redisUrl.toLowerCase().startsWith('rediss://') ? {} : undefined,
+    retryStrategy: () => null,
+  });
+  client.on('error', () => {
+    // Handled by the fail-open catch block below without logging credentials.
+  });
+  try {
+    await client.connect();
+    await client.del(`${normalizedPrefix}:ruleset:${rulesetVersion}`);
+    await client.incr(`${normalizedPrefix}:catalog:v`);
+    console.log(
+      `Cache Redis invalidado para ruleset "${rulesetVersion}" e catalog:v incrementado.`,
+    );
+  } catch (error: unknown) {
+    const code =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+        ? error.code
+        : 'unavailable';
+    console.warn(
+      `Aviso: falha ao invalidar cache Redis apos seed (${code}); TTL expirara naturalmente.`,
+    );
+  } finally {
+    if (client.status === 'ready') {
+      await client.quit().catch(() => {
+        client.disconnect(false);
+      });
+    } else {
+      client.disconnect(false);
+    }
   }
 }
 

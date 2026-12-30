@@ -8,6 +8,9 @@ const DEFAULT_API_BASE_URL = 'http://localhost:3000';
 const DEFAULT_FRONTEND_BASE_URL = 'http://localhost:3001';
 const DEFAULT_JWT_SECRET = 'loreforge-dev-secret';
 const DEFAULT_R2_REGION = 'auto';
+const DEFAULT_CACHE_LIST_TTL_SECONDS = 300;
+const DEFAULT_CACHE_RULESET_TTL_SECONDS = 900;
+const REDIS_KEY_PREFIX_PATTERN = /^[a-zA-Z0-9:_-]+$/;
 
 function isValidUrlList(value: string): boolean {
   return value
@@ -60,6 +63,28 @@ const environmentSchema = z
     ALLOWED_USER_EMAILS: z.string().trim().optional(),
     DATABASE_URL: z.string().trim().min(1),
     REDIS_URL: z.string().trim().min(1),
+    REDIS_KEY_PREFIX: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(
+        REDIS_KEY_PREFIX_PATTERN,
+        'REDIS_KEY_PREFIX may only contain letters, numbers, colons, underscores, and hyphens',
+      )
+      .optional(),
+    CACHE_LIST_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(10)
+      .max(3600)
+      .default(DEFAULT_CACHE_LIST_TTL_SECONDS),
+    CACHE_RULESET_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .min(30)
+      .max(86400)
+      .default(DEFAULT_CACHE_RULESET_TTL_SECONDS),
     R2_ENDPOINT: z.string().url(),
     R2_BUCKET: z.string().trim().min(1),
     R2_ACCESS_KEY_ID: z.string().trim().min(1),
@@ -124,6 +149,11 @@ function assignEnvironmentToProcess(env: Environment): void {
     env.POST_LOGIN_REDIRECT_URL ?? env.FRONTEND_BASE_URL;
   process.env.DATABASE_URL = env.DATABASE_URL;
   process.env.REDIS_URL = env.REDIS_URL;
+  if (env.REDIS_KEY_PREFIX) {
+    process.env.REDIS_KEY_PREFIX = env.REDIS_KEY_PREFIX;
+  }
+  process.env.CACHE_LIST_TTL_SECONDS = String(env.CACHE_LIST_TTL_SECONDS);
+  process.env.CACHE_RULESET_TTL_SECONDS = String(env.CACHE_RULESET_TTL_SECONDS);
   process.env.R2_ENDPOINT = env.R2_ENDPOINT;
   process.env.R2_BUCKET = env.R2_BUCKET;
   process.env.R2_ACCESS_KEY_ID = env.R2_ACCESS_KEY_ID;

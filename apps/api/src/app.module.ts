@@ -4,6 +4,7 @@ import path from 'node:path';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
+import { RedisCacheModule } from './cache/redis-cache.module';
 import { AuthModule } from './auth/auth.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { CharactersModule } from './characters/characters.module';
@@ -29,6 +30,7 @@ import { validateEnvironment } from './config/environment';
         validateEnvironment(rawEnvironment as Record<string, unknown>),
     }),
     DatabaseModule,
+    RedisCacheModule,
     AuthModule,
     UsersModule,
     MediaModule,

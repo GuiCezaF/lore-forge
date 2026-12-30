@@ -6,6 +6,7 @@ import type { App } from 'supertest/types';
 import { io, type Socket as ClientSocket } from 'socket.io-client';
 import { AppModule } from '../src/app.module';
 import { AuthService } from '../src/auth/auth.service';
+import { RedisCacheService } from '../src/cache/redis-cache.service';
 import { CampaignsService } from '../src/campaigns/campaigns.service';
 import { DATABASE } from '../src/database/database.constants';
 import type { Database } from '../src/database/database.types';
@@ -123,6 +124,7 @@ describe('Patents and rituals by build (e2e)', () => {
   let app: INestApplication<App>;
   let baseUrl: string;
   let database: Database;
+  let cache: RedisCacheService;
   let usersService: UsersService;
   let authService: AuthService;
   let campaignsService: CampaignsService;
@@ -217,6 +219,7 @@ describe('Patents and rituals by build (e2e)', () => {
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
     database = moduleFixture.get(DATABASE);
+    cache = moduleFixture.get(RedisCacheService);
     usersService = moduleFixture.get(UsersService);
     authService = moduleFixture.get(AuthService);
     campaignsService = moduleFixture.get(CampaignsService);
@@ -256,6 +259,10 @@ describe('Patents and rituals by build (e2e)', () => {
           .update(campaigns)
           .set({ deletedAt: now, updatedAt: now })
           .where(inArray(campaigns.id, createdCampaignIds));
+      }
+      const trackedKeys = cache.getTrackedKeys();
+      if (trackedKeys.length > 0) {
+        await cache.del(...trackedKeys);
       }
     } finally {
       await app.close();
@@ -362,6 +369,7 @@ describe('Patents and rituals by build (e2e)', () => {
       ])
       .returning({ id: ruleOptions.id });
     try {
+      await cache.invalidateRuleset('op-rpg-1.3');
       const res = await api(pt).get('/characters/ruleset').expect(200);
       const ruleset = res.body as RulesetResponse;
       expect(
@@ -386,6 +394,7 @@ describe('Patents and rituals by build (e2e)', () => {
     } finally {
       const ids = inserted.map((row) => row.id);
       await database.delete(ruleOptions).where(inArray(ruleOptions.id, ids));
+      await cache.invalidateRuleset('op-rpg-1.3');
     }
   });
 

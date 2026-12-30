@@ -9,6 +9,9 @@ import {
 } from '@nestjs/common';
 import { and, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { deleteClueBoardEntriesForCampaign } from '../campaign-clues/clue-board-cascade';
+import { CACHE_KEYS } from '../cache/cache-keys';
+import { listCampaignParticipantUserIds } from '../cache/list-campaign-participant-user-ids';
+import { RedisCacheService } from '../cache/redis-cache.service';
 import { DATABASE } from '../database/database.constants';
 import type { Database } from '../database/database.types';
 import {
@@ -48,9 +51,23 @@ export class CampaignsService {
     private readonly usersService: UsersService,
     private readonly campaignCharactersService: CampaignCharactersService,
     @Optional() private readonly realtime?: PlaySessionRealtimeService,
+    @Optional() private readonly cache?: RedisCacheService,
   ) {}
 
   async listMyCampaigns(userId: string): Promise<CampaignResponseDto[]> {
+    if (!this.cache) {
+      return this.loadMyCampaigns(userId);
+    }
+    return this.cache.getOrSet(
+      CACHE_KEYS.campaignsList(userId),
+      this.cache.getListTtlSeconds(),
+      () => this.loadMyCampaigns(userId),
+    );
+  }
+
+  private async loadMyCampaigns(
+    userId: string,
+  ): Promise<CampaignResponseDto[]> {
     const owned = await this.db
       .select()
       .from(campaigns)
@@ -108,6 +125,7 @@ export class CampaignsService {
       })
       .returning();
 
+    await this.cache?.invalidateCampaignsList([userId]);
     return toCampaignResponseDto(campaign);
   }
 
@@ -116,7 +134,7 @@ export class CampaignsService {
     if (!access) throw new NotFoundException('Campaign not found');
     if (!access.isManager)
       throw new ForbiddenException('Only the GM can add NPCs');
-    return this.db.transaction(async (tx) => {
+    const attachedNpc = await this.db.transaction(async (tx) => {
       const [npc] = await tx
         .select()
         .from(characters)
@@ -152,6 +170,9 @@ export class CampaignsService {
           .onConflictDoNothing();
       return attached;
     });
+    await this.cache?.invalidateCharactersList([userId]);
+    await this.cache?.invalidateNpcsList([userId]);
+    return attachedNpc;
   }
 
   async createNpcSnapshot(
@@ -164,7 +185,7 @@ export class CampaignsService {
     if (!access.isManager)
       throw new ForbiddenException('Only the GM can add Campaign NPCs');
 
-    return this.db.transaction(async (tx) => {
+    const createdSnapshot = await this.db.transaction(async (tx) => {
       const [template] = await tx
         .select()
         .from(characters)
@@ -273,6 +294,9 @@ export class CampaignsService {
         );
       return snapshot;
     });
+    await this.cache?.invalidateCharactersList([userId]);
+    await this.cache?.invalidateNpcsList([userId]);
+    return createdSnapshot;
   }
 
   async getCampaign(
@@ -353,6 +377,10 @@ export class CampaignsService {
       .where(eq(campaigns.id, campaignId))
       .returning();
 
+    const participants = this.cache
+      ? await listCampaignParticipantUserIds(this.db, campaignId)
+      : [];
+    await this.cache?.invalidateCampaignsList(participants);
     return toCampaignResponseDto(updated);
   }
 
@@ -366,6 +394,9 @@ export class CampaignsService {
     }
 
     const now = new Date().toISOString();
+    const participants = this.cache
+      ? await listCampaignParticipantUserIds(this.db, campaignId)
+      : [];
     const removedClueIds = await this.db.transaction(async (tx) => {
       const deletedBoardClues = await deleteClueBoardEntriesForCampaign(
         tx,
@@ -398,6 +429,13 @@ export class CampaignsService {
       });
     }
     this.realtime?.revokeCampaign(campaignId, 'campaign-deleted');
+    await Promise.all([
+      this.cache?.invalidateCampaignsList(participants),
+      this.cache?.invalidateItemsList(participants),
+      this.cache?.invalidateCharactersList(participants),
+      this.cache?.invalidateNpcsList(participants),
+      this.cache?.invalidateMonstersList([access.campaign.ownerUserId]),
+    ]);
     // A campaign-bound sheet is historical once its campaign ends.  It stays
     // visible to its owner as an archived record and can only be copied.
   }
@@ -684,6 +722,13 @@ export class CampaignsService {
           ),
         );
     });
+    if (accepted) {
+      await Promise.all([
+        this.cache?.invalidateCampaignsList([userId]),
+        this.cache?.invalidateItemsList([userId]),
+        this.cache?.invalidateCharactersList([userId]),
+      ]);
+    }
   }
 
   async leaveCampaign(userId: string, campaignId: string): Promise<void> {
