@@ -357,4 +357,80 @@ describe("ItemsPage structured dossier", () => {
       expect(screen.getByDisplayValue("Lanterna Tática (cópia)")).toBeVisible();
     });
   });
+
+  it("paginates items and resets to page 1 on search, type, scope and clear filters", async () => {
+    const manyItems: Item[] = Array.from({ length: 12 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        ...SYSTEM_ITEM,
+        id: `70000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+        name: `Item ${number}`,
+        scope: "system",
+      };
+    });
+
+    apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/auth/me")) {
+        return { ok: true, status: 200, json: async () => ({ id: "gm-1" }) };
+      }
+      if (url.endsWith("/campaigns")) {
+        return { ok: true, status: 200, json: async () => [] };
+      }
+      if (url.endsWith("/items") && (!init?.method || init.method === "GET")) {
+        return { ok: true, status: 200, json: async () => manyItems };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+
+    renderWithIntl(<ItemsPage />);
+
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 itens"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Item 01")).toBeInTheDocument();
+    expect(screen.queryByText("Item 11")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(
+      await screen.findByText("Mostrando 11–12 de 12 itens"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Item 11")).toBeInTheDocument();
+    expect(screen.queryByText("Item 01")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Buscar"), {
+      target: { value: "Item" },
+    });
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 itens"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Item 01")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    fireEvent.change(screen.getByLabelText("Tipo"), {
+      target: { value: "general" },
+    });
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 itens"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    fireEvent.change(screen.getByLabelText("Escopo"), {
+      target: { value: "system" },
+    });
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 itens"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    fireEvent.change(screen.getByLabelText("Buscar"), {
+      target: { value: "inexistente" },
+    });
+    expect(
+      await screen.findByText("Nenhum item corresponde aos filtros."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 itens"),
+    ).toBeInTheDocument();
+  });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Search } from "lucide-react";
+import { useState } from "react";
 import {
   StampBadge,
   cx,
@@ -10,6 +11,7 @@ import {
   selectClassName,
   surfaceClassName,
 } from "@/app/components/app-ui";
+import { ListPagination } from "@/app/components/list-pagination";
 import type { Item, ItemEquipmentType } from "@/app/types/entities";
 import {
   ITEM_EQUIPMENT_TYPE_OPTIONS,
@@ -42,6 +44,7 @@ const SCOPE_LABELS: Record<ItemScopeFilter, string> = {
   user: "Pessoal",
   campaign: "Campanha",
 };
+const ITEM_PAGE_SIZE = 10;
 
 export function ItemListPanel({
   totalCount,
@@ -57,6 +60,34 @@ export function ItemListPanel({
   onSelect,
   onCreateNew,
 }: ItemListPanelProps) {
+  const [page, setPage] = useState(1);
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(items.length / ITEM_PAGE_SIZE)),
+  );
+  const pageStart = (safePage - 1) * ITEM_PAGE_SIZE;
+  const visibleItems = items.slice(pageStart, pageStart + ITEM_PAGE_SIZE);
+
+  function handleScopeChange(value: ItemScopeFilter) {
+    setPage(1);
+    onScopeChange(value);
+  }
+
+  function handleTypeChange(value: ItemTypeFilter) {
+    setPage(1);
+    onTypeChange(value);
+  }
+
+  function handleSearchChange(value: string) {
+    setPage(1);
+    onSearchChange(value);
+  }
+
+  function handleClearFilters() {
+    setPage(1);
+    onClearFilters();
+  }
+
   return (
     <aside className={`${surfaceClassName} flex flex-col gap-4 p-4`}>
       <div className="flex items-start justify-between gap-2 border-b border-rule pb-3">
@@ -90,7 +121,7 @@ export function ItemListPanel({
               id="item-search"
               type="search"
               value={searchQuery}
-              onChange={(event) => onSearchChange(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               placeholder="Nome ou tipo…"
               className={`${inputClassName} pl-9`}
             />
@@ -104,7 +135,7 @@ export function ItemListPanel({
               id="item-scope-filter"
               value={scopeFilter}
               onChange={(event) =>
-                onScopeChange(event.target.value as ItemScopeFilter)
+                handleScopeChange(event.target.value as ItemScopeFilter)
               }
               className={selectClassName}
             >
@@ -122,7 +153,7 @@ export function ItemListPanel({
               id="item-type-filter"
               value={typeFilter}
               onChange={(event) =>
-                onTypeChange(event.target.value as ItemTypeFilter)
+                handleTypeChange(event.target.value as ItemTypeFilter)
               }
               className={selectClassName}
             >
@@ -142,62 +173,74 @@ export function ItemListPanel({
           <p>Nenhum item corresponde aos filtros.</p>
           <button
             type="button"
-            onClick={onClearFilters}
+            onClick={handleClearFilters}
             className="dossier-paper__nav-btn min-h-11 px-3 text-xs uppercase tracking-[0.08em]"
           >
             Limpar filtros
           </button>
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {items.map((item) => {
-            const data = normalizeItemEquipmentData(item.data);
-            const isSelected = selectedId === item.id;
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-current={isSelected ? "true" : undefined}
-                  onClick={() => onSelect(item)}
-                  className={cx(
-                    "w-full rounded-sm border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]",
-                    isSelected
-                      ? "border-[#9d1d2b] bg-[#f2e9e8] text-[#1f1719]"
-                      : "border-rule bg-dossier/70 text-paper hover:border-paper",
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-semibold leading-snug">
-                      {item.name}
-                    </span>
-                    <span
-                      className={cx(
-                        "shrink-0 rounded-sm border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase",
-                        isSelected
-                          ? "border-[#7a1622] text-[#7a1622]"
-                          : "border-rule text-muted",
-                      )}
-                    >
-                      {getCategoryLabel(data.category)}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em]">
-                    <span>{getEquipmentTypeLabel(data.equipmentType)}</span>
-                    <span>·</span>
-                    <span>{SCOPE_LABELS[item.scope]}</span>
-                    <span>·</span>
-                    <span>{item.space} esp.</span>
-                  </div>
-                  {item.scope === "system" || item.locked ? (
-                    <div className="mt-2">
-                      <StampBadge variant="archive">Somente leitura</StampBadge>
+        <>
+          <ul className="flex flex-col gap-2">
+            {visibleItems.map((item) => {
+              const data = normalizeItemEquipmentData(item.data);
+              const isSelected = selectedId === item.id;
+              return (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    aria-current={isSelected ? "true" : undefined}
+                    onClick={() => onSelect(item)}
+                    className={cx(
+                      "w-full rounded-sm border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eab308]",
+                      isSelected
+                        ? "border-[#9d1d2b] bg-[#f2e9e8] text-[#1f1719]"
+                        : "border-rule bg-dossier/70 text-paper hover:border-paper",
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold leading-snug">
+                        {item.name}
+                      </span>
+                      <span
+                        className={cx(
+                          "shrink-0 rounded-sm border px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase",
+                          isSelected
+                            ? "border-[#7a1622] text-[#7a1622]"
+                            : "border-rule text-muted",
+                        )}
+                      >
+                        {getCategoryLabel(data.category)}
+                      </span>
                     </div>
-                  ) : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-[0.1em]">
+                      <span>{getEquipmentTypeLabel(data.equipmentType)}</span>
+                      <span>·</span>
+                      <span>{SCOPE_LABELS[item.scope]}</span>
+                      <span>·</span>
+                      <span>{item.space} esp.</span>
+                    </div>
+                    {item.scope === "system" || item.locked ? (
+                      <div className="mt-2">
+                        <StampBadge variant="archive">
+                          Somente leitura
+                        </StampBadge>
+                      </div>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <ListPagination
+            currentPage={safePage}
+            totalItems={items.length}
+            pageSize={ITEM_PAGE_SIZE}
+            onPageChange={setPage}
+            itemLabel="itens"
+            variant="board"
+          />
+        </>
       )}
     </aside>
   );

@@ -233,7 +233,10 @@ const RULESET = {
   ],
 };
 
-function mockCharacterApis(draft = DRAFT_WITH_CONFLICTS) {
+function mockCharacterApis(
+  draft = DRAFT_WITH_CONFLICTS,
+  rules: typeof RULESET = RULESET,
+) {
   apiFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     if (
       url.endsWith("/characters/char-1/edit-draft") &&
@@ -260,7 +263,7 @@ function mockCharacterApis(draft = DRAFT_WITH_CONFLICTS) {
       return { ok: true, status: 200, json: async () => INVENTORY };
     }
     if (url.endsWith("/characters/ruleset")) {
-      return { ok: true, status: 200, json: async () => RULESET };
+      return { ok: true, status: 200, json: async () => rules };
     }
     if (url.endsWith("/items")) {
       return { ok: true, status: 200, json: async () => [] };
@@ -589,5 +592,49 @@ describe("CharacterDetailPage", () => {
     expect(
       screen.getAllByRole("button", { name: "Enviar foto 3×4" }).length,
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("paginates rituals and resets to page 1 on search changes", async () => {
+    const manyRituals = Array.from({ length: 12 }, (_, index) => {
+      const number = String(index + 1).padStart(2, "0");
+      return {
+        ...RULESET.rituals[0],
+        slug: `ritual-${number}`,
+        name: `Ritual ${number}`,
+      };
+    });
+    mockCharacterApis(DRAFT_WITH_CONFLICTS, {
+      ...RULESET,
+      rituals: manyRituals,
+    });
+    renderWithIntl(<CharacterDetailPage />);
+
+    await screen.findByRole("heading", { level: 1, name: "Helena Duarte" });
+    fireEvent.click(screen.getByRole("tab", { name: /Inventário e campo/i }));
+
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 rituais"),
+    ).toBeInTheDocument();
+    expect(document.querySelectorAll("details[data-ritual-slug]")).toHaveLength(
+      10,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "2" }));
+    expect(
+      await screen.findByText("Mostrando 11–12 de 12 rituais"),
+    ).toBeInTheDocument();
+    expect(document.querySelectorAll("details[data-ritual-slug]")).toHaveLength(
+      2,
+    );
+
+    fireEvent.change(screen.getByLabelText("Buscar ritual"), {
+      target: { value: "Ritual" },
+    });
+    expect(
+      await screen.findByText("Mostrando 1–10 de 12 rituais"),
+    ).toBeInTheDocument();
+    expect(document.querySelectorAll("details[data-ritual-slug]")).toHaveLength(
+      10,
+    );
   });
 });

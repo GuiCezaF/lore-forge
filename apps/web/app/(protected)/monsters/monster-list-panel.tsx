@@ -2,6 +2,7 @@
 
 import { Lock, Plus, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import {
   PageSection,
   StampBadge,
@@ -10,6 +11,7 @@ import {
   inputClassName,
   primaryButtonClassName,
 } from "@/app/components/app-ui";
+import { ListPagination } from "@/app/components/list-pagination";
 import type { EntityScope, Monster } from "@/app/types/entities";
 import { normalizeMonsterThreatData } from "./monster-form";
 
@@ -33,6 +35,7 @@ const SCOPE_OPTIONS: readonly MonsterScopeFilter[] = [
   "user",
   "campaign",
 ];
+const MONSTER_PAGE_SIZE = 10;
 
 function getScopeStampVariant(scope: EntityScope) {
   if (scope === "system") return "archive" as const;
@@ -52,6 +55,26 @@ export function MonsterListPanel({
   onCreateNew,
 }: MonsterListPanelProps) {
   const t = useTranslations("monsters");
+  const [page, setPage] = useState(1);
+  const safePage = Math.min(
+    page,
+    Math.max(1, Math.ceil(monsters.length / MONSTER_PAGE_SIZE)),
+  );
+  const pageStart = (safePage - 1) * MONSTER_PAGE_SIZE;
+  const visibleMonsters = monsters.slice(
+    pageStart,
+    pageStart + MONSTER_PAGE_SIZE,
+  );
+
+  function handleScopeChange(scope: MonsterScopeFilter) {
+    setPage(1);
+    onScopeChange(scope);
+  }
+
+  function handleSearchChange(value: string) {
+    setPage(1);
+    onSearchChange(value);
+  }
 
   return (
     <PageSection
@@ -82,7 +105,7 @@ export function MonsterListPanel({
               id="monsters-search"
               type="search"
               value={searchQuery}
-              onChange={(event) => onSearchChange(event.target.value)}
+              onChange={(event) => handleSearchChange(event.target.value)}
               placeholder={t("searchPlaceholder")}
               autoCorrect="off"
               autoCapitalize="none"
@@ -100,7 +123,7 @@ export function MonsterListPanel({
               <TabButton
                 key={scope}
                 active={scopeFilter === scope}
-                onClick={() => onScopeChange(scope)}
+                onClick={() => handleScopeChange(scope)}
               >
                 {t(`scopes.${scope}`)}
               </TabButton>
@@ -117,56 +140,71 @@ export function MonsterListPanel({
             {t("emptyFiltered")}
           </div>
         ) : (
-          <ul className="space-y-2">
-            {monsters.map((monster) => {
-              const threat = normalizeMonsterThreatData(monster.data);
-              const isSelected = monster.id === selectedId;
-              const isLocked = monster.scope === "system" || monster.locked;
+          <>
+            <ul className="space-y-2">
+              {visibleMonsters.map((monster) => {
+                const threat = normalizeMonsterThreatData(monster.data);
+                const isSelected = monster.id === selectedId;
+                const isLocked = monster.scope === "system" || monster.locked;
 
-              return (
-                <li key={monster.id}>
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onSelect(monster)}
-                    className={cx(
-                      "w-full rounded-sm border p-3 text-left transition",
-                      isSelected
-                        ? "border-hazard bg-dossier text-paper"
-                        : "border-rule bg-ink text-paper hover:border-paper hover:bg-dossier",
-                    )}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <span className="font-display text-lg font-semibold leading-tight text-paper">
-                        {monster.name}
-                      </span>
-                      <StampBadge variant="danger">
-                        {t("vdLabel", { value: threat.vd })}
-                      </StampBadge>
-                    </div>
-
-                    <p className="mt-1 text-xs text-muted">
-                      {threat.creatureType} · {t(`elements.${threat.element}`)}
-                    </p>
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                      <StampBadge variant={getScopeStampVariant(monster.scope)}>
-                        {t(`scopes.${monster.scope}`)}
-                      </StampBadge>
-                      {isLocked ? (
-                        <StampBadge
-                          variant="archive"
-                          icon={<Lock className="h-3 w-3" aria-hidden="true" />}
-                        >
-                          {t("lockedBadge")}
+                return (
+                  <li key={monster.id}>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => onSelect(monster)}
+                      className={cx(
+                        "w-full rounded-sm border p-3 text-left transition",
+                        isSelected
+                          ? "border-hazard bg-dossier text-paper"
+                          : "border-rule bg-ink text-paper hover:border-paper hover:bg-dossier",
+                      )}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <span className="font-display text-lg font-semibold leading-tight text-paper">
+                          {monster.name}
+                        </span>
+                        <StampBadge variant="danger">
+                          {t("vdLabel", { value: threat.vd })}
                         </StampBadge>
-                      ) : null}
-                    </div>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+                      </div>
+
+                      <p className="mt-1 text-xs text-muted">
+                        {threat.creatureType} ·{" "}
+                        {t(`elements.${threat.element}`)}
+                      </p>
+
+                      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                        <StampBadge
+                          variant={getScopeStampVariant(monster.scope)}
+                        >
+                          {t(`scopes.${monster.scope}`)}
+                        </StampBadge>
+                        {isLocked ? (
+                          <StampBadge
+                            variant="archive"
+                            icon={
+                              <Lock className="h-3 w-3" aria-hidden="true" />
+                            }
+                          >
+                            {t("lockedBadge")}
+                          </StampBadge>
+                        ) : null}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <ListPagination
+              currentPage={safePage}
+              totalItems={monsters.length}
+              pageSize={MONSTER_PAGE_SIZE}
+              onPageChange={setPage}
+              itemLabel="monstros"
+              variant="board"
+            />
+          </>
         )}
       </div>
     </PageSection>

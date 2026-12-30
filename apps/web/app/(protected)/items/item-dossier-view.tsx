@@ -153,8 +153,8 @@ export function ItemDossierView({
     >
       {activePageIndex === 0 ? (
         <div className="space-y-4">
-          <dl className="grid gap-3 rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-4 text-sm sm:grid-cols-3">
-            <div>
+          <dl className="grid min-w-0 break-words gap-3 rounded-sm border border-[#9e8f86] bg-[#e6dcd8] p-4 text-sm sm:grid-cols-3">
+            <div className="min-w-0 break-words">
               <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
                 Tipo
               </dt>
@@ -162,7 +162,7 @@ export function ItemDossierView({
                 {getEquipmentTypeLabel(data.equipmentType)}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
                 Categoria
               </dt>
@@ -170,7 +170,7 @@ export function ItemDossierView({
                 {getCategoryLabel(data.category)}
               </dd>
             </div>
-            <div>
+            <div className="min-w-0 break-words">
               <dt className="font-mono text-[10px] font-bold uppercase text-[#4f4144]">
                 Espaço ocupado
               </dt>
@@ -198,8 +198,8 @@ export function ItemDossierView({
               <h3 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#1f1719]">
                 Especificações de Arma
               </h3>
-              <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                <div>
+              <dl className="grid min-w-0 break-words gap-3 text-sm sm:grid-cols-3">
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Dano
                   </dt>
@@ -207,7 +207,7 @@ export function ItemDossierView({
                     {data.weapon.damageFormula} ({data.weapon.damageType})
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Crítico
                   </dt>
@@ -216,7 +216,7 @@ export function ItemDossierView({
                     {data.weapon.criticalMultiplier}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Alcance & Empunhadura
                   </dt>
@@ -224,14 +224,14 @@ export function ItemDossierView({
                     {data.weapon.range} · {data.weapon.grip}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Proficiência
                   </dt>
                   <dd className="font-bold">{data.weapon.proficiency}</dd>
                 </div>
                 {data.weapon.secondaryDamageFormula ? (
-                  <div>
+                  <div className="min-w-0 break-words">
                     <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                       Dano versátil
                     </dt>
@@ -241,7 +241,7 @@ export function ItemDossierView({
                   </div>
                 ) : null}
                 {data.weapon.properties && data.weapon.properties.length > 0 ? (
-                  <div className="sm:col-span-3">
+                  <div className="min-w-0 break-words sm:col-span-3">
                     <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                       Propriedades
                     </dt>
@@ -266,14 +266,14 @@ export function ItemDossierView({
               <h3 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#1f1719]">
                 Especificações de Proteção
               </h3>
-              <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                <div>
+              <dl className="grid min-w-0 break-words gap-3 text-sm sm:grid-cols-2">
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Defesa
                   </dt>
                   <dd className="font-bold">+{data.protection.defenseBonus}</dd>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Penalidade
                   </dt>
@@ -293,8 +293,8 @@ export function ItemDossierView({
               <h3 className="font-mono text-xs font-bold uppercase tracking-[0.14em] text-[#7a1622]">
                 Propriedades Paranormais
               </h3>
-              <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                <div>
+              <dl className="grid min-w-0 break-words gap-3 text-sm sm:grid-cols-3">
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Elemento
                   </dt>
@@ -302,13 +302,13 @@ export function ItemDossierView({
                     {getElementLabel(data.paranormal.element)}
                   </dd>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Custo
                   </dt>
                   <dd className="font-bold">{data.paranormal.costPe} PE</dd>
                 </div>
-                <div>
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Ativação
                   </dt>
@@ -333,8 +333,8 @@ export function ItemDossierView({
                   ? "Ficha de Maldição"
                   : "Ficha de Modificação"}
               </h3>
-              <dl className="grid gap-3 text-sm sm:grid-cols-3">
-                <div>
+              <dl className="grid min-w-0 break-words gap-3 text-sm sm:grid-cols-3">
+                <div className="min-w-0 break-words">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Delta de categoria
                   </dt>
@@ -343,7 +343,7 @@ export function ItemDossierView({
                   </dd>
                 </div>
                 {data.modification.element ? (
-                  <div>
+                  <div className="min-w-0 break-words">
                     <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                       Elemento
                     </dt>
@@ -352,7 +352,7 @@ export function ItemDossierView({
                     </dd>
                   </div>
                 ) : null}
-                <div className="sm:col-span-3">
+                <div className="min-w-0 break-words sm:col-span-3">
                   <dt className="font-mono text-[10px] uppercase text-[#4f4144]">
                     Tipos-alvo
                   </dt>
